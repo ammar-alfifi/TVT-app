@@ -40,18 +40,14 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 private val Context.cloudSessionStore by preferencesDataStore(name = "cloud_session")
 
 /**
- * The session, under the web's own key names.
+ * The local session of the signed-in account.
  *
- * Keeping `telegram_sync_code` / `cloud_username` / `cloud_password_hash` / `cloud_profile_image`
- * verbatim means a user can read their own backup and recognise the values, and a future export of
- * the app's storage needs no translation table.
- *
- * The three values that are credentials or a whole backup document — the password hash, the sync
- * code and any pending raw payload — are NOT stored as plaintext: each is AES-GCM encrypted (see
- * [SessionValueCipher]) before it reaches DataStore, so reading the `cloud_session.preferences_pb`
- * file yields ciphertext for them. Username, profile image and the last-backup stamp stay
- * plaintext — they are display data, not secrets. Values written by older builds (plaintext, no
- * `enc:v1:` prefix) are still read, and are rewritten encrypted on first observation.
+ * The password itself is never stored. The derived AES-256 key and the sync code are credentials
+ * and the pending document is a whole backup, so those values are NOT stored as plaintext: each is
+ * AES-GCM encrypted (see [SessionValueCipher]) before reaching DataStore. Username, salt, profile
+ * image and the last-backup stamp stay plaintext — they are display/non-secret data. A legacy
+ * session from before encryption used a password hash that cannot be turned into a key; it reads as
+ * signed out and the user signs in again to derive the real key.
  */
 @Singleton
 class SessionStore @Inject constructor(
@@ -75,17 +71,18 @@ class SessionStore @Inject constructor(
             // value still reads correctly) and retried on the next emission / suspend read.
             migrateLegacyValues(preferences)
             val username = preferences[USERNAME] ?: return@map null
-            val hash = preferences[PASSWORD_HASH]?.let { cipher.decrypt(it) } ?: return@map null
+            val key = preferences[ENCRYPTION_KEY]?.let { cipher.decrypt(it) } ?: return@map null
             val code = preferences[SYNC_CODE]?.let { cipher.decrypt(it) }?.toLongOrNull()
                 ?: return@map null
             // The key's presence — not its value — records that an avatar choice was made: an
             // explicit clear stores "" and must still travel as a tombstone, while a session saved
-            // without an avatar must not upload a blank over a web account that has one.
+            // without an avatar must not upload a blank over an account that has the default.
             val storedImage = preferences[PROFILE_IMAGE]
             CloudSession(
                 username = username,
-                passwordHash = hash,
+                encryptionKey = key,
                 syncCode = code,
+                keySalt = preferences[KEY_SALT].orEmpty(),
                 profileImage = storedImage,
                 profileImageSet = storedImage != null,
             )
@@ -123,8 +120,10 @@ class SessionStore @Inject constructor(
                 preferences.remove(PENDING_RAW)
             }
             preferences[USERNAME] = session.username
-            preferences[PASSWORD_HASH] = cipher.encrypt(session.passwordHash)
+            preferences[ENCRYPTION_KEY] = cipher.encrypt(session.encryptionKey)
+            preferences[KEY_SALT] = session.keySalt
             preferences[SYNC_CODE] = cipher.encrypt(session.syncCode.toString())
+            preferences.remove(LEGACY_PASSWORD_HASH)
             if (session.profileImageSet) {
                 preferences[PROFILE_IMAGE] = session.profileImage.orEmpty()
             } else {
@@ -139,7 +138,7 @@ class SessionStore @Inject constructor(
             // [save] never clears this key on its own, so the avatar would leak into whichever
             // account signs in next.
             val signedIn = preferences[USERNAME] != null &&
-                preferences[PASSWORD_HASH] != null &&
+                preferences[ENCRYPTION_KEY] != null &&
                 preferences[SYNC_CODE] != null
             if (signedIn) {
                 preferences[PROFILE_IMAGE] = imageUrl?.trim().orEmpty()
@@ -209,7 +208,9 @@ class SessionStore @Inject constructor(
         context.cloudSessionStore.edit { preferences ->
             preferences.remove(SYNC_CODE)
             preferences.remove(USERNAME)
-            preferences.remove(PASSWORD_HASH)
+            preferences.remove(ENCRYPTION_KEY)
+            preferences.remove(KEY_SALT)
+            preferences.remove(LEGACY_PASSWORD_HASH)
             preferences.remove(PROFILE_IMAGE)
             preferences.remove(PENDING_RAW)
         }
@@ -231,7 +232,8 @@ class SessionStore @Inject constructor(
     internal suspend fun seedLegacyPlaintextForTest(session: CloudSession, pendingPayload: String?) {
         context.cloudSessionStore.edit { preferences ->
             preferences[USERNAME] = session.username
-            preferences[PASSWORD_HASH] = session.passwordHash
+            preferences[ENCRYPTION_KEY] = session.encryptionKey
+            preferences[KEY_SALT] = session.keySalt
             preferences[SYNC_CODE] = session.syncCode.toString()
             if (session.profileImageSet) {
                 preferences[PROFILE_IMAGE] = session.profileImage.orEmpty()
@@ -285,13 +287,15 @@ class SessionStore @Inject constructor(
     private companion object {
         val SYNC_CODE = stringPreferencesKey("telegram_sync_code")
         val USERNAME = stringPreferencesKey("cloud_username")
-        val PASSWORD_HASH = stringPreferencesKey("cloud_password_hash")
+        val ENCRYPTION_KEY = stringPreferencesKey("cloud_encryption_key")
+        val KEY_SALT = stringPreferencesKey("cloud_key_salt")
+        val LEGACY_PASSWORD_HASH = stringPreferencesKey("cloud_password_hash")
         val PROFILE_IMAGE = stringPreferencesKey("cloud_profile_image")
         val LAST_BACKUP_AT = longPreferencesKey("cloud_last_backup_at")
         val PENDING_RAW = stringPreferencesKey("cloud_pending_raw")
 
         /** The values that must never be readable as plaintext in the DataStore file. */
-        val PROTECTED_KEYS = listOf(PASSWORD_HASH, SYNC_CODE, PENDING_RAW)
+        val PROTECTED_KEYS = listOf(ENCRYPTION_KEY, SYNC_CODE, PENDING_RAW)
     }
 }
 

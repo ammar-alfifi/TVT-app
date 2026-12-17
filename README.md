@@ -1,96 +1,78 @@
-# TVTracker 🎬
+# TVTracker / مُتتبِّع المشاهدة
 
-تطبيق Android أصلي (Kotlin + Jetpack Compose + Material 3) لتتبّع الأفلام والمسلسلات وتقييمها،
-عربي RTL أولاً، أوفلاين أولاً — نسخة أصلية من [tvt-web](https://github.com/ammar-alfifi/tvt-web).
+تطبيق Android أصلي (Kotlin + Jetpack Compose + Material 3) لتتبّع الأفلام والمسلسلات وتقييمها:
+مكتبة وقوائم ذكية، متابعة حلقات، تقييمات، إشعارات إصدارات، ونسخ احتياطي محلي/سحابي اختياري.
+عربي RTL أولًا وأوفلاين أولًا؛ نسخة الويب القديمة **ليست جزءًا من المشروع** ولا تُشترط توافقيتها.
 
-**الحالة:** كل الشاشات منفَّذة (استكشاف · تفاصيل · مكتبة وقوائم · ملف شخصي وشارات · إشعارات ·
-حساب سحابي · إعدادات). المتبقي حتى v1.0 المنشورة: قياس Baseline Profile وبوابات rollout —
-في [`docs/PLAN.md`](docs/PLAN.md) §0.
+## التشغيل
 
----
+المتطلبات: JDK 21 (`JAVA_HOME=$HOME/.local/share/jdk/current`) وAndroid SDK (`ANDROID_HOME` أو
+`sdk.dir` في `local.properties`). متغيرات البيئة إلزامية في **كل** أمر Gradle (بدون `LC_ALL`
+يفشل KSP في `TvDatabase_Impl`):
+
+```bash
+LC_ALL=C.UTF-8 JAVA_HOME=$HOME/.local/share/jdk/current ANDROID_HOME=$HOME/Android/Sdk \
+  ./gradlew :app:assembleDebug
+
+# البوابة الكاملة (مرة واحدة في نهاية البطاقة)
+LC_ALL=C.UTF-8 JAVA_HOME=$HOME/.local/share/jdk/current ANDROID_HOME=$HOME/Android/Sdk \
+  ./gradlew detekt testDebugUnitTest :app:assembleDebug
+
+# حلقة سريعة لوحدة
+LC_ALL=C.UTF-8 JAVA_HOME=$HOME/.local/share/jdk/current ANDROID_HOME=$HOME/Android/Sdk \
+  ./gradlew :feature:x:compileDebugKotlin :feature:x:testDebugUnitTest --tests "*SomethingTest*"
+```
+
+المحاكي: `scripts/emu.sh smoke|notify|sides|androidtest|...` (الدليل في `docs/EMULATOR.md`).
+اختبارات الوحدة والجهاز وdetekt وlint كما في `AGENTS.md`.
+
+## الإصدار
+
+التوقيع خارج المستودع عبر `keystore.properties` المستبعد أو متغيرات
+`TVT_KEYSTORE`/`TVT_KEYSTORE_PASSWORD`/`TVT_KEY_ALIAS`/`TVT_KEY_PASSWORD`.
+`versionName`/`versionCode` المصدر الوحيد لهما `app/build.gradle.kts` (يُرفع `versionCode` يدويًا
+بشكل رتيب مع كل إصدار). `bundleRelease` يفشل صريحًا إن غاب التوقيع.
+
+```bash
+./gradlew :app:bundleRelease
+# outputs/bundle/release/app-release.aab + outputs/mapping/release/mapping.txt
+```
+
+أصول المتجر ومسودات سياسة الخصوصية في `docs/play/` (تُحدَّث قبل أي نشر).
+
+## التوثيق الملزم
+
+| الملف | ما فيه |
+|---|---|
+| [`AGENTS.md`](AGENTS.md) | قواعد الوكيل والبوابات وحدود التعديل |
+| [`docs/PLAN.md`](docs/PLAN.md) | ثوابت، ديون الإطلاق، قرارات معلّقة، مصادر قانونية |
+| [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) | التوكنات والتكوين والحالات وRTL |
+| [`docs/TERMS.md`](docs/TERMS.md) | قاموس المصطلحات (يحرسه `TerminologyTest`) |
+| [`docs/EMULATOR.md`](docs/EMULATOR.md) | تشغيل المحاكي وإثبات الواجهة |
+| [`docs/plans/SPOILER_PROTECTION.md`](docs/plans/SPOILER_PROTECTION.md) | عقد حماية الحرق والمتبقي منها |
+| [`docs/plans/NOTIFICATIONS.md`](docs/plans/NOTIFICATIONS.md) | عقد الإشعارات الحالي |
+| [`docs/RECOMMENDATIONS.md`](docs/RECOMMENDATIONS.md) | عتبات «مختار لك» (يحرسها `RecommendationPolicyTest`) |
+
+**سياسة الوثائق:** ما نُفِّذ = الكود + `git log`. لا تُضاف وثيقة تصف الماضي، والوثائق التاريخية
+المحذوفة محفوظة في Git. البند المنغلق يُحذف من `docs/PLAN.md` في جلسته. أسماء مثل `MODIFICATIONS` /
+`ANIME_SUPPORT` / `LISTS_REFERENCE_PROJECTS` في تعليقات الكود القديمة أسماء تاريخية لا ملفات حالية.
 
 ## البنية
 
 ```
 app/                 ← MainActivity + Navigation 3 + DI + Deep links
 core/
-  common/            ← Result، DataStore، امتدادات
-  domain/            ← نماذج المجال + واجهات المستودعات
-  network/           ← Retrofit/OkHttp — الوسيط https://shownow.pages.dev/api
-  database/          ← Room (كيانات + DAOs + ترحيل)
-  data/              ← تنفيذ المستودعات + WebImport + الإثراء
-  ui/                ← نظام التصميم M3 (TvTrackerTheme) + المكوّنات المشتركة
-  testing/           ← القواعد والـfixtures المشتركة
-  notifications/     ← محرك الإشعارات: الجدولة والتسليم والعمال
-  sync/              ← مزامنة الحساب السحابي (تيليغرام): النسخ والفهرس والجلسة
-feature/
-  browse/            ← تصفّح وبحث وشخصيات
-  details/           ← التفاصيل
-  library/           ← مكتبتي: متابعة المشاهدة + القوائم المثبّتة (المشاهدة/تمت المشاهدة/التقييمات) والقوائم المخصّصة
-  notifications/     ← الإشعارات
-  profile/           ← حسابي والشارات
-  explore/           ← استكشاف و«مختار لك»
-  auth/              ← الحساب السحابي
-  settings/          ← الإعدادات
+  common/ domain/    ← النماذج والعقود + DataStore/Result/امتدادات
+  network/           ← Retrofit/OkHttp عبر وسيط shownow.pages.dev/api
+  database/          ← Room (كيانات + DAOs + ترحيل + مخططات JSON)
+  data/              ← تنفيذ المستودعات + الإثراء + قراءة نسخ قديمة
+  ui/                ← نظام التصميم M3 + المكوّنات المشتركة
+  notifications/     ← الجدولة والتسليم والعمال
+  sync/              ← النسخ السحابي المشفّر على الجهاز (تيليغرام عبر وسيطك) والفهرس والجلسة
+  testing/           ← قواعد وfixtures
+feature/             ← browse · details · library · explore · notifications · profile · auth · settings
 ```
-
-## أوامر
-
-```bash
-./gradlew help                # فحص الإعداد
-./gradlew :app:assembleDebug  # بناء
-./gradlew detekt              # فحص الجودة
-./gradlew testDebugUnitTest   # اختبارات الوحدة
-
-scripts/emu.sh smoke          # تشغيل التطبيق والتحقق منه على محاكي tvt35 (docs/EMULATOR.md)
-scripts/emu.sh notify         # إثبات وصول إشعار حقيقي (سطر NotificationRecord من dumpsys)
-scripts/emu.sh androidtest    # اختبارات الأجهزة (androidTest) على المحاكي
-```
-
-> Requires JDK 21 (`JAVA_HOME` — انظر `AGENTS.md`) · Android SDK (`sdk.dir` في `local.properties`).
-
-### بناء الإصدار الموقّع
-
-التوقيع لا يعيش في المستودع. أنشئ `keystore.properties` في الجذر (مستبعد من git):
-
-```properties
-storeFile=/absolute/path/to/release.jks
-storePassword=…
-keyAlias=…
-keyPassword=…
-```
-
-أو استخدم متغيرات `TVT_KEYSTORE` · `TVT_KEYSTORE_PASSWORD` · `TVT_KEY_ALIAS` · `TVT_KEY_PASSWORD`
-في CI. غيابها يُفشل `bundleRelease` صريحًا بدل إنتاج حزمة غير موقّعة.
-
-```bash
-./gradlew :app:bundleRelease   # app/build/outputs/bundle/release/app-release.aab
-```
-
-`versionCode` يُرفع يدويًا بشكلٍ رتيبٍ مع كل إصدار (حاليًا `10056` لـ`1.0.44`) ولا
-يُشتقّ من `versionName` — القاعدة القديمة `MAJOR*10000 + MINOR*100 + PATCH` لم تعد تنطبق
-منذ انحرافها عن الإصدارات المنشورة؛ انظر تعليق السياسة في `app/build.gradle.kts`. و`mapping.txt`
-يُنشر مع كل إصدار من `app/build/outputs/mapping/release/`. نصوص المتجر وبيانات السلامة
-في `docs/play/`.
-
----
-
-## سياسة التوثيق
-
-**لا وثيقة في هذا المستودع تصف ما نُفِّذ.** ما نُفِّذ = الكود + تاريخ Git.
-
-| الملف | ما فيه |
-|---|---|
-| [`docs/PLAN.md`](docs/PLAN.md) | **وثيقة الطريق** — الطريق إلى v1.0، عقد المزامنة، القرارات المعلّقة |
-| [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) | قواعد الشكل الملزمة: التوكنات، الأدوار الدلالية، الحالات، RTL |
-| [`docs/TERMS.md`](docs/TERMS.md) | قاموس المصطلحات الملزم لكل نص يراه المستخدم |
-| `docs/screenshots/` | دليل بصري للتحقق |
-
-**قاعدة الإغلاق:** عند اكتمال بند، يُحذف من `docs/PLAN.md` في نفس الجلسة.
-لا تُنشأ وثيقة تصف ماضٍ — Git يحفظه.
-
----
 
 ## License
 
-MIT — carried over from MVVMTemplate.
+MIT — انظر `LICENSE`. خط IBM Plex Sans Arabic تحت `LICENSE-IBM-Plex-Sans-Arabic.txt`.

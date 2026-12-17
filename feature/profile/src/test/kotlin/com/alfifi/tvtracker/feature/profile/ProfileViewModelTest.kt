@@ -59,7 +59,7 @@ class ProfileViewModelTest {
         val viewModel = viewModel()
         assertThat(viewModel.uiState.value.displayName).isEqualTo("زائر")
 
-        accounts.session.value = CloudSession(username = "أمّار", passwordHash = "hash", syncCode = 1L)
+        accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
 
         assertThat(viewModel.uiState.value.displayName).isEqualTo("أمّار")
     }
@@ -70,7 +70,7 @@ class ProfileViewModelTest {
 
         accounts.session.value = CloudSession(
             username = "أمّار",
-            passwordHash = "hash",
+            encryptionKey = "hash",
             syncCode = 1L,
             profileImage = "data:image/png;base64,AA",
         )
@@ -153,7 +153,7 @@ class ProfileViewModelTest {
 
     @Test
     fun `a signed-in save uploads the updated avatar immediately`() = runTest(testDispatcher) {
-        accounts.session.value = CloudSession(username = "أمّار", passwordHash = "hash", syncCode = 1L)
+        accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
         val viewModel = viewModel()
 
         viewModel.onSaveProfile(imageUrl = "https://i")
@@ -165,7 +165,7 @@ class ProfileViewModelTest {
 
     @Test
     fun `a cloud upload failure leaves the local save successful and visible`() = runTest(testDispatcher) {
-        accounts.session.value = CloudSession(username = "أمّار", passwordHash = "hash", syncCode = 1L)
+        accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
         backups.result = CloudResult.Failure(CloudFailure.NETWORK)
         val viewModel = viewModel()
 
@@ -179,7 +179,7 @@ class ProfileViewModelTest {
 
     @Test
     fun `a local save failure does not overwrite the cloud avatar`() = runTest(testDispatcher) {
-        accounts.session.value = CloudSession(username = "أمّار", passwordHash = "hash", syncCode = 1L)
+        accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
         profiles.saveFailure = IllegalStateException("disk full")
         val viewModel = viewModel()
 
@@ -194,7 +194,7 @@ class ProfileViewModelTest {
     @Test
     fun `a session read failure during save clears the spinner and marks the cloud sync`() =
         runTest(testDispatcher) {
-            accounts.session.value = CloudSession(username = "أمّار", passwordHash = "hash", syncCode = 1L)
+            accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
             val viewModel = viewModel()
             accounts.sessionFailure = IllegalStateException("session read failed")
 
@@ -209,7 +209,7 @@ class ProfileViewModelTest {
 
     @Test
     fun `a backup that throws is reported as a cloud sync failure`() = runTest(testDispatcher) {
-        accounts.session.value = CloudSession(username = "أمّار", passwordHash = "hash", syncCode = 1L)
+        accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
         backups.failure = IllegalStateException("upload crashed")
         val viewModel = viewModel()
 
@@ -225,7 +225,7 @@ class ProfileViewModelTest {
     @Test
     fun `prepareShare delegates with the account name and the asked scope`() = runTest(testDispatcher) {
         profiles.link = "https://shownow.pages.dev/profile?data=xyz"
-        accounts.session.value = CloudSession(username = "أمّار", passwordHash = "hash", syncCode = 1L)
+        accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
         val viewModel = viewModel()
 
         val prepared = viewModel.prepareShare(ProfileShareScope.NO_LISTS)
@@ -257,7 +257,7 @@ class ProfileViewModelTest {
     @Test
     fun `a stats stream failing after emitting keeps the loaded profile and other sections`() =
         runTest(testDispatcher) {
-            accounts.session.value = CloudSession(username = "أمّار", passwordHash = "hash", syncCode = 1L)
+            accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
             profiles.profile.value = UserProfile(imageUrl = "https://i")
             profiles.stats.value = ProfileStats(watched = 5, rated = 3, badges = 2)
             profiles.badges.value = listOf(unlockedBadge("watch_first_movie"))

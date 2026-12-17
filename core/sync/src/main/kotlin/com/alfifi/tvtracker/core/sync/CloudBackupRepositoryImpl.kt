@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import timber.log.Timber
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -100,7 +101,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
             try {
                 // A failed fetch is not a missing backup: NETWORK/429 must offer a retry, and only
                 // NOT_FOUND may tell the user their account has no document.
-                val fetched = documents.fetch(session.syncCode)
+                val fetched = fetchOwnPayload(session)
                 val payload = (fetched as? CloudResult.Success)?.value
                     ?: return@withLock fetched.asFailure()
                 // Ownership: the settings retry path must never apply another account's
@@ -139,10 +140,10 @@ class CloudBackupRepositoryImpl @Inject constructor(
             val session = sessions.current()
                 ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
             if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
-            // The tokens live in the document, not in this app: read them back so publishing a
-            // link never invalidates the ones already shared. Each scope owns its token, and a
+            // The tokens live in the encrypted document; read them back so publishing a link
+            // never invalidates the ones already shared. Each scope owns its token, and a
             // rotation replaces only that scope's entry.
-            val read = CloudShareTokens.sharesOf(documents.fetch(session.syncCode))
+            val read = CloudShareTokens.sharesOf(fetchOwnPayload(session))
             val shares = (read as? CloudResult.Success)?.value
                 ?: return@withLock read.asFailure()
             val (token, sharesWithToken) = CloudShareTokens.withToken(shares, scope, rotate)
@@ -158,7 +159,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
             val session = sessions.current()
                 ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
             if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
-            val read = CloudShareTokens.sharesOf(documents.fetch(session.syncCode))
+            val read = CloudShareTokens.sharesOf(fetchOwnPayload(session))
             val shares = (read as? CloudResult.Success)?.value
                 ?: return@withLock read.asFailure()
             val remaining = CloudShareTokens.withoutScope(shares, scope)
@@ -177,7 +178,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
             val session = sessions.current()
                 ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
             if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
-            val read = CloudShareTokens.sharesOf(documents.fetch(session.syncCode))
+            val read = CloudShareTokens.sharesOf(fetchOwnPayload(session))
             val shares = (read as? CloudResult.Success)?.value
                 ?: return@withLock read.asFailure()
             val (token, sharesWithToken) = CloudShareTokens.withListToken(shares, listName, listId, rotate)
@@ -193,7 +194,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
             val session = sessions.current()
                 ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
             if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
-            val read = CloudShareTokens.sharesOf(documents.fetch(session.syncCode))
+            val read = CloudShareTokens.sharesOf(fetchOwnPayload(session))
             val shares = (read as? CloudResult.Success)?.value
                 ?: return@withLock read.asFailure()
             val remaining = CloudShareTokens.withoutList(shares, listName, listId)
@@ -207,7 +208,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
             val session = sessions.current()
                 ?: return@withLock CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
             if (restoring) return@withLock CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS)
-            val read = CloudShareTokens.sharesOf(documents.fetch(session.syncCode))
+            val read = CloudShareTokens.sharesOf(fetchOwnPayload(session))
             val shares = (read as? CloudResult.Success)?.value
                 ?: return@withLock read.asFailure()
             CloudResult.Success(CloudShareTokens.infos(shares))
@@ -215,10 +216,10 @@ class CloudBackupRepositoryImpl @Inject constructor(
     }
 
     /**
-     * The web's `fetchPublicData` transport, server for server: the pinned index names the
-     * account's newest document, the fetch reads it, and only then does the token get checked
-     * against that document's own `_shareTokens` — so a rotated or revoked link dies here
-     * even though the URL still looks well-formed.
+     * Public share transport. The pinned index names the account's newest document; for a v2
+     * envelope the requested token decrypts its own scoped snapshot (the owner's key is never
+     * needed). A legacy plaintext document still goes through the old token map and scoping, so
+     * links issued before the encrypted migration keep working until the first encrypted upload.
      */
     override suspend fun fetchPublicDocument(username: String, token: String): CloudResult<PublicProfileDocument> {
         return mutex.withLock {
@@ -226,45 +227,89 @@ class CloudBackupRepositoryImpl @Inject constructor(
             val read = index.read()
             val snapshot = (read as? CloudResult.Success)?.value
                 ?: return@withLock read.asFailure()
-            val syncCode = snapshot.entries[username]?.firstOrNull()
+            val normalized = username.trim()
+            val syncCode = snapshot.entries[CloudAccountKey.of(normalized)]?.firstOrNull()
+                ?: snapshot.entries[normalized]?.firstOrNull()
                 ?: return@withLock CloudResult.Failure(CloudFailure.NOT_FOUND, "المستخدم غير موجود")
             val fetched = documents.fetch(syncCode)
             val text = (fetched as? CloudResult.Success)?.value
                 ?: return@withLock fetched.asFailure()
-            val sharesResult = CloudShareTokens.sharesOf(CloudResult.Success(text))
-            val shares = (sharesResult as? CloudResult.Success)?.value
-                ?: return@withLock sharesResult.asFailure()
-            val noLists = CloudShareTokens.noListsOf(shares, token)
-            val listName = CloudShareTokens.listNameOf(shares, token)
-            val listId = CloudShareTokens.listIdOf(shares, token)
-            // Scope before returning: the caller never receives the raw account document, the
-            // owner's password verifier/tokens, or content this token does not grant.
-            when {
-                noLists != null -> {
-                    val scoped = SharedDocumentScope.profile(text, noLists = noLists)
-                        ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
-                    CloudResult.Success(
-                        PublicProfileDocument(text = scoped, noLists = noLists),
+            if (CloudBackupCrypto.parse(text) != null) {
+                val share = CloudBackupCrypto.openShare(text, token)
+                    ?: return@withLock CloudResult.Failure(
+                        CloudFailure.INVALID_CREDENTIALS,
+                        "الرابط غير صالح أو أُلغي",
                     )
-                }
-                listName != null -> {
-                    val scoped = SharedDocumentScope.onlyList(text, listName, listId)
-                        ?: return@withLock CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
-                    CloudResult.Success(
-                        PublicProfileDocument(
-                            text = scoped,
-                            noLists = false,
-                            listName = listName,
-                            listId = listId,
-                        ),
-                    )
-                }
-                else -> CloudResult.Failure(
-                    CloudFailure.INVALID_CREDENTIALS,
-                    "الرابط غير صالح أو أُلغي",
+                return@withLock CloudResult.Success(
+                    PublicProfileDocument(
+                        text = share.text,
+                        noLists = share.noLists,
+                        listName = share.listName,
+                        listId = share.listId,
+                    ),
                 )
             }
+            legacyPublicDocument(text, token)
         }
+    }
+
+    /** Legacy plaintext share path, kept only until the first encrypted migration upload. */
+    @Suppress("ReturnCount") // one guard per unreadable/expired/legacy share path
+    private fun legacyPublicDocument(text: String, token: String): CloudResult<PublicProfileDocument> {
+        val sharesResult = CloudShareTokens.sharesOf(CloudResult.Success(text))
+        val shares = (sharesResult as? CloudResult.Success)?.value
+            ?: return sharesResult.asFailure()
+        val noLists = CloudShareTokens.noListsOf(shares, token)
+        val listName = CloudShareTokens.listNameOf(shares, token)
+        val listId = CloudShareTokens.listIdOf(shares, token)
+        // Scope before returning: the caller never receives the raw account document, the
+        // owner's credentials/tokens, or content this token does not grant.
+        return when {
+            noLists != null -> {
+                val scoped = SharedDocumentScope.profile(text, noLists = noLists)
+                    ?: return CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
+                CloudResult.Success(PublicProfileDocument(text = scoped, noLists = noLists))
+            }
+            listName != null -> {
+                val scoped = SharedDocumentScope.onlyList(text, listName, listId)
+                    ?: return CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
+                CloudResult.Success(
+                    PublicProfileDocument(
+                        text = scoped,
+                        noLists = false,
+                        listName = listName,
+                        listId = listId,
+                    ),
+                )
+            }
+            else -> CloudResult.Failure(
+                CloudFailure.INVALID_CREDENTIALS,
+                "الرابط غير صالح أو أُلغي",
+            )
+        }
+    }
+
+    /** Fetches the owner's latest document and opens its encrypted envelope with the session key. */
+    private suspend fun fetchOwnPayload(session: CloudSession): CloudResult<String> {
+        val fetched = documents.fetch(session.syncCode)
+        val raw = (fetched as? CloudResult.Success)?.value ?: return fetched.asFailure()
+        val envelope = CloudBackupCrypto.parse(raw)
+        if (envelope != null) {
+            val key = CloudBackupCrypto.decodeKey(session.encryptionKey)
+                ?: return CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+            val opened = CloudBackupCrypto.open(envelope, key, session.username)
+                ?: return CloudResult.Failure(
+                    CloudFailure.INVALID_CREDENTIALS,
+                    "تعذّر فتح النسخة المشفّرة",
+                )
+            return CloudResult.Success(opened)
+        }
+        // Legacy plaintext migration path: only the owner's own document may be restored; the
+        // next upload replaces it with an encrypted envelope.
+        if (!ownsPayload(raw, session.username)) {
+            return CloudResult.Failure(CloudFailure.INVALID_CREDENTIALS)
+        }
+        return CloudResult.Success(raw)
     }
 
     /** Uploads the current document with [sharesWithToken] applied last, like every backup. */
@@ -291,30 +336,22 @@ class CloudBackupRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Final wire hygiene applied to every uploaded document (Phase 8e), in one place so the
-     * scheduled backup and the publish/revoke uploads cannot drift apart:
-     *
-     * - the duplicated top-level `cloud_password_hash` is removed (the web never writes it and
-     *   its login reads `_profile.passwordHash` only — see [extraKeys]);
-     * - profile share tokens whose `expiresAt` is missing, unparsable or past are dropped.
-     *   Non-profile entries are preserved untouched. When every token is dropped the map is
-     *   emitted as an empty object `{}`: the web parses that cleanly (`database.js:449-456`
-     *   takes the object branch with an empty map, and the lookup at `:457` then fails as
-     *   invalid-link, exactly like a revoked token).
-     *
-     * Residual gap, deliberately documented rather than hidden: a token that expires *after*
-     * the last upload stays web-valid until the next upload trims it, because tvt-web's
-     * `fetchPublicData` checks only that the token key exists (`database.js:457`) and never
-     * reads `expiresAt`. Trimming at write time narrows that window from "forever" to "until
-     * the next backup"; closing it fully needs tvt-web to reject expired tokens at fetch
-     * time — a coordinated Android + tvt-web change. On this client the 90-day expiry is
-     * already enforced at fetch, reuse and status time (CloudShareTokens).
+     * Wire hygiene applied before sealing: no password verifier is kept (neither the legacy
+     * top-level key nor `_profile.passwordHash`), and expired share tokens are dropped so only
+     * live grants become public snapshots in the envelope.
      */
     private fun sanitizeForUpload(payload: String): String {
         val root = runCatching { telegramJson.parseToJsonElement(payload) as? JsonObject }.getOrNull()
             ?: return payload
         val cleaned = root.toMutableMap()
         var changed = cleaned.remove("cloud_password_hash") != null
+        val profile = cleaned["_profile"] as? JsonObject
+        if (profile != null && profile.containsKey("passwordHash")) {
+            val stripped = profile.toMutableMap()
+            stripped.remove("passwordHash")
+            cleaned["_profile"] = JsonObject(stripped)
+            changed = true
+        }
         val shares = sharesObjectOf(root[CloudShareTokens.SHARES_KEY])
         if (shares != null) {
             val kept = shares.filterValues { entry -> !isExpiredShareToken(entry) }
@@ -354,11 +391,25 @@ class CloudBackupRepositoryImpl @Inject constructor(
         payload: String,
     ): CloudResult<BackupReceipt> {
         val stamp = System.currentTimeMillis()
-        val bytes = sanitizeForUpload(payload).toByteArray(Charsets.UTF_8)
+        val sanitized = sanitizeForUpload(payload)
+        val key = CloudBackupCrypto.decodeKey(session.encryptionKey)
+            ?: return CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+        val salt = CloudBackupCrypto.decode(session.keySalt) ?: ByteArray(0)
+        val grants = CloudShareTokens.liveGrants(sanitized)
+        val sealed = CloudBackupCrypto.seal(
+            payload = sanitized,
+            key = key,
+            username = session.username,
+            salt = salt,
+            iterations = CloudBackupCrypto.ITERATIONS,
+            grants = grants,
+        )
+        val bytes = sealed.toByteArray(Charsets.UTF_8)
+        val accountKey = CloudAccountKey.of(session.username)
         val upload = gateway.upload(
-            fileName = "backup_${session.username.replace(UNSAFE_USERNAME_CHARS, "_")}_$stamp.json",
+            fileName = "backup_${accountKey.take(FILE_KEY_PREFIX)}_$stamp.tvt",
             bytes = bytes,
-            caption = caption(session.username, stamp),
+            caption = BACKUP_CAPTION,
         )
         val message = (upload as? CloudResult.Success)?.value ?: return upload.asFailure()
 
@@ -368,7 +419,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
         // protocol automatically — write() now refuses to clobber a concurrent rotation and
         // returns the conflict failure instead of pinning stale entries. Only this caller adds
         // the merge-and-retry loop on top.
-        return when (val written = writeIndexWithRetry(session.username, message.messageId)) {
+        return when (val written = writeIndexWithRetry(accountKey, message.messageId)) {
             is CloudResult.Success -> {
                 val dropped = written.value
                 sessions.updateSyncCodeFor(session.username, message.messageId)
@@ -379,10 +430,15 @@ class CloudBackupRepositoryImpl @Inject constructor(
                     // A concurrent rotation may have re-pointed the index at this document:
                     // deleting it then would strand that account. Re-read before deleting.
                     val current = (index.read() as? CloudResult.Success)?.value
-                    if (current?.entries?.get(session.username)?.contains(old) != true) {
+                    if (current?.entries?.get(accountKey)?.contains(old) != true) {
                         gateway.deleteLogged(old)
                     }
                 }
+                purgeLegacyIndexEntry(
+                    username = session.username,
+                    accountKey = accountKey,
+                    keepMessageId = message.messageId,
+                )
                 CloudResult.Success(
                     BackupReceipt(messageId = message.messageId, byteSize = bytes.size, syncedAt = stamp),
                 )
@@ -402,7 +458,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
      *
      * [CloudIndex.write] detects the conflict (its pre-pin re-read no longer matches the snapshot
      * we based our rotation on) and refuses to pin, returning [INDEX_CHANGED_MESSAGE]. The loop
-     * then re-reads the *latest* entries and rotates onto them: other usernames are carried over
+     * then re-reads the *latest* entries and rotates onto them: other account keys are carried over
      * untouched, and our message id is prepended to our own history (kept within
      * [WebIndexCodec.HISTORY], so both devices' ids survive and the longest-standing one is
      * collected exactly as in the single-device path).
@@ -416,7 +472,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
      * @return success carrying the dropped message id (to garbage-collect) of the winning attempt.
      */
     private suspend fun writeIndexWithRetry(
-        username: String,
+        accountKey: String,
         messageId: Long,
     ): CloudResult<Long?> {
         var attempt = 0
@@ -425,7 +481,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
             val indexRead = index.read()
             val snapshot = (indexRead as? CloudResult.Success)?.value
                 ?: return indexRead.asFailure()
-            val (rotated, dropped) = WebIndexCodec.rotate(snapshot.entries, username, messageId)
+            val (rotated, dropped) = WebIndexCodec.rotate(snapshot.entries, accountKey, messageId)
             when (val written = index.write(rotated, snapshot.messageId)) {
                 is CloudResult.Success -> return CloudResult.Success(dropped)
                 is CloudResult.Failure -> {
@@ -455,18 +511,13 @@ class CloudBackupRepositoryImpl @Inject constructor(
         val extra: MutableMap<String, JsonElement> = stored.toMutableMap()
         extra[PROFILE_KEY] = WebPayloadSupport.profile(
             username = session.username,
-            passwordHash = session.passwordHash,
             profileImage = image,
             updatedAt = Instant.now().toString(),
             includeProfileImage = includeImage,
         )
         extra["cloud_username"] = JsonPrimitive(session.username)
-        // No top-level `cloud_password_hash` on the wire (Phase 8e): the web never writes it
-        // (database.js:86 excludes it, :668 filters it from the payload), its login reads
-        // `_profile.passwordHash` only (:566), and its restore copying it (:788) is redundant
-        // with the value login already stored locally (:570). `_profile.passwordHash` above
-        // remains the single authoritative copy both clients verify against. Removing also
-        // strips any copy a legacy pending document seeded into `extra`.
+        // No password verifier is ever written; strip any legacy copy carried in a pending
+        // document or the web-shaped profile helper.
         extra.remove("cloud_password_hash")
         if (includeImage) {
             extra["cloud_profile_image"] = JsonPrimitive(image.orEmpty())
@@ -505,9 +556,27 @@ class CloudBackupRepositoryImpl @Inject constructor(
             }
     }
 
-    private fun caption(username: String, stamp: Long): String {
-        val date = Instant.ofEpochMilli(stamp).toString()
-        return "حساب: ${username.replace('\n', ' ')}\nالتاريخ: $date"
+    /**
+     * Best-effort migration cleanup: once a v2 upload is pinned under the hashed account key,
+     * remove the legacy plaintext-username index entry and delete the old plaintext documents it
+     * pointed at. Failure is logged; the encrypted upload itself already succeeded.
+     */
+    private suspend fun purgeLegacyIndexEntry(username: String, accountKey: String, keepMessageId: Long) {
+        if (username == accountKey) return
+        val snapshot = (index.read() as? CloudResult.Success)?.value ?: return
+        val legacyIds = snapshot.entries[username] ?: return
+        val cleaned = snapshot.entries - username
+        if (!cleaned.containsKey(accountKey)) return
+        when (val written = index.write(cleaned, snapshot.messageId)) {
+            is CloudResult.Success -> legacyIds.filter { it != keepMessageId }.forEach { old ->
+                gateway.deleteLogged(old)
+            }
+
+            is CloudResult.Failure -> Timber.w(
+                "legacy plaintext index cleanup failed: %s",
+                written.reason,
+            )
+        }
     }
 
     /** The payload's `_profile.username` (or legacy `cloud_username`) matches [username]. */
@@ -524,7 +593,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
     private companion object {
         const val PROFILE_KEY = "_profile"
 
-        /** The web's 0-10 scale; the app only ever stores ratings out of ten. */
+        /** The app's single 0-10 rating scale; the backup stores ratings out of ten. */
         const val WEB_RATING_SCALE = 10
 
         /**
@@ -533,7 +602,7 @@ class CloudBackupRepositoryImpl @Inject constructor(
          */
         const val MAX_INDEX_ATTEMPTS = 3
 
-        /** Compiled once: `upload` runs on every backup instead of rebuilding the pattern. */
-        val UNSAFE_USERNAME_CHARS = Regex("[^A-Za-z0-9_-]")
+        const val FILE_KEY_PREFIX = 12
+        const val BACKUP_CAPTION = "TVT backup v2"
     }
 }

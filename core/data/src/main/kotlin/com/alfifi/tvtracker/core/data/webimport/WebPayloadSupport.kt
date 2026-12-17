@@ -213,16 +213,17 @@ object WebPayloadSupport {
         return root != null && WebPayloadRules.hasRestorableData(root.keys)
     }
 
-    /** The `_profile` value the web appends to every backup. */
+    /**
+     * The `_profile` value written inside the encrypted backup document. No password verifier is
+     * stored: authentication is the authenticated encryption key derived from the password.
+     */
     fun profile(
         username: String,
-        passwordHash: String,
         profileImage: String?,
         updatedAt: String,
         includeProfileImage: Boolean = true,
     ): JsonObject = buildJsonObject {
         put("username", username)
-        put("passwordHash", passwordHash)
         if (includeProfileImage) put("profileImage", profileImage.orEmpty())
         put("updatedAt", updatedAt)
     }

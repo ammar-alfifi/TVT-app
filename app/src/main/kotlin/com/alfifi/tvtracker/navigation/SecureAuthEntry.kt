@@ -14,8 +14,8 @@ import com.alfifi.tvtracker.feature.auth.CloudAccountRoute
  * as soon as the destination leaves composition. Kept in navigation (not in the auth
  * feature) so the window policy lives with the single-activity host that owns it.
  *
- * Architectural debt (declared Phase 1 closing, docs/reviews/2026-12/): the protection
- * is attached to this navigation wrapper, not to the screen itself. Any future entry
+ * Architectural debt (see docs/PLAN.md §3): the protection is attached to this navigation
+ * wrapper, not to the screen itself. Any future entry
  * path that reaches the cloud account destination without going through
  * `SecureAuthEntry` silently loses screenshot/recording blocking — reuse this wrapper
  * for every path to that destination.

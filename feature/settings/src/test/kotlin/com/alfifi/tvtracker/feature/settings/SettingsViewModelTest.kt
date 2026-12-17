@@ -542,7 +542,7 @@ class SettingsViewModelTest {
     private companion object {
         const val POLL_INTERVAL_MILLIS = 50L
         const val TEST_THEME_ID = "test-theme"
-        val SESSION = CloudSession(username = "ammar", passwordHash = "hash", syncCode = 175L)
+        val SESSION = CloudSession(username = "ammar", encryptionKey = "hash", syncCode = 175L)
     }
 }
 

@@ -1,10 +1,13 @@
 package com.alfifi.tvtracker.core.domain.model
 
-/** The four values the web keeps in `localStorage` for a signed-in account. */
+/** The local session of a signed-in account (credentials never leave the encrypted device store). */
 data class CloudSession(
     val username: String,
-    val passwordHash: String,
+    /** Base64 AES-256 key derived from the password; cached locally so background backups can seal. */
+    val encryptionKey: String,
     val syncCode: Long,
+    /** Base64 PBKDF2 salt stored in the encrypted backup header so login can re-derive the key. */
+    val keySalt: String = "",
     val profileImage: String? = null,
     /**
      * True once an avatar choice was recorded — a real picture or an explicit clear ("" counts as
@@ -15,9 +18,9 @@ data class CloudSession(
 ) {
     val isProfileImageMissing: Boolean get() = profileImage.isNullOrBlank()
 
-    /** Never let a log line stringify the credential verifier or the bearer sync code. */
+    /** Never let a log line stringify the encryption key, salt, or the bearer sync code. */
     override fun toString(): String =
-        "CloudSession(username=$username, passwordHash=***, syncCode=***, profileImageSet=$profileImageSet)"
+        "CloudSession(username=$username, encryptionKey=***, keySalt=***, syncCode=***, profileImageSet=$profileImageSet)"
 }
 
 /** Why a cloud operation failed, in terms the UI can translate without reading a stack trace. */

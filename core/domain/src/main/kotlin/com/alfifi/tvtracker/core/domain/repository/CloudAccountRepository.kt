@@ -5,11 +5,12 @@ import com.alfifi.tvtracker.core.domain.model.CloudSession
 import kotlinx.coroutines.flow.Flow
 
 /**
- * The web account, reproduced: a username, a SHA-256 password hash and the message id of the
- * newest backup in the shared Telegram channel.
+ * The optional cloud account: a username, a password-derived AES key cached locally, and the
+ * message id of the newest encrypted backup in the Telegram group.
  *
- * Everything the web's `register` / `login` / `logout` (`js/database.js:482-586`) does, including
- * the recovery path that finds an account again from the pinned index when its sync code is lost.
+ * Register/login derive the key from the password with a per-account salt; the Telegram document
+ * stores only AEAD ciphertext, never the password or a password verifier. Recovery finds the
+ * account through the pinned index when the sync code is lost.
  */
 interface CloudAccountRepository {
 

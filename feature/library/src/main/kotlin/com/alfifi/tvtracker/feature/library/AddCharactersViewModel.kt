@@ -50,13 +50,20 @@ class AddCharactersViewModel @Inject constructor(
     private var listJob: Job? = null
     private var searchJob: Job? = null
     private var loadJob: Job? = null
+    private var existingKeysJob: Job? = null
+    private var confirmJob: Job? = null
 
     /** Called every time the sheet opens for [listId]; resets the step but reuses the subscription. */
     fun bind(listId: Long) {
         searchJob?.cancel()
         loadJob?.cancel()
+        confirmJob?.cancel()
+        confirmJob = null
+        // Tracked like the search/load jobs above: a second bind must cancel the first
+        // load, or a slow existing-keys answer for the previous list lands in this sheet.
+        existingKeysJob?.cancel()
         _uiState.value = AddCharactersUiState(listId = listId)
-        viewModelScope.launch {
+        existingKeysJob = viewModelScope.launch {
             existingKeys = runCatchingCancellable { library.existingItemKeys(listId) }.getOrDefault(emptySet())
         }
         if (boundListId == listId && listJob?.isActive == true) return
@@ -155,11 +162,14 @@ class AddCharactersViewModel @Inject constructor(
 
     /** Adds the selected roles in one batch and keeps the sheet on the same cast. */
     fun onConfirm() {
+        // Single-flight: the repository dedupes by item key in a transaction, so a second tap
+        // could never create duplicate rows — but it must not issue a second repository call,
+        // nor let a stale second completion overwrite the selection a subsequent tap made.
         val state = _uiState.value
-        val work = state.work ?: return
+        val work = state.work
         val chosen = state.characters.filter { it.personId in state.selected && !it.added }
-        if (chosen.isEmpty()) return
-        viewModelScope.launch {
+        if (confirmJob?.isActive == true || work == null || chosen.isEmpty()) return
+        confirmJob = viewModelScope.launch {
             val items = chosen.map { character ->
                 ListItemRef.Character(
                     personId = character.personId,

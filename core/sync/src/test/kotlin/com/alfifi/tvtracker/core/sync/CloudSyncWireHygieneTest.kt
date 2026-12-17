@@ -1,8 +1,6 @@
 package com.alfifi.tvtracker.core.sync
 
-import com.alfifi.tvtracker.core.data.webimport.WebPasswordHasher
 import com.alfifi.tvtracker.core.domain.model.CloudResult
-import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -12,30 +10,33 @@ import kotlinx.serialization.json.put
 import org.junit.Test
 
 /**
- * Wire hygiene of the uploaded backup document (Phase 8e): no duplicated password-hash key,
- * and expired profile share tokens trimmed before upload. Split from [CloudSyncTest] when it
- * crossed detekt's LargeClass threshold; shares its fakes from this package.
+ * Wire hygiene of the uploaded backup envelope: the Telegram document is ciphertext, contains no
+ * password verifier, and expired share tokens are trimmed before sealing so only live grants become
+ * public snapshots. Split from [CloudSyncTest] when it crossed detekt's LargeClass threshold.
  */
 class CloudSyncWireHygieneTest {
 
     @Test
-    fun `the uploaded document carries the password hash once, with no duplicated top-level key`() = runTest {
+    fun `the uploaded document is an encrypted envelope carrying no password hash`() = runTest {
         val fixture = Fixture()
         fixture.accounts.register("ammar", "Secret123")
 
         val session = fixture.storage.current()!!
-        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
-        // `_profile.passwordHash` (written by extraKeys from the session) is the single
-        // authoritative copy both clients verify against; the duplicated top-level
-        // `cloud_password_hash` must not ride along (Phase 8e item 1).
+        val raw = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        assertThat(CloudBackupCrypto.isEnvelope(raw)).isTrue()
+        assertThat(raw).doesNotContain("ammar")
+        assertThat(raw).doesNotContain("passwordHash")
+        assertThat(CloudBackupCrypto.decodeKey(session.encryptionKey)).isNotNull()
+
+        val backup = fixture.lastDocumentPayload()
         assertThat(backup).doesNotContain("\"cloud_password_hash\"")
-        assertThat(backup.split(session.passwordHash).size).isEqualTo(2)
+        assertThat(backup).doesNotContain("\"passwordHash\"")
     }
 
     @Test
     fun `a legacy pending duplicate is stripped from the next upload`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 5))
+        fixture.storage.save(testCloudSession(syncCode = 5))
         fixture.storage.savePendingPayload(
             """{"_profile":{"username":"ammar"},"cloud_password_hash":"legacy-dup"}""",
         )
@@ -43,7 +44,7 @@ class CloudSyncWireHygieneTest {
         val result = fixture.backups.backupNow()
 
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        val backup = fixture.lastDocumentPayload()
         assertThat(backup).doesNotContain("cloud_password_hash")
         assertThat(backup).doesNotContain("legacy-dup")
     }
@@ -51,7 +52,7 @@ class CloudSyncWireHygieneTest {
     @Test
     fun `expired profile tokens are trimmed before upload, valid and foreign ones kept`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 5))
+        fixture.storage.save(testCloudSession(syncCode = 5))
         fixture.storage.savePendingPayload(
             buildJsonObject {
                 put("_profile", buildJsonObject { put("username", "ammar") })
@@ -84,7 +85,7 @@ class CloudSyncWireHygieneTest {
         val result = fixture.backups.backupNow()
 
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        val backup = fixture.lastDocumentPayload()
         assertThat(backup).doesNotContain("expired-token")
         assertThat(backup).contains("valid-token")
         assertThat(backup).contains("list-token")
@@ -93,7 +94,7 @@ class CloudSyncWireHygieneTest {
     @Test
     fun `when every token is expired the upload emits an empty share map`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 5))
+        fixture.storage.save(testCloudSession(syncCode = 5))
         fixture.storage.savePendingPayload(
             buildJsonObject {
                 put("_profile", buildJsonObject { put("username", "ammar") })
@@ -115,10 +116,7 @@ class CloudSyncWireHygieneTest {
         val result = fixture.backups.backupNow()
 
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
-        // Empty object, not a missing key: tvt-web fetchPublicData takes the object branch
-        // for `{}` (database.js:449-456) and the lookup then fails as an invalid link
-        // (:457) — the same answer a revoked token gets.
+        val backup = fixture.lastDocumentPayload()
         val shares = Json.parseToJsonElement(backup).jsonObject.getValue("_shareTokens").jsonObject
         assertThat(shares).isEmpty()
     }
@@ -149,6 +147,17 @@ class CloudSyncWireHygieneTest {
             documents = documents,
             backups = backups,
         )
+
+        suspend fun lastDocumentPayload(): String {
+            val stored = api.documents.values.last { it.caption != "CLOUD_INDEX" }
+            val session = storage.current()
+            val key = session?.let { CloudBackupCrypto.decodeKey(it.encryptionKey) }
+            return if (session != null && key != null) {
+                CloudBackupCrypto.open(stored.body, key, session.username) ?: stored.body
+            } else {
+                stored.body
+            }
+        }
     }
 
     private class FakeSyncSettings : SyncSettingsSource {

@@ -215,6 +215,6 @@ class CloudAccountViewModelTest {
     }
 
     private companion object {
-        val SESSION = CloudSession(username = "ammar", passwordHash = "hash", syncCode = 175L)
+        val SESSION = CloudSession(username = "ammar", encryptionKey = "hash", syncCode = 175L)
     }
 }

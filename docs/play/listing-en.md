@@ -22,7 +22,7 @@ Watch Tracker is a personal tracker for films and series, built around your libr
 - Follow a show and get new-episode alerts, with quiet hours and a daily cap.
 
 **Your Telegram account (optional)**
-- One account that works in the app and on the website.
+- One account for your cloud backup.
 - The backup lands in your own Telegram channel; no server of ours stores your data.
 - Your password is never stored — only its hash.
 

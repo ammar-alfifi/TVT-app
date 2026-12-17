@@ -81,20 +81,18 @@ class WebPayloadSupportTest {
     fun `profile writes the shape the web appends to every backup`() {
         val withoutImage = WebPayloadSupport.profile(
             username = "sara",
-            passwordHash = "hash123",
             profileImage = null,
             updatedAt = "2025-08-13T10:30:00Z",
         )
 
-        // A missing avatar is the empty string, never absent and never null.
+        // A missing avatar is the empty string, never absent and never null; no password hash.
         assertThat(withoutImage.toString()).isEqualTo(
-            "{\"username\":\"sara\",\"passwordHash\":\"hash123\"," +
-                "\"profileImage\":\"\",\"updatedAt\":\"2025-08-13T10:30:00Z\"}",
+            "{\"username\":\"sara\",\"profileImage\":\"\"," +
+                "\"updatedAt\":\"2025-08-13T10:30:00Z\"}",
         )
 
         val withImage = WebPayloadSupport.profile(
             username = "sara",
-            passwordHash = "hash123",
             profileImage = "data:image/png;base64,AA",
             updatedAt = "2025-08-13T10:30:00Z",
         )

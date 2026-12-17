@@ -79,7 +79,7 @@ class CloudSectionRestoreConfirmTest {
                 state = SettingsUiState(
                     session = CloudSession(
                         username = "tester",
-                        passwordHash = "hash",
+                        encryptionKey = "hash",
                         syncCode = 1L,
                     ),
                     busy = false,

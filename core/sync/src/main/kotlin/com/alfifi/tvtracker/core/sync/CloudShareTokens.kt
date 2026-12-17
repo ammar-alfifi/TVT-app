@@ -39,6 +39,52 @@ internal object CloudShareTokens {
      */
     const val TOKEN_TTL_DAYS: Long = SHARE_LINK_TTL_DAYS
 
+    /** One live public share token and the scope it grants, for building encrypted snapshots. */
+    data class ShareGrant(
+        val token: String,
+        val kind: Kind,
+        val noLists: Boolean = false,
+        val listName: String? = null,
+        val listId: String? = null,
+        val expiresAt: String,
+    ) {
+        enum class Kind { PROFILE, LIST }
+    }
+
+    /** The live tokens in [document], read from its (encrypted-at-rest) `_shareTokens` map. */
+    fun liveGrants(document: String, now: Instant = Instant.now()): List<ShareGrant> {
+        val shares = sharesOf(document) ?: return emptyList()
+        return shares.mapNotNull { (token, entry) ->
+            val objectEntry = entry as? JsonObject ?: return@mapNotNull null
+            if (!isLive(objectEntry, now)) return@mapNotNull null
+            val expiresAt = (objectEntry["expiresAt"] as? JsonPrimitive)?.content
+                ?: return@mapNotNull null
+            when ((objectEntry["type"] as? JsonPrimitive)?.content) {
+                SHARE_TYPE_PROFILE -> ShareGrant(
+                    token = token,
+                    kind = ShareGrant.Kind.PROFILE,
+                    noLists = nolistsOf(objectEntry),
+                    expiresAt = expiresAt,
+                )
+
+                SHARE_TYPE_LIST -> {
+                    val name = (objectEntry["listName"] as? JsonPrimitive)?.content
+                        ?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    ShareGrant(
+                        token = token,
+                        kind = ShareGrant.Kind.LIST,
+                        listName = name,
+                        listId = (objectEntry["listId"] as? JsonPrimitive)?.content
+                            ?.takeIf { it.isNotBlank() },
+                        expiresAt = expiresAt,
+                    )
+                }
+
+                else -> null
+            }
+        }
+    }
+
     /** Reads the token map out of a fetched document, or the typed failure behind the fetch. */
     fun sharesOf(fetched: CloudResult<String>): CloudResult<JsonObject> {
         val document = (fetched as? CloudResult.Success)?.value ?: return fetched.asFailure()

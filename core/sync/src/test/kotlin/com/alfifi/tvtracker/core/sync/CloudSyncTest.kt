@@ -33,24 +33,26 @@ class CloudSyncTest {
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
         val session = (result as CloudResult.Success).value
         assertThat(session.username).isEqualTo("ammar")
-        // BUG-02: new accounts carry a salted, iterated hash, never the legacy digest.
-        assertThat(WebPasswordHasher.verify("Secret123", session.passwordHash)).isTrue()
-        assertThat(WebPasswordHasher.needsUpgrade(session.passwordHash)).isFalse()
-        assertThat(session.passwordHash).startsWith("pbkdf2-sha256\$")
+        val key = CloudBackupCrypto.decodeKey(session.encryptionKey)
+        assertThat(key).isNotNull()
+        assertThat(session.keySalt).isNotEmpty()
 
         val init = fixture.api.documents.values.first()
-        assertThat(init.body).contains("\"_init\":true")
-        assertThat(init.body).contains("\"passwordHash\"")
-        assertThat(init.body).contains("pbkdf2-sha256")
+        assertThat(CloudBackupCrypto.isEnvelope(init.body)).isTrue()
+        val initPayload = requireNotNull(CloudBackupCrypto.open(init.body, key!!, "ammar"))
+        assertThat(initPayload).contains("\"_init\":true")
+        assertThat(init.body).doesNotContain("passwordHash")
+        assertThat(initPayload).doesNotContain("passwordHash")
 
         val index = WebIndexCodec.decode(fixture.api.indexDocument()?.body)
-        assertThat(index.getValue("ammar").first()).isEqualTo(session.syncCode)
+        assertThat(index.getValue(CloudAccountKey.of("ammar")).first()).isEqualTo(session.syncCode)
+        assertThat(index.keys).doesNotContain("ammar")
         assertThat(fixture.api.pinnedMessageId).isEqualTo(fixture.api.indexDocument()?.id)
 
         // Two documents besides the index: the init placeholder and the real backup.
         val backups = fixture.api.documents.values.filter { it.caption != "CLOUD_INDEX" }
         assertThat(backups).hasSize(2)
-        assertThat(backups.last().body).contains("\"_profile\"")
+        assertThat(fixture.lastDocumentPayload()).contains("\"_profile\"")
     }
 
     @Test
@@ -58,7 +60,7 @@ class CloudSyncTest {
         val fixture = Fixture()
         fixture.accounts.register("ammar", "Secret123")
 
-        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        val backup = fixture.lastDocumentPayload()
         assertThat(backup).contains("\"theme\"")
         assertThat(backup).contains("\"titleLanguage\":\"ar\"")
         assertThat(backup).contains("\"posterLanguage\":\"en\"")
@@ -69,14 +71,14 @@ class CloudSyncTest {
     @Test
     fun `the index keeps two backups and the third is deleted`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 0))
+        fixture.storage.save(testCloudSession(syncCode = 0))
         // Give the account a sync code without going through register, to isolate the rotation.
         fixture.backups.backupNow()
         fixture.backups.backupNow()
         fixture.backups.backupNow()
 
         val index = WebIndexCodec.decode(fixture.api.indexDocument()?.body)
-        val ids = index.getValue("ammar")
+        val ids = index.getValue(CloudAccountKey.of("ammar"))
         assertThat(ids).hasSize(WebIndexCodec.HISTORY)
         val alive = fixture.api.documents.keys
         assertThat(ids).containsAtLeastElementsIn(alive.intersect(ids.toSet()))
@@ -86,7 +88,7 @@ class CloudSyncTest {
     @Test
     fun `an empty library is never uploaded`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 5))
+        fixture.storage.save(testCloudSession(syncCode = 5))
         fixture.export.payload = null
 
         val result = fixture.backups.backupNow()
@@ -101,7 +103,8 @@ class CloudSyncTest {
         fixture.storage.save(
             CloudSession(
                 username = "ammar",
-                passwordHash = WebPasswordHasher.hash("Secret123"),
+                encryptionKey = CloudBackupCrypto.encode(TEST_KEY),
+                keySalt = CloudBackupCrypto.encode(TEST_SALT),
                 syncCode = 5,
                 profileImage = "data:image/png;base64,AA",
             ),
@@ -111,7 +114,7 @@ class CloudSyncTest {
         val result = fixture.backups.backupNow()
 
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        val backup = fixture.lastDocumentPayload()
         assertThat(backup).contains("\"profileImage\":\"data:image/png;base64,AA\"")
         assertThat(backup).contains("\"cloud_profile_image\":\"data:image/png;base64,AA\"")
     }
@@ -122,7 +125,8 @@ class CloudSyncTest {
         fixture.storage.save(
             CloudSession(
                 username = "ammar",
-                passwordHash = WebPasswordHasher.hash("Secret123"),
+                encryptionKey = CloudBackupCrypto.encode(TEST_KEY),
+                keySalt = CloudBackupCrypto.encode(TEST_SALT),
                 syncCode = 5,
                 profileImage = "",
             ),
@@ -135,7 +139,7 @@ class CloudSyncTest {
         val result = fixture.backups.backupNow()
 
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        val backup = fixture.lastDocumentPayload()
         assertThat(backup).contains("\"profileImage\":\"\"")
         assertThat(backup).contains("\"cloud_profile_image\":\"\"")
     }
@@ -156,18 +160,21 @@ class CloudSyncTest {
         // nothing to upload — not even a blank `_profile.profileImage`.
         val documents = fixture.api.documents.values.filter { it.caption != "CLOUD_INDEX" }
         assertThat(documents).hasSize(1)
+        val initPayload = fixture.payloadOf(documents.single())
+        assertThat(initPayload).doesNotContain("profileImage")
         assertThat(documents.single().body).doesNotContain("profileImage")
+        assertThat(CloudBackupCrypto.isEnvelope(documents.single().body)).isTrue()
     }
 
     @Test
     fun `a session without an avatar choice omits avatar keys instead of blanking the web`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 5))
+        fixture.storage.save(testCloudSession(syncCode = 5))
 
         val result = fixture.backups.backupNow()
 
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        val backup = fixture.lastDocumentPayload()
         assertThat(backup).doesNotContain("\"profileImage\"")
         assertThat(backup).doesNotContain("cloud_profile_image")
     }
@@ -175,7 +182,7 @@ class CloudSyncTest {
     @Test
     fun `a session without an avatar choice carries forward a restored web avatar`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 5))
+        fixture.storage.save(testCloudSession(syncCode = 5))
         fixture.storage.savePendingPayload(
             buildJsonObject {
                 put(
@@ -191,7 +198,7 @@ class CloudSyncTest {
         val result = fixture.backups.backupNow()
 
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        val backup = fixture.lastDocumentPayload()
         assertThat(backup).contains("\"profileImage\":\"data:image/png;base64,AA\"")
         assertThat(backup).contains("\"cloud_profile_image\":\"data:image/png;base64,AA\"")
     }
@@ -199,14 +206,14 @@ class CloudSyncTest {
     @Test
     fun `an explicit avatar clear while signed in still uploads the blank tombstone`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 5))
+        fixture.storage.save(testCloudSession(syncCode = 5))
         fixture.export.payload = null
         fixture.storage.updateProfileImage(null)
 
         val result = fixture.backups.backupNow()
 
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val backup = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        val backup = fixture.lastDocumentPayload()
         assertThat(backup).contains("\"profileImage\":\"\"")
         assertThat(backup).contains("\"cloud_profile_image\":\"\"")
     }
@@ -214,7 +221,7 @@ class CloudSyncTest {
     @Test
     fun `a preferences-only payload is refused`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 5))
+        fixture.storage.save(testCloudSession(syncCode = 5))
         fixture.export.payload = """{"theme":"dark","animationsEnabled":"true","personalRatingScale":"10"}"""
 
         val result = fixture.backups.backupNow()
@@ -234,7 +241,7 @@ class CloudSyncTest {
         val link = (result as CloudResult.Success).value
         assertThat(link).startsWith("https://shownow.pages.dev/?cloudProfile=ammar&token=")
         val token = link.substringAfter("token=")
-        val document = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        val document = fixture.lastDocumentPayload()
         assertThat(document).contains("\"_shareTokens\"")
         assertThat(document).contains("\"$token\"")
         assertThat(document).contains("\"type\":\"profile\"")
@@ -252,7 +259,7 @@ class CloudSyncTest {
             (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
 
         assertThat(second).isEqualTo(first)
-        val document = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        val document = fixture.lastDocumentPayload()
         val shares = Json.parseToJsonElement(document)
             .jsonObject.getValue("_shareTokens")
             .jsonObject
@@ -270,7 +277,7 @@ class CloudSyncTest {
             (fixture.backups.publishProfileShare(ProfileShareScope.NO_LISTS) as CloudResult.Success).value
 
         assertThat(noLists).isNotEqualTo(full)
-        val document = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        val document = fixture.lastDocumentPayload()
         assertThat(document).contains("\"nolists\":true")
         assertThat(document).contains("\"${full.substringAfter("token=")}\"")
         assertThat(document).contains("\"${noLists.substringAfter("token=")}\"")
@@ -291,7 +298,7 @@ class CloudSyncTest {
             ).value
 
         assertThat(rotated).isNotEqualTo(full)
-        val document = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        val document = fixture.lastDocumentPayload()
         assertThat(document).doesNotContain(full.substringAfter("token="))
         assertThat(document).contains(rotated.substringAfter("token="))
         assertThat(document).contains(noLists.substringAfter("token="))
@@ -311,7 +318,7 @@ class CloudSyncTest {
         assertThat(fixture.backups.revokeProfileShare(ProfileShareScope.FULL))
             .isEqualTo(CloudResult.Success(Unit))
 
-        val document = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        val document = fixture.lastDocumentPayload()
         assertThat(document).doesNotContain(full.substringAfter("token="))
         val status = (fixture.backups.profileShareStatus() as CloudResult.Success).value
         assertThat(status.map { it.scope }).containsExactly(ProfileShareScope.NO_LISTS)
@@ -373,7 +380,7 @@ class CloudSyncTest {
     @Test
     fun `restore applies the payload and keeps the document for the next upload`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 1))
+        fixture.storage.save(testCloudSession(syncCode = 1))
         fixture.api.documents[1] = FakeTelegramApi.Stored(1, "backup_1.json", "حساب", RESTORED_PAYLOAD)
 
         val result = fixture.backups.restore()
@@ -431,7 +438,7 @@ class CloudSyncTest {
         val documentsBefore = fixture.api.documents.keys.toSet()
         val indexBefore = fixture.api.indexDocument()?.body
         val pinBefore = fixture.api.pinnedMessageId
-        assertThat(indexBefore).contains("\"other\"")
+        assertThat(indexBefore).contains("\"${CloudAccountKey.of("other")}\"")
 
         fixture.api.failFileLookup = true
         val result = fixture.backups.backupNow()
@@ -441,7 +448,7 @@ class CloudSyncTest {
         // The upload was rolled back: no orphan document, no rewritten index, no new pin.
         assertThat(fixture.api.documents.keys).containsExactlyElementsIn(documentsBefore)
         assertThat(fixture.api.indexDocument()?.body).isEqualTo(indexBefore)
-        assertThat(fixture.api.indexDocument()?.body).contains("\"other\"")
+        assertThat(fixture.api.indexDocument()?.body).contains("\"${CloudAccountKey.of("other")}\"")
         assertThat(fixture.api.pinnedMessageId).isEqualTo(pinBefore)
     }
 
@@ -457,8 +464,8 @@ class CloudSyncTest {
             fixture.api.onIndexUpload = null
             val concurrentBody = WebIndexCodec.encode(
                 mapOf(
-                    "ammar" to listOf(900_002L, oldSyncCode),
-                    "other" to listOf(900_003L),
+                    CloudAccountKey.of("ammar") to listOf(900_002L, oldSyncCode),
+                    CloudAccountKey.of("other") to listOf(900_003L),
                 ),
             )
             fixture.api.documents[900_001L] = FakeTelegramApi.Stored(
@@ -488,10 +495,10 @@ class CloudSyncTest {
         val entries = WebIndexCodec.decode(fixture.api.documents.getValue(pinnedId!!).body)
         // Same-username merge: our new id is prepended and the concurrent device's id is kept
         // within HISTORY; the other username's entry is carried over, not overwritten.
-        assertThat(entries.getValue("ammar"))
+        assertThat(entries.getValue(CloudAccountKey.of("ammar")))
             .containsExactly(receipt.messageId, 900_002L)
             .inOrder()
-        assertThat(entries.getValue("other")).containsExactly(900_003L)
+        assertThat(entries.getValue(CloudAccountKey.of("other"))).containsExactly(900_003L)
         assertThat(fixture.storage.current()!!.syncCode).isEqualTo(receipt.messageId)
         assertThat(receipt.messageId).isNotEqualTo(oldSyncCode)
     }
@@ -512,8 +519,8 @@ class CloudSyncTest {
             val concurrentCode = 980_000L + contention * 10_000L
             val body = WebIndexCodec.encode(
                 mapOf(
-                    "ammar" to listOf(concurrentCode),
-                    "other" to listOf(concurrentCode + 1L),
+                    CloudAccountKey.of("ammar") to listOf(concurrentCode),
+                    CloudAccountKey.of("other") to listOf(concurrentCode + 1L),
                 ),
             )
             fixture.api.documents[indexId] = FakeTelegramApi.Stored(
@@ -551,15 +558,15 @@ class CloudSyncTest {
         assertThat(pinnedId)
             .isEqualTo(910_000L + 3 * 10_000L)
         val entries = WebIndexCodec.decode(fixture.api.documents.getValue(pinnedId!!).body)
-        assertThat(entries.getValue("ammar"))
+        assertThat(entries.getValue(CloudAccountKey.of("ammar")))
             .containsExactly(980_000L + 3 * 10_000L)
-        assertThat(entries.getValue("other")).isNotEmpty()
+        assertThat(entries.getValue(CloudAccountKey.of("other"))).isNotEmpty()
     }
 
     @Test
     fun `restore in flight makes a backup refuse instead of overwriting`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(CloudSession("ammar", WebPasswordHasher.hash("Secret123"), syncCode = 1))
+        fixture.storage.save(testCloudSession(syncCode = 1))
         fixture.api.documents[1] = FakeTelegramApi.Stored(1, "backup_1.json", "حساب", RESTORED_PAYLOAD)
         val gate = CompletableDeferred<Unit>()
         fixture.import.gate = gate
@@ -634,7 +641,8 @@ class CloudSyncTest {
 
         assertThat((result as CloudResult.Failure).reason)
             .isEqualTo(CloudFailure.INVALID_CREDENTIALS)
-        assertThat(result.message).isEqualTo("المستند لا يخصّ هذا الاسم")
+        // The envelope AAD binds ciphertext to the typed username: another account's document
+        // cannot be opened as this user even with the same password.
         assertThat(fixture.storage.current()).isNull()
     }
 
@@ -653,12 +661,12 @@ class CloudSyncTest {
 
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
         val session = fixture.storage.current()!!
-        assertThat(WebPasswordHasher.needsUpgrade(session.passwordHash)).isFalse()
-        assertThat(WebPasswordHasher.verify("Secret123", session.passwordHash)).isTrue()
-        // The upgrade is written back so the channel stops carrying the unsalted digest.
-        val uploaded = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
-        assertThat(uploaded).contains("pbkdf2-sha256")
-        assertThat(uploaded).doesNotContain(legacy)
+        assertThat(CloudBackupCrypto.decodeKey(session.encryptionKey)).isNotNull()
+        // The migration is written back as an encrypted envelope; no plaintext digest remains.
+        val uploadedRaw = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
+        assertThat(CloudBackupCrypto.isEnvelope(uploadedRaw)).isTrue()
+        assertThat(uploadedRaw).doesNotContain(legacy)
+        assertThat(fixture.lastDocumentPayload()).doesNotContain("passwordHash")
     }
 
     @Test
@@ -680,9 +688,35 @@ class CloudSyncTest {
         val result = fixture.accounts.login("ammar", "Secret123", syncCode = 1)
 
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        // The session still gets the salted hash, so the upgrade lands on the next backup.
-        assertThat(WebPasswordHasher.needsUpgrade(fixture.storage.current()!!.passwordHash)).isFalse()
+        // The session holds a real derived key; the encrypted migration lands on the next backup.
+        assertThat(CloudBackupCrypto.decodeKey(fixture.storage.current()!!.encryptionKey)).isNotNull()
         assertThat(fixture.api.documents.keys).containsExactlyElementsIn(documentsBefore)
+    }
+
+    @Test
+    fun `legacy plaintext index and document are purged after encrypted migration`() = runTest {
+        val fixture = Fixture()
+        val legacy = WebPasswordHasher.hash("Secret123")
+        val legacyBody = """{"_profile":{"username":"ammar","passwordHash":"$legacy"},"theme":"dark"}"""
+        fixture.api.documents[1] = FakeTelegramApi.Stored(1, "backup_1.json", "حساب", legacyBody)
+        val indexBody = WebIndexCodec.encode(mapOf("ammar" to listOf(1L)))
+        fixture.api.documents[2] = FakeTelegramApi.Stored(2, "index.json", "CLOUD_INDEX", indexBody)
+        fixture.api.files["file-2"] = indexBody
+        fixture.api.pinnedMessageId = 2L
+
+        val result = fixture.accounts.login("ammar", "Secret123")
+
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        val newCode = (result as CloudResult.Success).value.syncCode
+        assertThat(newCode).isNotEqualTo(1L)
+        assertThat(fixture.api.documents).doesNotContainKey(1L)
+        val entries = WebIndexCodec.decode(fixture.api.indexDocument()?.body)
+        assertThat(entries).containsKey(CloudAccountKey.of("ammar"))
+        assertThat(entries).doesNotContainKey("ammar")
+        val uploaded = fixture.api.documents.getValue(newCode).body
+        assertThat(CloudBackupCrypto.isEnvelope(uploaded)).isTrue()
+        assertThat(uploaded).doesNotContain(legacy)
+        assertThat(uploaded).doesNotContain("passwordHash")
     }
 
     @Test
@@ -736,6 +770,20 @@ class CloudSyncTest {
         )
 
         val restoreCompleted: Boolean get() = import.imported.isNotEmpty()
+
+        /** Decrypts a stored document with the current session key; legacy plaintext returns as-is. */
+        suspend fun payloadOf(stored: FakeTelegramApi.Stored): String {
+            val session = storage.current()
+            val key = session?.let { CloudBackupCrypto.decodeKey(it.encryptionKey) }
+            return if (session != null && key != null) {
+                CloudBackupCrypto.open(stored.body, key, session.username) ?: stored.body
+            } else {
+                stored.body
+            }
+        }
+
+        suspend fun lastDocumentPayload(): String =
+            payloadOf(api.documents.values.last { it.caption != "CLOUD_INDEX" })
     }
 
     private class FakeSyncSettings : SyncSettingsSource {

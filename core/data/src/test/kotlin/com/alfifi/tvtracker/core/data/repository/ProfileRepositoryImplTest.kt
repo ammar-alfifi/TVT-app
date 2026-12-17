@@ -1077,7 +1077,7 @@ private class ProfileCloudBackup : CloudBackupRepository {
 
 private fun cloudSession(username: String) = CloudSession(
     username = username,
-    passwordHash = "hash",
+    encryptionKey = "hash",
     syncCode = 42L,
 )
 

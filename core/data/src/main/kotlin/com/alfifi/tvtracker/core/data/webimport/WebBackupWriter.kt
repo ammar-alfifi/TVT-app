@@ -95,7 +95,7 @@ internal data class WebSubscriptionRow(
  */
 internal object WebBackupWriter {
 
-    /** The declared default of the app's single rating scale (`docs/PLAN.md` §4-3 defers the UI). */
+    /** The declared default of the app's single rating scale (stored internally as 10). */
     const val DEFAULT_RATING_SCALE: Int = 10
 
     /**

@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
  * The session's persistence surface.
  *
  * Split from [SessionStore] so the repositories can be exercised without an Android `DataStore`;
- * the production binding is still the four web-named keys on disk.
+ * the production binding stores the derived key and sync code encrypted at rest.
  */
 interface SessionStorage {
 

@@ -9,10 +9,11 @@ import com.alfifi.tvtracker.core.domain.model.RestoreReceipt
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Uploads and restores the same payload the web uses, so one account serves both clients.
+ * Uploads and restores the account's encrypted backup payload (AES-256-GCM envelope).
  *
  * Other accounts' documents never land through this surface: their lists arrive only through
- * their live share links (see `ProfileRepository.importSharedCloudList`).
+ * their live share links (see `ProfileRepository.importSharedCloudList`), which decrypt only the
+ * scoped public snapshot sealed for that token.
  */
 interface CloudBackupRepository {
 

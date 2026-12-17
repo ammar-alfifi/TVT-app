@@ -5,6 +5,8 @@ import com.alfifi.tvtracker.core.domain.model.CharacterCastMember
 import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListItemRef
+import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
@@ -14,8 +16,11 @@ import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.core.domain.repository.CharacterCastRepository
+import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -169,6 +174,84 @@ class AddCharactersViewModelTest {
         assertThat(state.searching).isFalse()
     }
 
+    // Regression: a second bind cancels the first existing-keys load, so list A's keys
+    // can never mark list B's characters as already added.
+    @Test
+    fun `a second bind cancels the first existing-keys load`() = runTest(testDispatcher) {
+        val gated = GatedExistingKeysRepository(library)
+        val viewModel = AddCharactersViewModel(gated, browse, cast)
+
+        viewModel.bind(7L)
+        advanceUntilIdle()
+        assertThat(gated.startedLoads).isEqualTo(1)
+        assertThat(gated.cancelledLoads).isEqualTo(0)
+
+        viewModel.bind(8L)
+        advanceUntilIdle()
+        assertThat(gated.startedLoads).isEqualTo(2)
+        assertThat(gated.cancelledLoads).isEqualTo(1)
+
+        gated.release()
+        advanceUntilIdle()
+        assertThat(gated.cancelledLoads).isEqualTo(1)
+    }
+
+    // Regression: two rapid confirms while the first write is in flight issue one addItems call.
+    @Test
+    fun `two rapid confirms issue exactly one addItems call`() = runTest(testDispatcher) {
+        cast.members = listOf(
+            CharacterCastMember(personId = 1, characterName = "Walter White", actorName = "Bryan Cranston"),
+        )
+        val gated = GatedLibraryRepository(library)
+        gated.gateAddItems = true
+        val viewModel = AddCharactersViewModel(gated, browse, cast)
+        viewModel.bind(LIST_ID)
+        viewModel.onPickWork(work())
+        viewModel.onToggle(1)
+
+        viewModel.onConfirm()
+        advanceUntilIdle()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+        assertThat(gated.addItemsCalls).isEqualTo(1)
+
+        gated.releaseAddItems()
+        advanceUntilIdle()
+
+        assertThat(gated.addItemsCalls).isEqualTo(1)
+        assertThat(library.addedItems.map { it.second.first.itemKey })
+            .containsExactly("character:1:1396")
+    }
+
+    // Regression: a stale second confirm must not wipe a selection made after the first finished.
+    @Test
+    fun `stale second confirm does not clear the next selection`() = runTest(testDispatcher) {
+        cast.members = listOf(
+            CharacterCastMember(personId = 1, characterName = "Walter White", actorName = "Bryan Cranston"),
+            CharacterCastMember(personId = 3, characterName = "Jesse Pinkman", actorName = "Aaron Paul"),
+        )
+        val gated = GatedLibraryRepository(library)
+        gated.gateAddItems = true
+        val viewModel = AddCharactersViewModel(gated, browse, cast)
+        viewModel.bind(LIST_ID)
+        viewModel.onPickWork(work())
+        viewModel.onToggle(1)
+        viewModel.onConfirm()
+        advanceUntilIdle()
+        viewModel.onConfirm()
+        advanceUntilIdle()
+
+        gated.releaseAddItems()
+        advanceUntilIdle()
+        viewModel.onToggle(3)
+        advanceUntilIdle()
+
+        assertThat(gated.addItemsCalls).isEqualTo(1)
+        assertThat(viewModel.uiState.value.selected).containsExactly(3L)
+        assertThat(viewModel.uiState.value.characters.filter { it.added }.map { it.personId })
+            .containsExactly(1L)
+    }
+
     private fun work() = CharacterWorkOption(
         mediaId = SHOW_ID,
         title = "Breaking Bad",
@@ -199,6 +282,55 @@ class AddCharactersViewModelTest {
         overview = null,
         releaseDate = date,
     )
+
+    /** Delegates to the shared fake but holds the existing-keys load open until released. */
+    private class GatedExistingKeysRepository(
+        private val delegate: FakeLibraryRepository,
+    ) : LibraryRepository by delegate {
+
+        var startedLoads = 0
+        var cancelledLoads = 0
+        private val gate = CompletableDeferred<Unit>()
+
+        override suspend fun existingItemKeys(listId: Long): Set<String> {
+            startedLoads++
+            try {
+                gate.await()
+            } catch (error: CancellationException) {
+                cancelledLoads++
+                throw error
+            }
+            return delegate.existingItemKeys(listId)
+        }
+
+        fun release() {
+            gate.complete(Unit)
+        }
+    }
+
+    /** Delegates to the shared fake but holds each addItems call open until the test releases it. */
+    private class GatedLibraryRepository(
+        private val delegate: FakeLibraryRepository,
+    ) : LibraryRepository by delegate {
+
+        var gateAddItems = false
+        var addItemsCalls = 0
+        private val addItemsGate = CompletableDeferred<Unit>()
+
+        override suspend fun addItems(
+            listId: Long,
+            items: List<Pair<ListItemRef, ListItemSnapshot>>,
+            afterKey: String?,
+        ) {
+            addItemsCalls++
+            if (gateAddItems) addItemsGate.await()
+            delegate.addItems(listId, items, afterKey)
+        }
+
+        fun releaseAddItems() {
+            addItemsGate.complete(Unit)
+        }
+    }
 
     private class FakeCharacterCastRepository : CharacterCastRepository {
 
