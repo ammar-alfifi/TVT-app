@@ -6,8 +6,10 @@ import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
 import com.alfifi.tvtracker.core.data.mapper.detailsCacheKey
 import com.alfifi.tvtracker.core.data.mapper.seasonCacheKey
 import com.alfifi.tvtracker.core.data.mapper.toDomain
+import com.alfifi.tvtracker.core.data.resolver.EpisodeAirDateSource
 import com.alfifi.tvtracker.core.data.resolver.SeasonNumberingResolver
 import com.alfifi.tvtracker.core.data.resolver.SpineSource
+import com.alfifi.tvtracker.core.data.resolver.reconcileAirDate
 import com.alfifi.tvtracker.core.data.util.mapParallel
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
@@ -70,6 +72,7 @@ class DetailsRepositoryImpl @Inject constructor(
     private val json: Json,
     private val transactionRunner: TransactionRunner,
     private val seasonNumberingResolver: SeasonNumberingResolver,
+    private val episodeAirDates: EpisodeAirDateSource,
     private val seasonNumberingDao: SeasonNumberingDao,
     @ApplicationScope private val scope: CoroutineScope,
 ) : DetailsRepository {
@@ -222,8 +225,16 @@ class DetailsRepositoryImpl @Inject constructor(
         numbers: List<Int>,
         metadata: Map<Int, EpisodeItem?>,
     ): List<EpisodeItem> {
+        // TVmaze lends the correct calendar day when TMDB's date-only value is the linear
+        // listing (a Friday drop under Sunday); without TMDB dates there is nothing to
+        // cross-check, so the lookup is skipped entirely.
+        val airInfo = if (metadata.values.any { it?.airDate != null }) {
+            episodeAirDates.airInfo(mediaId)
+        } else {
+            emptyMap()
+        }
         val spine = numbers.map { number ->
-            metadata[number] ?: EpisodeItem(
+            val item = metadata[number] ?: EpisodeItem(
                 episodeId = null,
                 seasonNumber = seasonNumber,
                 episodeNumber = number,
@@ -233,6 +244,8 @@ class DetailsRepositoryImpl @Inject constructor(
                 airDate = null,
                 runtime = null,
             )
+            val choice = reconcileAirDate(item.airDate, airInfo[seasonNumber to number])
+            if (choice.displayDate == item.airDate) item else item.copy(airDate = choice.displayDate)
         }
         val orphans = episodeDao.allForShow(mediaId, TV)
             .filter { it.season == seasonNumber && it.episode !in numbers }

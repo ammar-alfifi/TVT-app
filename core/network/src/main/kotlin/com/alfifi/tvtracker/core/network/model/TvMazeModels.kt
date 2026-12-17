@@ -20,6 +20,7 @@ data class TvMazeShowDto(
 data class TvMazeEpisodeDto(
     val season: Int? = null,
     val number: Int? = null,
+    val airdate: String? = null,
     val airstamp: String? = null,
 )
 

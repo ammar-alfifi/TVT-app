@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.data.resolver.EpisodeAirDateSource
 import com.alfifi.tvtracker.core.data.resolver.SeasonNumberingResolver
 import com.alfifi.tvtracker.core.database.dao.ApiCacheDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
@@ -51,6 +52,7 @@ import com.alfifi.tvtracker.core.network.model.TmdbSeasonSummaryDto
 import com.alfifi.tvtracker.core.network.model.TmdbShowResponse
 import com.alfifi.tvtracker.core.network.model.TmdbTitleWatchProvidersResponse
 import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
+import com.alfifi.tvtracker.core.network.model.TvMazeEpisodeDto
 import com.alfifi.tvtracker.core.testing.fake.FakeRatingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
@@ -95,6 +97,11 @@ class DetailsRepositoryImplTest {
         },
     )
 
+    private val episodeAirDates = object : EpisodeAirDateSource {
+        override suspend fun airInfo(mediaId: Long): Map<Pair<Int, Int>, TvMazeEpisodeDto> =
+            emptyMap()
+    }
+
     private val repository = DetailsRepositoryImpl(
         tmdbApi = tmdbApi,
         imdbRatingApi = imdbApi,
@@ -109,6 +116,7 @@ class DetailsRepositoryImplTest {
         // No database here: the batch is exercised through the DAO stub, atomically by nature.
         transactionRunner = TransactionRunner { block -> block() },
         seasonNumberingResolver = numberingResolver,
+        episodeAirDates = episodeAirDates,
         seasonNumberingDao = seasonNumberingDao,
         scope = appScope,
     )
@@ -197,6 +205,7 @@ class DetailsRepositoryImplTest {
             json = Json { ignoreUnknownKeys = true },
             transactionRunner = TransactionRunner { block -> block() },
             seasonNumberingResolver = numberingResolver,
+            episodeAirDates = episodeAirDates,
             seasonNumberingDao = seasonNumberingDao,
             scope = appScope,
         )

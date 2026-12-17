@@ -33,6 +33,8 @@ import com.alfifi.tvtracker.core.data.repository.RoomTransactionRunner
 import com.alfifi.tvtracker.core.data.repository.SmartListRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.TmdbLanguageStoreImpl
 import com.alfifi.tvtracker.core.data.repository.TransactionRunner
+import com.alfifi.tvtracker.core.data.resolver.EpisodeAirDateResolver
+import com.alfifi.tvtracker.core.data.resolver.EpisodeAirDateSource
 import com.alfifi.tvtracker.core.data.resolver.TmdbListItemResolver
 import com.alfifi.tvtracker.core.data.webimport.WebExportRepositoryImpl
 import com.alfifi.tvtracker.core.data.webimport.WebImportRepositoryImpl
@@ -152,6 +154,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindShowSnapshotSource(impl: NetworkShowSnapshotSource): ShowSnapshotSource
+
+    @Binds
+    @Singleton
+    abstract fun bindEpisodeAirDateSource(impl: EpisodeAirDateResolver): EpisodeAirDateSource
 
     @Binds
     @Singleton
