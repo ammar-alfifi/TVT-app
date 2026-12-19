@@ -23,7 +23,7 @@ sealed interface CloudNotice {
 }
 
 data class CloudAccountUiState(
-    val mode: CloudFormMode = CloudFormMode.REGISTER,
+    val mode: CloudFormMode = CloudFormMode.SIGN_IN,
     val username: String = "",
     val password: String = "",
     val syncCode: String = "",
@@ -41,7 +41,7 @@ data class CloudAccountUiState(
 
 /** The editable half of the state; the session and the timestamp come from the repositories. */
 internal data class CloudForm(
-    val mode: CloudFormMode = CloudFormMode.REGISTER,
+    val mode: CloudFormMode = CloudFormMode.SIGN_IN,
     val username: String = "",
     val password: String = "",
     val syncCode: String = "",

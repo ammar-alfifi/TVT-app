@@ -12,7 +12,7 @@
     <string name="notifications_time_before_60">قبل ساعة واحدة</string>
     <string name="notifications_time_before_180">قبل 3 ساعات</string>
     <string name="notifications_rationale">فعّل الإشعارات لتصلك إصدارات الحلقات والأفلام الجديدة.</string>
-    <string name="notifications_get_notified">الحصول على إشعار</string>
+    <string name="notifications_get_notified">السماح بالإشعارات</string>
     <string name="notifications_send_test">إرسال إشعار تجريبي</string>
     <string name="notifications_check_now">فحص الآن</string>
     <string name="notifications_test_posted">أُرسل الإشعار التجريبي</string>

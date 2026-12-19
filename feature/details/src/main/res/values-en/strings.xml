@@ -3,6 +3,8 @@
     <!-- Navigation & states -->
     <string name="details_back">Back</string>
     <string name="details_title">Details</string>
+    <string name="details_rating_sheet_close">Close</string>
+    <string name="details_share_close">Close</string>
     <string name="details_error">Couldn\'t load the details. Check your connection.</string>
     <string name="details_no_overview">No story available.</string>
     <string name="details_show_more">Show more</string>
@@ -60,6 +62,7 @@
     <string name="details_change_poster_reset">Restore original image</string>
     <string name="details_change_poster_cancel">Cancel</string>
     <string name="details_poster_saved">Title image changed.</string>
+    <string name="details_poster_choice_desc">Alternative artwork %1$d</string>
     <string name="details_poster_failed">Could not save the image.</string>
     <string name="details_poster_reset">Original image restored.</string>
     <string name="details_rate_add">Add a rating</string>
@@ -264,7 +267,7 @@
     <string name="details_share_format_story">Story</string>
     <string name="details_share_format_square">Square</string>
     <string name="details_share_layout_title">Layout</string>
-    <string name="details_share_poster_label">Poster</string>
+    <string name="details_share_poster_label">Artwork</string>
     <string name="details_share_poster_left">Left</string>
     <string name="details_share_poster_top">Top</string>
     <string name="details_share_poster_background">Background</string>
@@ -283,7 +286,7 @@
     <string name="details_share_seasons_all">All Seasons</string>
     <string name="details_share_season_row">Season %1$d</string>
     <string name="details_share_seasons_selected">%1$d of %2$d</string>
-    <string name="details_share_artwork_poster">Poster</string>
+    <string name="details_share_artwork_poster">Artwork</string>
     <string name="details_share_artwork_backdrop">Cover</string>
     <string name="details_share_backdrop_choices_failed">Could not load covers from TMDB.</string>
     <string name="details_share_backdrop_choices_empty">No alternative covers on TMDB.</string>
@@ -291,7 +294,8 @@
     <string name="details_share_theme_light">Light</string>
     <string name="details_share_theme_dark">Dark</string>
     <string name="details_share_advanced_title">Advanced</string>
-    <string name="details_share_advanced_subtitle">Poster, cover, season averages, rating size</string>
+    <string name="details_share_advanced_subtitle">Artwork, cover, season averages, rating size</string>
+    <string name="details_share_advanced_subtitle_plain">Artwork, cover, rating size</string>
     <string name="details_share_avg_title">Season averages</string>
     <string name="details_share_avg_subtitle">Season averages inside the card</string>
     <string name="details_share_rating_size">Rating size</string>
@@ -326,8 +330,8 @@
     <string name="details_episode_offline">Could not fetch the episode. Check your connection.</string>
     <string name="details_next_up">Continue watching</string>
     <string name="details_next_up_position">Season %1$d · Episode %2$d</string>
-    <string name="details_next_up_mark">Watched</string>
-    <string name="details_season_backfill">Earlier date</string>
+    <string name="details_next_up_mark">Mark as watched</string>
+    <string name="details_season_backfill">Log an earlier viewing</string>
     <plurals name="details_season_marked">
         <item quantity="one">Marked %1$d episode in season %2$d</item>
         <item quantity="other">Marked %1$d episodes in season %2$d</item>
@@ -349,4 +353,8 @@
     <string name="details_episode_jump_hint">Episode number (local or absolute)</string>
     <string name="details_anime_badge">Anime</string>
     <string name="details_season_specials">Specials</string>
+    <string name="details_share_rating_sheet">Share ratings</string>
+    <string name="details_share_season_ratings">Share season ratings</string>
+    <string name="details_share_episode_rating_action">Share rating</string>
+    <string name="details_share_episode_rating_desc">Share rating for season %1$d · episode %2$d</string>
 </resources>

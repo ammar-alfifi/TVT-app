@@ -22,6 +22,8 @@ import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
+import com.alfifi.tvtracker.core.ui.share.RatingShare
+import com.alfifi.tvtracker.core.ui.share.RatingShareDialog
 import com.alfifi.tvtracker.feature.library.AddItemsViewModel
 import com.alfifi.tvtracker.feature.library.CustomListDetailUiState
 import com.alfifi.tvtracker.feature.library.CustomListDetailViewModel
@@ -30,6 +32,7 @@ import com.alfifi.tvtracker.feature.library.CustomListWriteEvent
 import com.alfifi.tvtracker.feature.library.ItemImageViewModel
 import com.alfifi.tvtracker.feature.library.PendingUndo
 import com.alfifi.tvtracker.feature.library.R
+import com.alfifi.tvtracker.feature.library.toRatingShare
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -219,6 +222,7 @@ private fun ListDetailScreen(
     onAddItems: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var ratingShare by remember { mutableStateOf<RatingShare?>(null) }
     CustomListDetailContent(
         state = state,
         snackbarHostState = snackbarHostState,
@@ -261,8 +265,12 @@ private fun ListDetailScreen(
         },
         onRatingDismiss = viewModel::onRatingDismiss,
         onShareDismiss = viewModel::onShareDismiss,
+        onShareItem = { item -> ratingShare = item.toRatingShare() },
         modifier = modifier,
     )
+    ratingShare?.let { share ->
+        RatingShareDialog(share = share, onDismiss = { ratingShare = null })
+    }
 }
 
 /** A tap on an item opens what it points at: a work, or the person behind a character. */

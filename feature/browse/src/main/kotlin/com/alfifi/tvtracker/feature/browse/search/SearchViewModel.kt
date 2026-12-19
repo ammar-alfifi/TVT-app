@@ -125,6 +125,14 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    /** Clears the recent searches; a failed write keeps the previous history visible. */
+    fun clearHistory() {
+        viewModelScope.launch {
+            runCatchingCancellable { preferences.clearSearchHistory() }
+                .onSuccess { mutableHistory.value = it }
+        }
+    }
+
     fun onHistorySelected(term: String) {
         mutableState.update { it.copy(query = term) }
         queryFlow.value = term

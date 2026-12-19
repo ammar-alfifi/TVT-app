@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -169,7 +170,11 @@ fun AppNavigation(
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(badgeWatcher) { badgeWatcher.announceUnlocked(snackbarHostState, context) }
+    val detailsOwnsSnackbar = activeStack.lastOrNull() is Details
+    val suppressBadgeSnackbar by rememberUpdatedState(detailsOwnsSnackbar)
+    LaunchedEffect(badgeWatcher) {
+        badgeWatcher.announceUnlocked(snackbarHostState, context) { suppressBadgeSnackbar }
+    }
     var addToListTarget by remember { mutableStateOf<MediaSummary?>(null) }
 
     val openUrl: (String) -> Unit = remember(context) {

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -109,7 +110,11 @@ internal fun FirstRunTourCard(
 ) {
     SideEffect { handle.scope = scope }
     TvCard(
-        modifier = modifier.width(TourCardWidth),
+        // Side padding keeps a margin and the card's rounded corners intact when the showcase
+        // anchors the card beside a tab near the screen edge.
+        modifier = modifier
+            .padding(horizontal = TourCardEdge)
+            .width(TourCardWidth),
         contentPadding = PaddingValues(TourCardPadding),
     ) {
         Column(
@@ -207,6 +212,7 @@ private const val EXIT_FADE_MILLIS = 150
 private const val INACTIVE_DOT_ALPHA = 0.4f
 
 private val TourCardWidth = 300.dp
+private val TourCardEdge = 8.dp
 private val TourCardPadding = 20.dp
 private val TourCardSpacing = 10.dp
 private val WelcomePadding = 24.dp

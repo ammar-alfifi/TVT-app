@@ -11,7 +11,7 @@
     <string name="notifications_time_before_60">1 hour before</string>
     <string name="notifications_time_before_180">3 hours before</string>
     <string name="notifications_rationale">Enable notifications so new episode and movie releases reach you.</string>
-    <string name="notifications_get_notified">Get notified</string>
+    <string name="notifications_get_notified">Allow notifications</string>
     <string name="notifications_send_test">Send test notification</string>
     <string name="notifications_check_now">Check now</string>
     <string name="notifications_test_posted">Test notification sent</string>

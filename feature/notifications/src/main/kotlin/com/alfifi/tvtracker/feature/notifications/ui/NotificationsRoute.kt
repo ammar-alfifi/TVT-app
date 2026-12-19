@@ -150,6 +150,7 @@ private fun NotificationsTopBar(onBack: () -> Unit) {
 }
 
 @Composable
+@Suppress("LongMethod") // one cohesive settings page
 private fun NotificationsSettings(
     state: com.alfifi.tvtracker.feature.notifications.NotificationsUiState,
     padding: androidx.compose.foundation.layout.PaddingValues,
@@ -169,24 +170,27 @@ private fun NotificationsSettings(
         verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         item {
-            Text(
-                text = stringResource(R.string.notifications_enable),
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-        item {
-            TvSwitch(
-                checked = state.enabled,
-                onCheckedChange = onEnableChange,
-                // Disabled until the stored pair has arrived: writing from the pre-load
-                // defaults used to overwrite the stored delivery time.
-                enabled = !state.loading,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+            ) {
+                Text(
+                    text = stringResource(R.string.notifications_enable),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                TvSwitch(
+                    checked = state.enabled,
+                    onCheckedChange = onEnableChange,
+                    // Disabled until the stored pair has arrived: writing from the pre-load
+                    // defaults used to overwrite the stored delivery time.
+                    enabled = !state.loading,
+                    modifier = Modifier.semantics {
                         contentDescription = enableLabel
                     },
-            )
+                )
+            }
         }
         if (!state.permissionGranted) {
             item { PermissionBlock(onRequestPermission) }
@@ -270,6 +274,11 @@ private fun DeliveryTimeRow(
         Text(
             text = stringResource(time.labelRes()),
             style = MaterialTheme.typography.bodyLarge,
+            color = if (enabled) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DISABLED_ALPHA)
+            },
             modifier = Modifier.padding(start = TvSpacing.xs),
         )
     }
@@ -283,9 +292,9 @@ private fun ActionButtons(
     onCheckNow: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
-        // The test button is an explicit one-off the user asked for now, so it bypasses
-        // the master switch; check-now scans for real releases and stays gated by it.
-        Button(onClick = onSendTest, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+        // Both actions belong to the enabled notification feature: a test or scan while the
+        // master switch is off would contradict the off state shown above.
+        Button(onClick = onSendTest, enabled = !busy && enabled, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.notifications_send_test))
         }
         Button(
@@ -324,3 +333,4 @@ private fun openExactAlarmSettings(context: Context) {
 }
 
 private const val POST_NOTIFICATIONS = android.Manifest.permission.POST_NOTIFICATIONS
+private const val DISABLED_ALPHA = 0.38f

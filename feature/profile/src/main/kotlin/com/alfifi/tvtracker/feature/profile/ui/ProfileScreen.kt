@@ -35,12 +35,14 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -80,12 +82,14 @@ import com.alfifi.tvtracker.core.domain.model.libraryKey
 import com.alfifi.tvtracker.core.ui.component.ArtBackdrop
 import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
+import com.alfifi.tvtracker.core.ui.share.RatingShare
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.core.ui.theme.isDarkPalette
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ProfileSections
 import com.alfifi.tvtracker.feature.profile.ProfileUiState
 import com.alfifi.tvtracker.feature.profile.R
+import com.alfifi.tvtracker.feature.profile.toProfileRatingShare
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -110,6 +114,7 @@ internal fun ProfileScreen(
     onEdit: () -> Unit,
     onBadges: () -> Unit,
     onShare: () -> Unit,
+    onShareRating: (RatingShare) -> Unit,
     onOpenLibrary: (ProfileLibrarySection) -> Unit,
     onOpenLibraryRoot: () -> Unit,
     onOpenWatchLog: () -> Unit,
@@ -127,6 +132,7 @@ internal fun ProfileScreen(
         onEdit,
         onBadges,
         onShare,
+        onShareRating,
         onOpenLibrary,
         onOpenLibraryRoot,
         onOpenWatchLog,
@@ -138,6 +144,7 @@ internal fun ProfileScreen(
             onEdit = onEdit,
             onBadges = onBadges,
             onShare = onShare,
+            onShareRating = onShareRating,
             onOpenLibrary = onOpenLibrary,
             onOpenLibraryRoot = onOpenLibraryRoot,
             onOpenWatchLog = onOpenWatchLog,
@@ -240,6 +247,7 @@ private class ProfileActions(
     val onEdit: () -> Unit,
     val onBadges: () -> Unit,
     val onShare: () -> Unit,
+    val onShareRating: (RatingShare) -> Unit,
     val onOpenLibrary: (ProfileLibrarySection) -> Unit,
     val onOpenLibraryRoot: () -> Unit,
     val onOpenWatchLog: () -> Unit,
@@ -320,6 +328,7 @@ private fun LazyListScope.collectionItems(
             sections = sections,
             coverLogos = coverLogos,
             onMediaClick = actions.onMediaClick,
+            onShareRating = actions.onShareRating,
             onOpenLibrary = actions.onOpenLibrary,
         )
     }
@@ -648,6 +657,7 @@ private fun ActivitySection(
     sections: ProfileSections,
     coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
+    onShareRating: (RatingShare) -> Unit,
     onOpenLibrary: (ProfileLibrarySection) -> Unit,
 ) {
     var filter by rememberSaveable { mutableIntStateOf(ACTIVITY_FILMS) }
@@ -674,6 +684,7 @@ private fun ActivitySection(
             sections = sections,
             coverLogos = coverLogos,
             onMediaClick = onMediaClick,
+            onShareRating = onShareRating,
         )
     }
 }
@@ -748,22 +759,31 @@ private fun ActivityRail(
     sections: ProfileSections,
     coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
+    onShareRating: (RatingShare) -> Unit,
 ) {
     when (filter) {
         ACTIVITY_FILMS -> TitlesRail(
             entries = sections.ratings.filter { !it.isSeries },
             coverLogos = coverLogos,
             onMediaClick = onMediaClick,
+            onShareRating = onShareRating,
         )
 
         ACTIVITY_SERIES -> TitlesRail(
             entries = sections.ratings.filter { it.isSeries },
             coverLogos = coverLogos,
             onMediaClick = onMediaClick,
+            onShareRating = onShareRating,
         )
 
-        ACTIVITY_EPISODES -> EpisodeRatingsRail(sections, coverLogos, onMediaClick)
-        else -> ReviewsRail(sections, coverLogos, onMediaClick)
+        ACTIVITY_EPISODES -> EpisodeRatingsRail(
+            sections,
+            coverLogos,
+            onMediaClick,
+            onShareRating,
+        )
+
+        else -> ReviewsRail(sections, coverLogos, onMediaClick, onShareRating)
     }
 }
 
@@ -772,6 +792,7 @@ private fun TitlesRail(
     entries: List<LibraryEntry>,
     coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
+    onShareRating: (RatingShare) -> Unit,
 ) {
     if (entries.isEmpty()) {
         EmptySection(
@@ -784,10 +805,12 @@ private fun TitlesRail(
         items = entries.take(MAX_RAIL_ITEMS),
         key = { it.key },
     ) { entry ->
+        val share = entry.toProfileRatingShare()
         ProfileMediaCard(
             media = entry.toSummary(),
             rating = entry.userRating,
             logoPath = coverLogos.logoOf(entry),
+            onShare = share?.let { { onShareRating(it) } },
             onClick = { onMediaClick(entry.toSummary()) },
         )
     }
@@ -798,7 +821,9 @@ private fun EpisodeRatingsRail(
     sections: ProfileSections,
     coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
+    onShareRating: (RatingShare) -> Unit,
 ) {
+    val fallbackShow = stringResource(R.string.profile_episode_fallback)
     if (sections.ratedEpisodes.isEmpty()) {
         EmptySection(
             icon = Icons.Filled.PlayCircle,
@@ -810,10 +835,12 @@ private fun EpisodeRatingsRail(
         items = sections.ratedEpisodes.take(MAX_RAIL_ITEMS),
         key = { it.key },
     ) { episode ->
+        val share = episode.toProfileRatingShare(fallbackShow)
         RatedEpisodeCard(
             episode = episode,
             logoPath = coverLogos.logoOf(episode.mediaType, episode.showId),
             onMediaClick = onMediaClick,
+            onShare = share?.let { { onShareRating(it) } },
         )
     }
 }
@@ -823,6 +850,7 @@ private fun ReviewsRail(
     sections: ProfileSections,
     coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
+    onShareRating: (RatingShare) -> Unit,
 ) {
     val rows = rememberReviewRows(sections, coverLogos)
 
@@ -837,7 +865,11 @@ private fun ReviewsRail(
         items = rows.take(MAX_RAIL_ITEMS),
         key = { it.key },
     ) { row ->
-        ReviewCard(row = row, onClick = { onMediaClick(row.media) })
+        ReviewCard(
+            row = row,
+            onClick = { onMediaClick(row.media) },
+            onShare = row.share?.let { share -> { onShareRating(share) } },
+        )
     }
 }
 
@@ -884,44 +916,72 @@ private fun rememberReviewRows(
         )
         buildList {
             sections.reviews.forEach { entry ->
-                add(
-                    ReviewRow(
-                        key = entry.key,
-                        title = entry.title,
-                        badge = labels.type(entry.isSeries),
-                        review = entry.review.orEmpty(),
-                        rating = entry.userRating,
-                        date = entry.ratedAt ?: entry.updatedAt,
-                        backdropPath = entry.backdropPath,
-                        posterPath = entry.posterPath,
-                        mediaType = entry.mediaType,
-                        mediaId = entry.mediaId,
-                        logoPath = coverLogos.logoOf(entry),
-                        media = entry.toSummary(),
-                    ),
-                )
+                add(entry.toReviewRow(labels, coverLogos.logoOf(entry)))
             }
             sections.reviewEpisodes.forEach { episode ->
                 add(
-                    ReviewRow(
-                        key = "episode-review:${episode.key}",
-                        title = episode.showTitle.ifBlank { labels.episodeFallback },
-                        badge = labels.episodeCode(episode.season, episode.episode),
-                        review = episode.review.orEmpty(),
-                        rating = episode.rating,
-                        date = episode.date,
-                        backdropPath = episode.stillPath,
-                        posterPath = episode.posterPath,
-                        mediaType = episode.mediaType,
-                        mediaId = episode.showId,
-                        logoPath = coverLogos.logoOf(episode.mediaType, episode.showId),
-                        media = episode.toSummary(),
+                    episode.toReviewRow(
+                        labels,
+                        coverLogos.logoOf(episode.mediaType, episode.showId),
                     ),
                 )
             }
         }.sortedByDescending { it.date ?: 0L }
     }
 }
+
+private fun LibraryEntry.toReviewRow(labels: ReviewLabels, logoPath: String?): ReviewRow = ReviewRow(
+    key = key,
+    title = title,
+    badge = labels.type(isSeries),
+    review = review.orEmpty(),
+    rating = userRating,
+    date = ratedAt ?: updatedAt,
+    backdropPath = backdropPath,
+    posterPath = posterPath,
+    mediaType = mediaType,
+    mediaId = mediaId,
+    logoPath = logoPath,
+    media = toSummary(),
+    share = if (userRating != null || !review.isNullOrBlank()) {
+        RatingShare.Work(
+            title = title,
+            isSeries = isSeries,
+            myRating = userRating,
+            imdbRating = imdbRating?.takeIf { it > 0.0 },
+            review = review,
+        )
+    } else {
+        null
+    },
+)
+
+private fun RatedEpisode.toReviewRow(labels: ReviewLabels, logoPath: String?): ReviewRow = ReviewRow(
+    key = "episode-review:$key",
+    title = showTitle.ifBlank { labels.episodeFallback },
+    badge = labels.episodeCode(season, episode),
+    review = review.orEmpty(),
+    rating = rating,
+    date = date,
+    backdropPath = stillPath,
+    posterPath = posterPath,
+    mediaType = mediaType,
+    mediaId = showId,
+    logoPath = logoPath,
+    media = toSummary(),
+    share = if (rating != null || !review.isNullOrBlank()) {
+        RatingShare.Episode(
+            showTitle = showTitle.ifBlank { labels.episodeFallback },
+            season = season,
+            episode = episode,
+            episodeTitle = episodeTitle?.takeIf { it.isNotBlank() },
+            myRating = rating,
+            review = review,
+        )
+    } else {
+        null
+    },
+)
 
 /**
  * One review in the activity rail, already flattened from its source row.
@@ -942,12 +1002,14 @@ private data class ReviewRow(
     val mediaId: Long,
     val logoPath: String?,
     val media: MediaSummary,
+    val share: RatingShare?,
 )
 
 @Composable
 private fun ReviewCard(
     row: ReviewRow,
     onClick: () -> Unit,
+    onShare: (() -> Unit)? = null,
 ) {
     val reviewStateKey = "review-expanded:${row.key}"
     var expanded by rememberSaveable(reviewStateKey) { mutableStateOf(false) }
@@ -989,6 +1051,7 @@ private fun ReviewCard(
                     row = row,
                     expanded = expanded,
                     onToggleExpand = { expanded = !expanded },
+                    onShare = onShare,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1003,6 +1066,7 @@ private fun ReviewDetails(
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     modifier: Modifier = Modifier,
+    onShare: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.padding(vertical = 2.dp),
@@ -1047,22 +1111,38 @@ private fun ReviewDetails(
         // left the screen. The toggle keeps the card as the way into the work and gives the text
         // its own control.
         if (row.review.length > REVIEW_EXPAND_THRESHOLD) {
-            TextButton(
-                onClick = onToggleExpand,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (expanded) {
-                            R.string.profile_review_collapse
-                        } else {
-                            R.string.profile_review_expand
-                        },
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
+            ReviewExpandToggle(expanded = expanded, onToggleExpand = onToggleExpand)
         }
+        if (onShare != null) {
+            ReviewShareButton(onShare = onShare)
+        }
+    }
+}
+
+@Composable
+private fun ReviewExpandToggle(expanded: Boolean, onToggleExpand: () -> Unit) {
+    TextButton(
+        onClick = onToggleExpand,
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) {
+        Text(
+            text = stringResource(
+                if (expanded) R.string.profile_review_collapse else R.string.profile_review_expand,
+            ),
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
+}
+
+@Composable
+private fun ReviewShareButton(onShare: () -> Unit) {
+    IconButton(onClick = onShare) {
+        Icon(
+            imageVector = Icons.Filled.Share,
+            contentDescription = stringResource(
+                com.alfifi.tvtracker.core.ui.R.string.card_share_rating,
+            ),
+        )
     }
 }
 
@@ -1092,6 +1172,7 @@ private fun RatedEpisodeCard(
     episode: RatedEpisode,
     logoPath: String?,
     onMediaClick: (MediaSummary) -> Unit,
+    onShare: (() -> Unit)? = null,
 ) {
     val media = episode.toSummary()
     ProfileMediaCard(
@@ -1106,6 +1187,7 @@ private fun RatedEpisodeCard(
         ),
         stillPath = episode.stillPath,
         logoPath = logoPath,
+        onShare = onShare,
         onClick = { onMediaClick(media) },
     )
 }
@@ -1159,7 +1241,7 @@ private fun ProgressCard(
             show.watchedEpisodes,
         ),
         bottomBadge = stringResource(
-            R.string.profile_episode_code,
+            R.string.profile_episode_next,
             show.nextSeason,
             show.nextEpisode,
         ),

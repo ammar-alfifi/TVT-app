@@ -18,7 +18,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,7 +30,7 @@ import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.R
-import com.alfifi.tvtracker.feature.details.ShareInsights
+import java.util.Locale
 
 /**
  * Trakt's "Details" sheet: real TMDB metadata and outbound links, never invented counters.
@@ -97,12 +99,11 @@ fun DetailsInfoSheet(
             if (details.isSeries) {
                 details.numberOfEpisodes?.takeIf { it > 0 }?.let { episodes ->
                     item {
+                        // The label already names the concept: the value is the number alone,
+                        // never «الحلقات: 73» repeating it in the same row.
                         InfoRow(
                             label = stringResource(R.string.details_info_episodes),
-                            value = stringResource(
-                                R.string.details_episode_count_short,
-                                episodes.toString(),
-                            ),
+                            value = episodes.toString(),
                         )
                     }
                 }
@@ -124,8 +125,14 @@ fun DetailsInfoSheet(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
                     DetailRow(R.string.details_info_network, details.networks.map(WatchProvider::name))
-                    DetailRow(R.string.details_info_country, details.countries)
-                    DetailRow(R.string.details_info_language, details.languages)
+                    DetailRow(
+                        R.string.details_info_country,
+                        details.countries.map { localizedPlaceName(it, country = true) },
+                    )
+                    DetailRow(
+                        R.string.details_info_language,
+                        details.languages.map { localizedPlaceName(it, country = false) },
+                    )
                     DetailRow(R.string.details_info_studio, details.studios.map(WatchProvider::name))
                     DetailRow(R.string.details_info_genres, details.genres.map { genreLabel(it.id, it.name) })
                 }
@@ -158,6 +165,28 @@ private fun InfoRow(label: String, value: String, modifier: Modifier = Modifier)
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(text = value, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun localizedPlaceName(raw: String, country: Boolean): String {
+    val language = LocalConfiguration.current.locales[0].language
+    if (language != "ar" || raw.isBlank()) return raw
+    return remember(raw, country) {
+        val english = Locale.ENGLISH
+        val arabic = Locale.forLanguageTag("ar")
+        val match = Locale.getAvailableLocales().firstOrNull { locale ->
+            val display = if (country) {
+                locale.getDisplayCountry(english)
+            } else {
+                locale.getDisplayLanguage(english)
+            }
+            display.isNotBlank() && display.equals(raw, ignoreCase = true)
+        }
+        val translated = match?.let { locale ->
+            if (country) locale.getDisplayCountry(arabic) else locale.getDisplayLanguage(arabic)
+        }
+        translated?.takeIf { it.isNotBlank() } ?: raw
     }
 }
 
@@ -199,7 +228,6 @@ private fun buildLinks(details: MediaDetails): List<Pair<Int, String>> = buildLi
     details.externalIds?.imdbId?.takeIf { it.isNotBlank() }?.let {
         add(R.string.details_info_imdb to "https://www.imdb.com/title/$it/")
     }
-    add(R.string.details_info_tmdb to ShareInsights.shareLink(details))
     details.externalIds?.facebookId?.takeIf { it.isNotBlank() }?.let {
         add(R.string.details_info_facebook to "https://www.facebook.com/$it")
     }

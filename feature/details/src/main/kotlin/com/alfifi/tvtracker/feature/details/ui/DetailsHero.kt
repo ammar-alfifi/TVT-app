@@ -206,7 +206,7 @@ private fun HeroPoster(
  * readouts (metadata, status, ratings). [compact] drops the wide side paddings the stacked layout
  * needs, because the block already sits inside a padded row.
  */
-@Suppress("LongMethod") // one readout after another, kept in reading order
+@Suppress("LongMethod", "CyclomaticComplexMethod") // one readout after another, in reading order
 @Composable
 private fun HeroInfo(
     details: MediaDetails,
@@ -281,19 +281,23 @@ private fun HeroInfo(
                 modifier = Modifier.padding(top = TvSpacing.xxs, start = peopleSide, end = peopleSide),
             )
         }
-        details.tagline?.takeIf { it.isNotBlank() }?.let { tagline ->
-            Text(
-                text = tagline,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(
-                    horizontal = if (compact) TvSpacing.xs else TvSpacing.xl,
-                    vertical = TvSpacing.xxs,
-                ),
-            )
+        // The tagline is spoiler material on a started series under protection: the contract
+        // hides it with the overview instead of leaking the twist above the fold.
+        if (!(state.spoilerProtection && details.isSeries)) {
+            details.tagline?.takeIf { it.isNotBlank() }?.let { tagline ->
+                Text(
+                    text = cleanExternalPunctuation(tagline),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(
+                        horizontal = if (compact) TvSpacing.xs else TvSpacing.xl,
+                        vertical = TvSpacing.xxs,
+                    ),
+                )
+            }
         }
         MetadataLine(
             details = details,
@@ -404,7 +408,6 @@ private fun HeadlinePeople(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         Text(
             text = stringResource(labelRes),
@@ -418,6 +421,8 @@ private fun HeadlinePeople(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            } else {
+                Spacer(modifier = Modifier.width(TvSpacing.xxs))
             }
             Text(
                 text = person.name,
@@ -778,3 +783,9 @@ private const val SEPARATOR = " • "
 private val INFO_ICON_SIZE = 18.dp
 private val INFO_BUTTON_SLOT_SIZE = 28.dp
 private val INFO_TOUCH_TARGET_SIZE = 48.dp
+
+/** TMDB prose sometimes arrives with a space before its punctuation; collapse it for display. */
+internal fun cleanExternalPunctuation(text: String): String =
+    text.trim().replace(EXTERNAL_SPACE_BEFORE_PUNCTUATION, "$1")
+
+private val EXTERNAL_SPACE_BEFORE_PUNCTUATION = Regex("\\s+([!?،,.؛:])")

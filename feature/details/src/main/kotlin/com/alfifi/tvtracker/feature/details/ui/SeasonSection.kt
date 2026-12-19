@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.Circle
@@ -108,6 +109,8 @@ fun SeasonSection(
     onUnmarkSeason: (Int) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
     modifier: Modifier = Modifier,
+    onShareRating: (EpisodeItem) -> Unit = {},
+    onShareRatings: (ShareRatingsSource, Int?) -> Unit = { _, _ -> },
     seasonError: Boolean = false,
     onRetrySeason: () -> Unit = {},
     nextUp: NextUp? = null,
@@ -263,6 +266,8 @@ fun SeasonSection(
                     tab = SeasonTab.Episodes
                     focusEpisode = episodeNumber
                 },
+                source = effectiveRatingsSource,
+                onShare = onShareRatings,
                 onSeasonClick = selectSeason,
                 onEpisodeClick = { seasonNumber, episodeNumber ->
                     selectSeason(seasonNumber)
@@ -292,6 +297,7 @@ fun SeasonSection(
                 onWatchUntil = onWatchUntil,
                 onEpisodeWatchDate = onEpisodeWatchDate,
                 onEditRating = onEditRating,
+                onShareRating = onShareRating,
                 spoilerProtection = spoilerProtection,
                 spoilerVisualProtection = spoilerVisualProtection,
                 revealedEpisodes = revealedEpisodes,
@@ -398,6 +404,7 @@ private fun SeasonEpisodesTab(
     onWatchUntil: (EpisodeItem) -> Unit,
     onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
+    onShareRating: (EpisodeItem) -> Unit,
     spoilerProtection: Boolean,
     spoilerVisualProtection: Boolean,
     revealedEpisodes: Set<Pair<Int, Int>>,
@@ -431,6 +438,7 @@ private fun SeasonEpisodesTab(
         onWatchUntil = onWatchUntil,
         onEpisodeWatchDate = onEpisodeWatchDate,
         onEditRating = onEditRating,
+        onShareRating = onShareRating,
         spoilerProtection = spoilerProtection,
         spoilerVisualProtection = spoilerVisualProtection,
         revealedEpisodes = revealedEpisodes,
@@ -467,6 +475,8 @@ private fun SeasonRatingsView(
     mineOffered: Boolean,
     mineSelected: Boolean,
     onToggleMine: () -> Unit,
+    source: ShareRatingsSource,
+    onShare: (ShareRatingsSource, Int?) -> Unit,
     onOpenEpisode: (Int) -> Unit,
     onSeasonClick: (Int) -> Unit,
     onEpisodeClick: (seasonNumber: Int, episodeNumber: Int) -> Unit,
@@ -483,8 +493,26 @@ private fun SeasonRatingsView(
         return
     }
     Column {
-        if (mineOffered) {
-            MineRatingsChip(selected = mineSelected, onClick = onToggleMine)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs, Alignment.End),
+        ) {
+            if (mineOffered) {
+                MineRatingsChip(selected = mineSelected, onClick = onToggleMine)
+            }
+            IconButton(
+                onClick = {
+                    onShare(source, if (ratingsAll) null else selectedSeason)
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Share,
+                    contentDescription = stringResource(R.string.details_share_season_ratings),
+                )
+            }
         }
         if (!ratingsAll && selectedSeason != null && summary != null) {
             strip?.let { model -> SeasonRatingsStrip(model = model, onOpenEpisode = onOpenEpisode) }
@@ -507,25 +535,18 @@ private fun SeasonRatingsView(
  */
 @Composable
 private fun MineRatingsChip(selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
-        horizontalArrangement = Arrangement.End,
-    ) {
-        FilterChip(
-            selected = selected,
-            onClick = onClick,
-            label = { Text(text = stringResource(R.string.details_season_ratings_mine)) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Filled.Star,
-                    contentDescription = null,
-                    modifier = Modifier.size(FilterChipDefaults.IconSize),
-                )
-            },
-        )
-    }
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(text = stringResource(R.string.details_season_ratings_mine)) },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Filled.Star,
+                contentDescription = null,
+                modifier = Modifier.size(FilterChipDefaults.IconSize),
+            )
+        },
+    )
 }
 
 /** The season's full ratings matrix, colour-coded per episode. */
@@ -557,9 +578,8 @@ private fun RatingsMatrixBlock(
 private fun ratingsLabels(context: Context) = RatingsLabels(
     episodeCode = { context.getString(R.string.details_episode_code, it) },
     seasonCode = { context.getString(R.string.details_season_code, it) },
-    seasonLabel = { number, name ->
-        name?.takeIf { it.isNotBlank() }
-            ?: context.getString(R.string.details_season_label, number.toString())
+    seasonLabel = { number, _ ->
+        context.getString(R.string.details_season_label, number.toString())
     },
     seasonWithAverage = { label, average ->
         context.getString(R.string.details_season_with_average, label, average)
@@ -639,14 +659,16 @@ private fun SeasonTabs(
                 onClick = { onSelectSeason(summary.seasonNumber) },
                 text = {
                     Text(
+                        // Generated from the season number in the app's language, never the
+                        // localized TMDB name: that name can carry Arabic-Indic digits and break
+                        // the Western-digits rule (TERMS R5) next to the rest of the screen.
                         text = if (summary.seasonNumber == 0) {
                             stringResource(R.string.details_season_specials)
                         } else {
-                            summary.name?.takeIf { it.isNotBlank() }
-                                ?: stringResource(
-                                    R.string.details_season_label,
-                                    summary.seasonNumber.toString(),
-                                )
+                            stringResource(
+                                R.string.details_season_label,
+                                summary.seasonNumber.toString(),
+                            )
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -800,6 +822,7 @@ private fun SeasonEpisodeList(
     onWatchUntil: (EpisodeItem) -> Unit,
     onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
+    onShareRating: (EpisodeItem) -> Unit,
     spoilerProtection: Boolean,
     spoilerVisualProtection: Boolean,
     revealedEpisodes: Set<Pair<Int, Int>>,
@@ -857,6 +880,7 @@ private fun SeasonEpisodeList(
         onWatchUntil = onWatchUntil,
         onEpisodeWatchDate = onEpisodeWatchDate,
         onEditRating = onEditRating,
+        onShareRating = onShareRating,
         onShowMore = {
             visibleCount = minOf(episodes.size, visibleCount + EPISODE_WINDOW_SIZE)
         },
@@ -884,6 +908,7 @@ private fun SeasonEpisodeColumn(
     onWatchUntil: (EpisodeItem) -> Unit,
     onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
+    onShareRating: (EpisodeItem) -> Unit,
     onShowMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -914,6 +939,7 @@ private fun SeasonEpisodeColumn(
                 onWatchUntil = onWatchUntil,
                 onEpisodeWatchDate = onEpisodeWatchDate,
                 onEditRating = onEditRating,
+                onShareRating = onShareRating,
             )
         }
         if (visibleCount < episodes.size) {
@@ -945,6 +971,7 @@ private fun SeasonEpisodeRowItem(
     onWatchUntil: (EpisodeItem) -> Unit,
     onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
+    onShareRating: (EpisodeItem) -> Unit,
 ) {
     Column {
         val state = episodeStates[episode.seasonNumber]?.get(episode.episodeNumber)
@@ -984,6 +1011,7 @@ private fun SeasonEpisodeRowItem(
             onWatchUntil = { onWatchUntil(episode) },
             onWatchDate = { date -> onEpisodeWatchDate(episode, date) },
             onEditRating = { onEditRating(episode) },
+            onShareRating = { onShareRating(episode) },
             modifier = if (requester != null) {
                 Modifier.bringIntoViewRequester(requester)
             } else {
@@ -1114,6 +1142,7 @@ private fun EpisodeRow(
     onWatchDate: (Long) -> Unit,
     onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
+    onShareRating: (() -> Unit)? = null,
     rich: Boolean = true,
     revealLabel: String = "",
     onReveal: () -> Unit = {},
@@ -1149,6 +1178,7 @@ private fun EpisodeRow(
             onWatchUntil = onWatchUntil,
             onWatchDate = onWatchDate,
             onEditRating = onEditRating,
+            onShareRating = onShareRating,
         )
         // Restricted rows do not compose the overview at all — absence, not transparency — so no
         // text, semantics or TalkBack pass can leak a synopsis the user chose not to see.
@@ -1184,6 +1214,7 @@ private fun EpisodeHeader(
     onWatchUntil: () -> Unit,
     onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
+    onShareRating: (() -> Unit)? = null,
     rich: Boolean = true,
     revealLabel: String = "",
     onReveal: () -> Unit = {},
@@ -1302,6 +1333,27 @@ private fun EpisodeHeader(
                         onEditRating()
                     },
                 )
+                if (rating != null && onShareRating != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(
+                                    R.string.details_share_episode_rating_action,
+                                ),
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onShareRating()
+                        },
+                    )
+                }
             }
         }
     }

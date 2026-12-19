@@ -239,28 +239,19 @@ data class ShareChartStats(
 )
 
 /**
- * The share payload derivations: the public link, the text every exit carries, and
- * the card's file name. Split from [DetailsInsights] so both objects stay reviewable;
- * they share its pure-function rule.
+ * The share payload derivations: the text every exit carries and the card's file name.
+ * Split from [DetailsInsights] so both objects stay reviewable; they share its pure-function rule.
  */
 object ShareInsights {
-
-    /** Public page used when sharing a title (TMDB is the app's metadata source). */
-    fun shareLink(details: MediaDetails): String {
-        val path = if (details.isSeries) "tv" else "movie"
-        return "https://www.themoviedb.org/$path/${details.mediaId}"
-    }
 
     /**
      * The text payload every share exit carries: the title and its original title, the
      * caller-built meta line (type, year, genres, scale), the owner's own verdict — my
-     * rating, IMDb's, the watched badge, the review — and the link last. A bare URL used
-     * to be the whole message, which reads as noise in a chat the recipient never asked
-     * for; the labels arrive already localised, the order and the omissions live here.
+     * rating, IMDb's, the watched badge, the review. The labels arrive already localised;
+     * the order and the omissions live here. No external site links are appended.
      */
     fun shareText(
         details: MediaDetails,
-        link: String,
         metaLine: String,
         userRating: Double?,
         review: String?,
@@ -290,7 +281,6 @@ object ShareInsights {
         likedLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
         progressLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
         review?.trim()?.takeIf { it.isNotEmpty() }?.let { add("“$it”") }
-        add(link)
     }.filter { it.isNotBlank() }.joinToString("\n")
 
     /**

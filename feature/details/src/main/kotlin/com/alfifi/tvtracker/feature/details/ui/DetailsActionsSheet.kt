@@ -31,6 +31,7 @@ import com.alfifi.tvtracker.feature.details.R
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@Suppress("LongMethod")
 fun DetailsActionsSheet(
     hasTrailer: Boolean,
     onDismiss: () -> Unit,
@@ -38,6 +39,7 @@ fun DetailsActionsSheet(
     onPlayTrailer: () -> Unit,
     onChangePoster: () -> Unit,
     modifier: Modifier = Modifier,
+    isSeries: Boolean = true,
     spoilerProtection: Boolean = false,
     hasSpoilerOverride: Boolean = false,
     onSpoilerProtectionChange: (Boolean) -> Unit = {},
@@ -72,35 +74,36 @@ fun DetailsActionsSheet(
             supporting = stringResource(R.string.details_change_poster_hint),
             onClick = onChangePoster,
         )
-        // This series' own spoiler choice, ahead of the global preference. The switch shows the
-        // resolved state for this title; flipping it writes the explicit per-series choice.
-        ListItem(
-            headlineContent = { Text(text = stringResource(R.string.details_spoiler_this_series)) },
-            supportingContent = if (hasSpoilerOverride) {
-                { Text(text = stringResource(R.string.details_spoiler_override_hint)) }
-            } else {
-                null
-            },
-            leadingContent = {
-                Icon(imageVector = Icons.Filled.VisibilityOff, contentDescription = null)
-            },
-            trailingContent = {
-                TvSwitch(
-                    checked = spoilerProtection,
-                    onCheckedChange = onSpoilerProtectionChange,
-                )
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onSpoilerProtectionChange(!spoilerProtection) }
-                .padding(vertical = 2.dp),
-        )
-        if (hasSpoilerOverride) {
-            ActionItem(
-                icon = Icons.Filled.Refresh,
-                label = stringResource(R.string.details_spoiler_use_default),
-                onClick = onClearSpoilerOverride,
+        // Spoiler protection is a series-only contract: a film shows no «هذا المسلسل» row at all.
+        if (isSeries) {
+            ListItem(
+                headlineContent = { Text(text = stringResource(R.string.details_spoiler_this_series)) },
+                supportingContent = if (hasSpoilerOverride) {
+                    { Text(text = stringResource(R.string.details_spoiler_override_hint)) }
+                } else {
+                    null
+                },
+                leadingContent = {
+                    Icon(imageVector = Icons.Filled.VisibilityOff, contentDescription = null)
+                },
+                trailingContent = {
+                    TvSwitch(
+                        checked = spoilerProtection,
+                        onCheckedChange = onSpoilerProtectionChange,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSpoilerProtectionChange(!spoilerProtection) }
+                    .padding(vertical = 2.dp),
             )
+            if (hasSpoilerOverride) {
+                ActionItem(
+                    icon = Icons.Filled.Refresh,
+                    label = stringResource(R.string.details_spoiler_use_default),
+                    onClick = onClearSpoilerOverride,
+                )
+            }
         }
     }
 }

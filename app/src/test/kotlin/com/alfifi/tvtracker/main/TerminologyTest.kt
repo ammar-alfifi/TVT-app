@@ -42,9 +42,16 @@ class TerminologyTest {
             .isEmpty()
     }
 
-    /** A banned term is a whole word: «ميديا» must not fire inside «كوميديا». */
+    /**
+     * A banned term is a whole word, with or without its definite article: «ميديا» must not
+     * fire inside «كوميديا», but «الملصق» must still be caught by the banned «ملصق».
+     */
     private fun bannedWord(term: String): Regex =
-        Regex("(?<![\\u0621-\\u064A])" + Regex.escape(term) + "(?![\\u0621-\\u064A])")
+        Regex(
+            "(?<![\\u0621-\\u064A])(?:ال)?" +
+                Regex.escape(term) +
+                "(?![\\u0621-\\u064A])",
+        )
 
     private fun tag(rule: String, violations: List<String>): List<String> =
         violations.map { "$rule $it" }

@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
@@ -56,6 +57,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -159,15 +161,21 @@ fun MediaShareSheet(
     onDismiss: () -> Unit,
     onCopySuccess: () -> Unit,
     modifier: Modifier = Modifier,
+    initialSource: ShareRatingsSource? = null,
+    initialSeasons: Set<Int>? = null,
     shareImagesViewModel: ShareImagesViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val graphicsLayer = rememberGraphicsLayer()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val link = ShareInsights.shareLink(details)
 
-    val settings = remember(details.mediaId, details.mediaType) { ShareSettings() }
+    val settings = remember(details.mediaId, details.mediaType, initialSource, initialSeasons) {
+        ShareSettings().apply {
+            initialSource?.let { source = it }
+            initialSeasons?.let { selectedSeasons = it }
+        }
+    }
     val artworkState by shareImagesViewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(details.mediaType, details.mediaId) {
         shareImagesViewModel.load(details.mediaType, details.mediaId)
@@ -314,7 +322,6 @@ fun MediaShareSheet(
     }
     val textPayload = ShareInsights.shareText(
         details = details,
-        link = link,
         metaLine = metaLine,
         userRating = state.userRating,
         review = state.userState?.review,
@@ -408,10 +415,23 @@ fun MediaShareSheet(
                 .padding(bottom = TvSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
-            Text(
-                text = stringResource(R.string.details_share_title),
-                style = MaterialTheme.typography.titleLarge,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+            ) {
+                Text(
+                    text = stringResource(R.string.details_share_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.details_share_close),
+                    )
+                }
+            }
             CardPreview(
                 details = details,
                 state = state,
@@ -918,7 +938,13 @@ private fun AdvancedSettings(
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
-                    text = stringResource(R.string.details_share_advanced_subtitle),
+                    text = stringResource(
+                        if (showChartOptions) {
+                            R.string.details_share_advanced_subtitle
+                        } else {
+                            R.string.details_share_advanced_subtitle_plain
+                        },
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

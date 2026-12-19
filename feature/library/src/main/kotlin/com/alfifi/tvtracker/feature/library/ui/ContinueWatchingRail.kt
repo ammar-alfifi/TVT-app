@@ -304,7 +304,7 @@ private fun ContinueArtwork(
 }
 
 /** Wide enough for a two-line caption under a 16:9 still; the next card always peeks in. */
-private val CARD_WIDTH = 250.dp
+private val CARD_WIDTH = 196.dp
 private val CARD_SHAPE = RoundedCornerShape(14.dp)
 
 /** A still is 16:9; the card keeps that ratio so the art is never cropped into a strip. */

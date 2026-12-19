@@ -24,6 +24,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -148,6 +149,8 @@ private fun SortAndProvidersSections(
             failed = providersFailed,
             onRetry = onRetryMetadata,
             onToggle = { provider -> onDraftChange(draft.toggleProvider(provider.id)) },
+            searchable = true,
+            searchText = { provider -> provider.name },
         )
     }
 }
@@ -167,27 +170,58 @@ private fun <T> ChipOptionsSection(
     onRetry: () -> Unit,
     onToggle: (T) -> Unit,
     modifier: Modifier = Modifier,
+    searchable: Boolean = false,
+    searchText: (T) -> String = { "" },
 ) {
+    var query by remember { mutableStateOf("") }
+    val shown = remember(items, query, searchable) {
+        if (searchable && query.isNotBlank()) {
+            items.filter { item -> searchText(item).contains(query.trim(), ignoreCase = true) }
+        } else {
+            items
+        }
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         SectionLabel(text = stringResource(titleRes))
         if (failed) {
             MetadataError(onRetry = onRetry)
         } else {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-                verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-            ) {
-                items.forEach { item ->
-                    FilterChip(
-                        selected = selected(item),
-                        onClick = { onToggle(item) },
-                        label = { Text(text = label(item)) },
-                    )
+            if (searchable && items.size > PROVIDER_SEARCH_THRESHOLD) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(text = stringResource(R.string.filter_provider_search)) },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (shown.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.filter_provider_search_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = TvSpacing.xs),
+                )
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+                ) {
+                    shown.forEach { item ->
+                        FilterChip(
+                            selected = selected(item),
+                            onClick = { onToggle(item) },
+                            label = { Text(text = label(item)) },
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+private const val PROVIDER_SEARCH_THRESHOLD = 8
 
 /** The country section, present only inside the anime scope. */
 @Composable

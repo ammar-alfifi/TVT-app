@@ -10,13 +10,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -33,6 +34,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.ImageChoice
@@ -78,13 +83,23 @@ fun ChangePosterSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = TvSpacing.lg, vertical = TvSpacing.xs),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
-            Text(
-                text = stringResource(R.string.details_change_poster),
-                style = MaterialTheme.typography.titleLarge,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+            ) {
+                Text(
+                    text = stringResource(R.string.details_change_poster),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.details_change_poster_cancel))
+                }
+            }
             CoilAsyncPoster(
                 path = details.posterPath,
                 contentDescription = details.title,
@@ -100,7 +115,6 @@ fun ChangePosterSheet(
                 text = stringResource(R.string.details_change_poster_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
             )
             Text(
                 text = stringResource(R.string.details_poster_from_tmdb),
@@ -119,7 +133,6 @@ fun ChangePosterSheet(
                 hasCustomPoster = customPosterUrl != null,
                 onPick = { picker.launch(IMAGE_MIME) },
                 onReset = onReset,
-                onDismiss = onDismiss,
             )
         }
     }
@@ -130,11 +143,9 @@ private fun PosterActions(
     hasCustomPoster: Boolean,
     onPick: () -> Unit,
     onReset: () -> Unit,
-    onDismiss: () -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         Button(
@@ -150,9 +161,6 @@ private fun PosterActions(
             ) {
                 Text(text = stringResource(R.string.details_change_poster_reset))
             }
-        }
-        TextButton(onClick = onDismiss) {
-            Text(text = stringResource(R.string.details_change_poster_cancel))
         }
     }
 }
@@ -199,9 +207,10 @@ private fun PosterChoicesSection(
                 horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
-                items(items = choices, key = { it.url }) { choice ->
+                itemsIndexed(items = choices, key = { _, choice -> choice.url }) { index, choice ->
                     PosterChoice(
                         choice = choice,
+                        index = index,
                         selected = choice.url == selectedUrl,
                         onClick = { onSelect(choice.url) },
                     )
@@ -214,10 +223,12 @@ private fun PosterChoicesSection(
 @Composable
 private fun PosterChoice(
     choice: ImageChoice,
+    index: Int,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
     val shape = MaterialTheme.shapes.small
+    val description = stringResource(R.string.details_poster_choice_desc, index + 1)
     TvRemoteImage(
         url = choice.thumbUrl,
         contentDescription = null,
@@ -232,7 +243,11 @@ private fun PosterChoice(
                     Modifier
                 },
             )
-            .clickable(onClick = onClick),
+            .semantics {
+                this.contentDescription = description
+                this.selected = selected
+            }
+            .clickable(role = Role.RadioButton, onClick = onClick),
     )
 }
 

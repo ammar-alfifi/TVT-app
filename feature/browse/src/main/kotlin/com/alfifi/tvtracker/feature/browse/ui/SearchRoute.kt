@@ -31,7 +31,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +72,7 @@ import com.alfifi.tvtracker.core.ui.R as CoreUiR
 /** Full-screen multi-search: query field, recent searches and mixed media/person results. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@Suppress("LongMethod")
 fun SearchRoute(
     onBack: () -> Unit,
     onPersonClick: (Long) -> Unit,
@@ -112,10 +115,29 @@ fun SearchRoute(
                 onSubmit = viewModel::onSubmit,
                 focusRequester = focusRequester,
             )
+            if (state.animeOnly) {
+                // The Anime tab's search is restricted to anime; without a visible scope marker the
+                // same query returning no results from another tab read as a broken search.
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = TvSpacing.md),
+                ) {
+                    Text(
+                        text = stringResource(R.string.search_anime_scope),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = TvSpacing.sm, vertical = TvSpacing.xs),
+                    )
+                }
+            }
             SearchBody(
                 state = state,
                 history = history,
                 onHistorySelect = viewModel::onHistorySelected,
+                onClearHistory = viewModel::clearHistory,
                 onRetry = viewModel::retry,
                 onPersonClick = onPersonClick,
                 onMediaClick = onMediaClick,
@@ -134,6 +156,7 @@ private fun SearchBody(
     state: SearchUiState,
     history: List<String>,
     onHistorySelect: (String) -> Unit,
+    onClearHistory: () -> Unit,
     onRetry: () -> Unit,
     onPersonClick: (Long) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
@@ -193,6 +216,7 @@ private fun SearchBody(
             else -> HistorySection(
                 history = history,
                 onHistorySelect = onHistorySelect,
+                onClearHistory = onClearHistory,
             )
         }
     }
@@ -203,6 +227,7 @@ private fun SearchBody(
 private fun HistorySection(
     history: List<String>,
     onHistorySelect: (String) -> Unit,
+    onClearHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -218,10 +243,19 @@ private fun HistorySection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            Text(
-                text = stringResource(R.string.search_recent),
-                style = MaterialTheme.typography.titleSmall,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.search_recent),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onClearHistory) {
+                    Text(text = stringResource(R.string.search_history_clear))
+                }
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
                 history.forEach { term ->
                     SuggestionChip(

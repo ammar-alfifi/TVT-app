@@ -243,6 +243,7 @@ private fun SignInForm(
         ) {
             ModeSelector(mode = state.mode, onModeChange = onModeChange)
             CredentialsFields(
+                mode = state.mode,
                 username = state.username,
                 password = state.password,
                 validation = state.validation,
@@ -310,6 +311,7 @@ private fun ModeSelector(
 @Suppress("LongMethod") // both fields with their error states in one pass
 @Composable
 private fun CredentialsFields(
+    mode: CloudFormMode,
     username: String,
     password: String,
     validation: CloudValidation?,
@@ -344,8 +346,14 @@ private fun CredentialsFields(
             onValueChange = onPasswordChange,
             label = { Text(stringResource(R.string.cloud_password)) },
             isError = passwordErrorText != null,
-            supportingText = {
-                Text(passwordErrorText ?: stringResource(R.string.cloud_password_hint))
+            // The rule is a registration rule: showing it above the sign-in form implied an
+            // existing password had to obey it too.
+            supportingText = if (passwordErrorText != null) {
+                { Text(passwordErrorText) }
+            } else if (mode == CloudFormMode.REGISTER) {
+                { Text(stringResource(R.string.cloud_password_hint)) }
+            } else {
+                null
             },
             singleLine = true,
             visualTransformation = if (passwordVisible) {

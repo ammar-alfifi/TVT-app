@@ -126,7 +126,11 @@ private fun BadgesHero(state: BadgesUiState, modifier: Modifier = Modifier) {
             LevelRing(state = state)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "${state.unlockedCount}/${state.totalCount}",
+                    text = stringResource(
+                        R.string.badges_progress_count,
+                        state.unlockedCount,
+                        state.totalCount,
+                    ),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,

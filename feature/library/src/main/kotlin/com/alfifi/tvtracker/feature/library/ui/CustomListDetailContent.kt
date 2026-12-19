@@ -70,10 +70,13 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListItem
+import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
@@ -98,7 +101,7 @@ import kotlinx.coroutines.delay
  * message. Adding items is the primary action of the screen, so it lives in a floating button
  * within thumb reach instead of one more glyph in the app bar.
  */
-@Suppress("LongMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CustomListDetailContent(
@@ -135,6 +138,7 @@ internal fun CustomListDetailContent(
     onSavePersonal: (ListItem, Double?, Boolean, String?) -> Unit,
     onRatingDismiss: () -> Unit,
     onShareDismiss: () -> Unit,
+    onShareItem: (ListItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -166,6 +170,7 @@ internal fun CustomListDetailContent(
         },
         onToggleCover = onToggleCover,
         onHide = onHideItem,
+        onShare = onShareItem,
     )
     val header = listHeaderData(state)
 
@@ -198,6 +203,11 @@ internal fun CustomListDetailContent(
                     onRestoreEveryTarget = onRestoreEveryTarget.takeIf { state.hiddenCount > 0 },
                     onManageTargets = { hiddenOpen = true }.takeIf { state.hiddenCount > 0 },
                     hiddenCount = state.hiddenCount,
+                    editLabelRes = if (state.smartDefinition != null) {
+                        R.string.library_smart_edit_title
+                    } else {
+                        R.string.library_list_rename
+                    },
                     scrollBehavior = scrollBehavior,
                 )
             },
@@ -218,6 +228,7 @@ internal fun CustomListDetailContent(
                 val ready = !state.missing && !state.loadError && !state.selectionMode &&
                     !modes.reorderMode && state.items.isNotEmpty() && state.smartDefinition == null
                 if (!searchOpen && ready) {
+                    val addLabel = stringResource(R.string.library_add_items_title)
                     ExtendedFloatingActionButton(
                         onClick = onAddItems,
                         icon = {
@@ -226,7 +237,8 @@ internal fun CustomListDetailContent(
                                 contentDescription = null,
                             )
                         },
-                        text = { Text(text = stringResource(R.string.library_add_items_title)) },
+                        text = { Text(text = addLabel) },
+                        modifier = Modifier.semantics { contentDescription = addLabel },
                     )
                 }
             },
@@ -603,8 +615,19 @@ private fun EmptyListBody(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun listMeta(state: CustomListDetailUiState): String {
     // Counting the window is the one expensive part of this line; it changes with the rows only.
-    val (seasons, episodes) = remember(state.items, state.totalCount, state.typeFilter) {
-        state.seasonCount to state.episodeCount
+    val (seasons, episodes) = remember(
+        state.items,
+        state.shownItems,
+        state.totalCount,
+        state.typeFilter,
+        state.query,
+    ) {
+        if (state.searching) {
+            state.shownItems.count { it.itemType == ListItemType.SEASON } to
+                state.shownItems.count { it.itemType == ListItemType.EPISODE }
+        } else {
+            state.seasonCount to state.episodeCount
+        }
     }
     // The rows are still on their way: a count of zero here would be a guess, not a fact.
     if (!state.itemsLoaded) return ""
@@ -615,9 +638,15 @@ private fun listMeta(state: CustomListDetailUiState): String {
             state.selectedCount,
         )
     } else {
-        // The count is the list's, not the page's: a 450-work list says 450 while 200 are drawn.
+        // While searching, the header counts the matches on screen; a smart list's totalCount is
+        // already the SQL match total, a manual list's shownItems is the filtered set.
+        val count = if (state.searching && state.smartDefinition == null) {
+            state.shownItems.size
+        } else {
+            state.totalCount
+        }
         listOfNotNull(
-            itemsCount(state.totalCount),
+            itemsCount(count),
             if (seasons > 0) seasonsCount(seasons) else null,
             if (episodes > 0) episodesCount(episodes) else null,
         ).joinToString(META_SEPARATOR)
@@ -635,6 +664,7 @@ private fun CustomListTopBar(
     onRestoreEveryTarget: (() -> Unit)?,
     onManageTargets: (() -> Unit)?,
     hiddenCount: Int,
+    editLabelRes: Int,
     scrollBehavior: TopAppBarScrollBehavior,
     modifier: Modifier = Modifier,
 ) {
@@ -676,6 +706,7 @@ private fun CustomListTopBar(
                 onRestoreEveryTarget = onRestoreEveryTarget,
                 onManageTargets = onManageTargets,
                 hiddenCount = hiddenCount,
+                editLabelRes = editLabelRes,
             )
         },
         scrollBehavior = scrollBehavior,
@@ -694,6 +725,7 @@ private fun ListActionsMenu(
     onRestoreEveryTarget: (() -> Unit)?,
     onManageTargets: (() -> Unit)?,
     hiddenCount: Int,
+    editLabelRes: Int,
 ) {
     Box {
         IconButton(onClick = onOpen) {
@@ -704,7 +736,7 @@ private fun ListActionsMenu(
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = onDismiss) {
             DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.library_list_rename)) },
+                text = { Text(text = stringResource(editLabelRes)) },
                 leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                 onClick = {
                     onDismiss()

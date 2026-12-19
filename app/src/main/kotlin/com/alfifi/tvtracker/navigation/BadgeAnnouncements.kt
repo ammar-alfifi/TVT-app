@@ -19,6 +19,12 @@ import com.alfifi.tvtracker.feature.profile.R as ProfileR
 internal suspend fun BadgeWatcherViewModel.announceUnlocked(
     host: SnackbarHostState,
     context: Context,
+    /**
+     * A screen with its own bottom snackbar (details) shows its action confirmation there; the
+     * shell's badge snackbar would sit over it and hide the feedback the user just asked for.
+     * The unlock is still consumed, so it is not replayed later.
+     */
+    suppress: () -> Boolean = { false },
 ) {
     while (true) {
         val first = unlocked.first()
@@ -32,7 +38,7 @@ internal suspend fun BadgeWatcherViewModel.announceUnlocked(
         } else {
             context.resources.getQuantityString(ProfileR.plurals.badges_unlocked_many_message, burst, burst, latest)
         }
-        host.showSnackbar(message, duration = SnackbarDuration.Short)
+        if (!suppress()) host.showSnackbar(message, duration = SnackbarDuration.Short)
     }
 }
 

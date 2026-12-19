@@ -76,6 +76,7 @@ class CloudAccountViewModelTest {
     fun `a successful registration reports the notice and clears the password`() = runTest(testDispatcher) {
         accounts.registerResult = CloudResult.Success(SESSION)
         val viewModel = tracked()
+        viewModel.onModeChange(CloudFormMode.REGISTER)
 
         viewModel.onUsernameChange("ammar")
         viewModel.onPasswordChange("Secret123")
@@ -91,6 +92,7 @@ class CloudAccountViewModelTest {
     fun `a taken username surfaces the typed failure`() = runTest(testDispatcher) {
         accounts.registerResult = CloudResult.Failure(CloudFailure.USERNAME_TAKEN)
         val viewModel = tracked()
+        viewModel.onModeChange(CloudFormMode.REGISTER)
 
         viewModel.onUsernameChange("ammar")
         viewModel.onPasswordChange("Secret123")

@@ -197,7 +197,11 @@ private fun SmartEditorSaveBar(
             // The count lives with the save action so it stays visible while any rule is edited.
             if (matchCount != null) {
                 Text(
-                    text = stringResource(R.string.library_smart_preview_count, itemsCount(matchCount)),
+                    text = if (matchCount == 0) {
+                        stringResource(R.string.library_smart_preview_count_zero)
+                    } else {
+                        stringResource(R.string.library_smart_preview_count, itemsCount(matchCount))
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(
@@ -314,6 +318,11 @@ private fun SmartAnimeRule(
             selected = state.animeOnly,
             onSelect = onAnimeOnlyChange,
         )
+        Text(
+            text = stringResource(R.string.library_smart_anime_only_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         state.fieldErrors[SmartListField.ANIME]?.let { messageRes ->
             SmartErrorText(text = stringResource(messageRes))
         }
@@ -321,7 +330,8 @@ private fun SmartAnimeRule(
 }
 
 /** The kind of work and the release window, the two rules that read the catalog's own fields. */
-@Suppress("MultipleEmitters") // one fragment of the form: it emits its parent Column's rows.
+@OptIn(ExperimentalLayoutApi::class)
+@Suppress("MultipleEmitters", "LongMethod") // one fragment of the form: it emits its parent Column's rows.
 @Composable
 private fun SmartKindAndYears(
     state: SmartListEditorUiState,
@@ -331,26 +341,31 @@ private fun SmartKindAndYears(
     onAnimeOnlyChange: () -> Unit,
 ) {
     SmartSection(title = stringResource(R.string.library_smart_section_type))
-    SmartOption(
-        label = stringResource(R.string.library_smart_type_all),
-        selected = state.scope == SmartListScope.WORKS,
-        onSelect = { onScopeSelect(SmartListScope.WORKS) },
-    )
-    SmartOption(
-        label = stringResource(R.string.library_smart_type_movie),
-        selected = state.scope == SmartListScope.MOVIES,
-        onSelect = { onScopeSelect(SmartListScope.MOVIES) },
-    )
-    SmartOption(
-        label = stringResource(R.string.library_smart_type_tv),
-        selected = state.scope == SmartListScope.SERIES,
-        onSelect = { onScopeSelect(SmartListScope.SERIES) },
-    )
-    SmartOption(
-        label = stringResource(R.string.library_smart_type_episode),
-        selected = state.scope == SmartListScope.EPISODES,
-        onSelect = { onScopeSelect(SmartListScope.EPISODES) },
-    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        SmartOption(
+            label = stringResource(R.string.library_smart_type_all),
+            selected = state.scope == SmartListScope.WORKS,
+            onSelect = { onScopeSelect(SmartListScope.WORKS) },
+        )
+        SmartOption(
+            label = stringResource(R.string.library_smart_type_movie),
+            selected = state.scope == SmartListScope.MOVIES,
+            onSelect = { onScopeSelect(SmartListScope.MOVIES) },
+        )
+        SmartOption(
+            label = stringResource(R.string.library_smart_type_tv),
+            selected = state.scope == SmartListScope.SERIES,
+            onSelect = { onScopeSelect(SmartListScope.SERIES) },
+        )
+        SmartOption(
+            label = stringResource(R.string.library_smart_type_episode),
+            selected = state.scope == SmartListScope.EPISODES,
+            onSelect = { onScopeSelect(SmartListScope.EPISODES) },
+        )
+    }
 
     // Genre ids are per kind, so the chips appear exactly where a genre rule can be honoured.
     if (state.genreAvailable) {
@@ -596,6 +611,7 @@ private fun SmartMembershipRules(
 }
 
 /** The watch-state chips; an episode has no watchlist row, so that choice is not offered. */
+@OptIn(ExperimentalLayoutApi::class)
 @Suppress("MultipleEmitters") // one fragment of the form: it emits its parent Column's rows.
 @Composable
 private fun SmartStatusRules(
@@ -604,19 +620,24 @@ private fun SmartStatusRules(
     onStatusSelect: (SmartListPersonalStatus) -> Unit,
 ) {
     SmartSection(title = stringResource(R.string.library_smart_section_status))
-    SmartListPersonalStatus.entries
-        .filterNot { episodes && it == SmartListPersonalStatus.WATCHLIST }
-        // «أتابعها الآن» says a show is being followed; a film scope has no such state.
-        .filterNot {
-            it == SmartListPersonalStatus.IN_PROGRESS && !state.scope.inProgressSupported
-        }
-        .forEach { status ->
-            SmartOption(
-                label = stringResource(status.labelRes()),
-                selected = state.status == status,
-                onSelect = { onStatusSelect(status) },
-            )
-        }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        SmartListPersonalStatus.entries
+            .filterNot { episodes && it == SmartListPersonalStatus.WATCHLIST }
+            // «أتابعها الآن» says a show is being followed; a film scope has no such state.
+            .filterNot {
+                it == SmartListPersonalStatus.IN_PROGRESS && !state.scope.inProgressSupported
+            }
+            .forEach { status ->
+                SmartOption(
+                    label = stringResource(status.labelRes()),
+                    selected = state.status == status,
+                    onSelect = { onStatusSelect(status) },
+                )
+            }
+    }
     if (state.statusConflict) {
         SmartErrorText(text = stringResource(R.string.library_smart_status_conflict))
     }

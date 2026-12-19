@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -258,14 +259,7 @@ private fun WideRowScores(
         verticalArrangement = Arrangement.spacedBy(3.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = TvSpacing.xxs)
-            .then(
-                if (ratingDescription != null) {
-                    Modifier.semantics { contentDescription = ratingDescription }
-                } else {
-                    Modifier
-                },
-            ),
+            .padding(top = TvSpacing.xxs),
     ) {
         if (public != null) {
             WideRowPublicScore(public = public, imdbDescription = imdbDescription)
@@ -289,14 +283,30 @@ private fun WideRowScores(
                         starSize = 14.dp,
                         modifier = Modifier.clearAndSetSemantics { },
                     )
+                    // The numeric value always carries the meaning beside the stars: at 0.1 the
+                    // fill is a sliver that reads as empty, and colour alone is never the message.
+                    val score = RatingFormat.oneDecimal(rating)
+                    Text(
+                        text = score,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.semantics {
+                            contentDescription = ratingDescription ?: score
+                        },
+                    )
                 }
             }
         }
-        review?.let {
+        review?.let { text ->
+            val reviewDescription = stringResource(R.string.card_review_desc, text)
             Text(
-                text = it,
+                text = text,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics {
+                    contentDescription = reviewDescription
+                },
             )
         }
     }

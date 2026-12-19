@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.ui.component.TvStateSection
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 import com.alfifi.tvtracker.feature.library.RatedCategory
@@ -57,14 +59,21 @@ internal fun RatedHub(
             .padding(horizontal = TvSpacing.md),
         verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
-        Text(
-            text = stringResource(
-                if (total == 0) R.string.library_rated_hub_empty else R.string.library_rated_hub_hint,
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = TvSpacing.xs, bottom = TvSpacing.xxs),
-        )
+        if (total == 0) {
+            TvStateSection(
+                title = stringResource(R.string.library_empty_rated_title),
+                description = stringResource(R.string.library_empty_rated_desc),
+                icon = Icons.Filled.Star,
+                modifier = Modifier.padding(top = TvSpacing.xs),
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.library_rated_hub_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = TvSpacing.xs, bottom = TvSpacing.xxs),
+            )
+        }
         RatedCategoryRow(
             category = RatedCategory.FILMS,
             icon = Icons.Filled.Movie,

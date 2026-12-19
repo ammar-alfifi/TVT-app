@@ -44,17 +44,17 @@ fun BoxScope.ArtBackdrop(
  * The veil: opaque where the score rail sits, and still a veil at the other edge.
  *
  * The light stop was 0.55, which left the artwork bright enough to read as a half-loaded image
- * behind the title instead of as a deliberate surface; 0.72 keeps the art legible as art and the
- * row's text on a ground that is obviously a ground. See `docs/DESIGN_SYSTEM.md`.
+ * behind the title instead of as a deliberate surface; 0.82 keeps the art legible as art and the
+ * row's text on a ground that meets the contrast floor. See `docs/DESIGN_SYSTEM.md`.
  */
 @Composable
 private fun artScrim(rtl: Boolean): Brush {
     val veil = MaterialTheme.colorScheme.surface
     return remember(rtl, veil) {
         val stops = if (rtl) {
-            arrayOf(0f to 0.95f, 0.45f to 0.86f, 1f to ART_VEIL_START)
+            arrayOf(0f to 0.98f, 0.45f to 0.92f, 1f to ART_VEIL_START)
         } else {
-            arrayOf(0f to ART_VEIL_START, 0.55f to 0.86f, 1f to 0.95f)
+            arrayOf(0f to ART_VEIL_START, 0.55f to 0.92f, 1f to 0.98f)
         }
         Brush.horizontalGradient(*stops.map { (at, alpha) -> at to veil.copy(alpha = alpha) }.toTypedArray())
     }
@@ -64,4 +64,4 @@ private fun artScrim(rtl: Boolean): Brush {
  * The palette's own veil at the art edge: how much of the surface colour sits over the art where the
  * text begins. `docs/DESIGN_SYSTEM.md` owns the number.
  */
-private const val ART_VEIL_START = 0.72f
+private const val ART_VEIL_START = 0.82f

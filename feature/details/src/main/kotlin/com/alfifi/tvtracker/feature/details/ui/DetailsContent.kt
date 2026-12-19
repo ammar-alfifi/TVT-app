@@ -65,12 +65,19 @@ private fun RatingsSheetHost(
     onOpenEpisodeRating: (EpisodeItem) -> Unit,
     onRetryEpisodeRatings: () -> Unit,
     revealedEpisodes: Set<Pair<Int, Int>> = emptySet(),
+    onShare: () -> Unit = {},
+    onShareEpisode: (Int, Int) -> Unit = { _, _ -> },
 ) {
     DetailsRatingsSheet(
         details = details,
         state = state,
         onDismiss = onDismiss,
         revealedEpisodes = revealedEpisodes,
+        onShare = {
+            onDismiss()
+            onShare()
+        },
+        onShareEpisode = onShareEpisode,
         onRetryEpisodeRatings = onRetryEpisodeRatings,
         onOpenEpisodeRating = { seasonNumber, episodeNumber ->
             state.seasons[seasonNumber]?.episodes
@@ -111,6 +118,10 @@ fun DetailsContent(
     onSetSpoilerOverride: (Boolean) -> Unit,
     onClearSpoilerOverride: () -> Unit,
     onOpenEpisodeRating: (EpisodeItem) -> Unit,
+    onShareRatings: () -> Unit,
+    onShareEpisodeFromRatingsSheet: (Int, Int) -> Unit,
+    onShareSeasonRatings: (ShareRatingsSource, Int?) -> Unit,
+    onShareEpisodeRating: (EpisodeItem) -> Unit,
     onChangePoster: () -> Unit,
     onRetryEpisodeRatings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -182,6 +193,8 @@ fun DetailsContent(
                 onMarkNext = onMarkNext,
                 onUnmarkSeason = onUnmarkSeason,
                 onOpenEpisodeRating = onOpenEpisodeRating,
+                onShareSeasonRatings = onShareSeasonRatings,
+                onShareEpisodeRating = onShareEpisodeRating,
                 onOpenInfo = { infoOpen = true },
                 onOpenRatings = { ratingsOpen = true },
                 onOpenActions = { actionsOpen = true },
@@ -213,6 +226,8 @@ fun DetailsContent(
                 revealedEpisodes = revealedEpisodes,
                 onOpenEpisodeRating = onOpenEpisodeRating,
                 onRetryEpisodeRatings = onRetryEpisodeRatings,
+                onShare = onShareRatings,
+                onShareEpisode = onShareEpisodeFromRatingsSheet,
             )
         }
         if (actionsOpen) {
@@ -220,6 +235,7 @@ fun DetailsContent(
             // full scope may stand down to visuals only, but the choice stays on.
             DetailsActionsSheet(
                 hasTrailer = DetailsInsights.trailer(details) != null,
+                isSeries = details.isSeries,
                 spoilerProtection = state.spoilerVisualProtection,
                 hasSpoilerOverride = state.spoilerOverride != null,
                 onSpoilerProtectionChange = onSetSpoilerOverride,
@@ -375,6 +391,8 @@ private fun LazyListScope.detailsSections(
     onMarkNext: () -> Unit,
     onUnmarkSeason: (Int) -> Unit,
     onOpenEpisodeRating: (EpisodeItem) -> Unit,
+    onShareSeasonRatings: (ShareRatingsSource, Int?) -> Unit,
+    onShareEpisodeRating: (EpisodeItem) -> Unit,
     onOpenInfo: () -> Unit,
     onOpenRatings: () -> Unit,
     onOpenActions: () -> Unit,
@@ -453,6 +471,8 @@ private fun LazyListScope.detailsSections(
                 onMarkNext = onMarkNext,
                 onUnmarkSeason = onUnmarkSeason,
                 onEditRating = onOpenEpisodeRating,
+                onShareRating = onShareEpisodeRating,
+                onShareRatings = onShareSeasonRatings,
                 nextUp = state.nextUp,
                 onOpenNext = { state.nextUp?.let { onSelectSeason(it.seasonNumber) } },
                 ratings = state.episodeRatings,

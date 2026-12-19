@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +61,7 @@ import com.alfifi.tvtracker.core.ui.component.ShimmerBox
 import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.R
+import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 /**
  * Collapsible account section: a Trakt-style header with an optional "see all" action and a
@@ -168,6 +170,7 @@ internal fun ProfileMediaCard(
     bottomBadge: String? = null,
     stillPath: String? = null,
     logoPath: String? = null,
+    onShare: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -193,6 +196,9 @@ internal fun ProfileMediaCard(
                 modifier = Modifier.fillMaxSize(),
             )
             CardArtPills(liked = liked, rating = rating, bottomBadge = bottomBadge)
+            if (onShare != null) {
+                ProfileShareButton(onShare = onShare)
+            }
         }
         Text(
             text = media.title,
@@ -498,6 +504,27 @@ internal fun BadgeRailTile(
 /** Short date for history metadata: one app-wide shape, Western digits, LTR-isolated. */
 internal fun formatWatchDate(epochMillis: Long): String =
     formatShortDate(epochMillis).orEmpty()
+
+/** The small share affordance on a rating card: 32dp visual inside the 48dp touch target. */
+@Composable
+internal fun BoxScope.ProfileShareButton(onShare: () -> Unit) {
+    IconButton(
+        onClick = onShare,
+        modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Share,
+                contentDescription = stringResource(CoreUiR.string.card_share_rating),
+                modifier = Modifier.padding(TvSpacing.xxs).size(TvSpacing.md),
+            )
+        }
+    }
+}
 
 /**
  * Rail card width and the 16:9 art box, so a backdrop or an episode still fills the card exactly

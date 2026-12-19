@@ -223,15 +223,16 @@ class BrowseViewModel @Inject constructor(
     }
 
     private fun applyAnimeScopeEntry(kind: MediaKind, animeOnly: Boolean) {
-        applyFilters(
-            filters.value.copy(
-                kind = kind,
-                mode = if (animeOnly) BrowseMode.DISCOVER else filters.value.mode,
-                animeOnly = animeOnly,
-                animeCountry = if (animeOnly) filters.value.animeCountry else null,
-            ),
-            persist = false,
+        val updated = filters.value.copy(
+            kind = kind,
+            mode = if (animeOnly) BrowseMode.DISCOVER else filters.value.mode,
+            animeOnly = animeOnly,
+            animeCountry = if (animeOnly) filters.value.animeCountry else null,
         )
+        applyFilters(updated, persist = false)
+        // The selected tab must describe the grid actually drawn: a deep link to `?type=tv` or
+        // `?type=anime` left «أفلام» highlighted while the grid showed series/anime.
+        tab.value = BrowseTab.fromFilters(updated)
     }
 
     private fun applySection(section: ExploreSectionType, kind: MediaKind, animeOnly: Boolean = false) {

@@ -115,13 +115,16 @@ internal fun BrowseContent(
             } else {
                 ActiveFiltersRow(filters = state.filters, onOpenFilters = onOpenFilters)
             }
-            BrowseGrid(
-                pagingItems = pagingItems,
-                onRefresh = onRefresh,
-                onMediaClick = onMediaClick,
-                onMediaLongClick = onMediaLongClick,
-                modifier = Modifier.fillMaxSize(),
-            )
+            // A new tab/scope starts at the top instead of inheriting the previous feed's offset.
+            androidx.compose.runtime.key(state.tab, state.filters.kind, state.filters.animeOnly) {
+                BrowseGrid(
+                    pagingItems = pagingItems,
+                    onRefresh = onRefresh,
+                    onMediaClick = onMediaClick,
+                    onMediaLongClick = onMediaLongClick,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }

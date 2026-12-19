@@ -76,11 +76,12 @@ class LibraryExportFormatterTest {
     }
 
     @Test
-    fun `plain text export numbers the items with tmdb links`() {
+    fun `plain text export numbers the items without external links`() {
         val text = export(itemCount = 3).toPlainText("3 عناصر")
 
-        assertThat(text).contains("1. Title 1 — https://www.themoviedb.org/movie/1")
-        assertThat(text).contains("3. Title 3 — https://www.themoviedb.org/movie/3")
+        assertThat(text).contains("1. Title 1")
+        assertThat(text).contains("3. Title 3")
+        assertThat(text).doesNotContain("themoviedb.org")
         assertThat(text).contains("— 3 عناصر")
     }
 
@@ -93,7 +94,9 @@ class LibraryExportFormatterTest {
             exportedAt = 1L,
         )
 
-        assertThat(export.toPlainText("1 عنصر")).contains("https://www.themoviedb.org/tv/5")
+        val plain = export.toPlainText("1 عنصر")
+        assertThat(plain).contains("1. Show")
+        assertThat(plain).doesNotContain("themoviedb.org")
     }
 
     @Test

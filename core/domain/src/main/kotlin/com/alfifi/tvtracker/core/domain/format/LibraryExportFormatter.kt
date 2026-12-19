@@ -2,8 +2,6 @@ package com.alfifi.tvtracker.core.domain.format
 
 import com.alfifi.tvtracker.core.domain.model.CustomListExport
 import com.alfifi.tvtracker.core.domain.model.ListItem
-import com.alfifi.tvtracker.core.domain.model.ListItemRef
-import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import java.util.Locale
 
 /**
@@ -32,7 +30,7 @@ fun CustomListExport.toJson(): String = buildString {
 }
 
 /**
- * Plain-text reading list: one numbered title per line, with its TMDB link when available.
+ * Plain-text reading list: one numbered title per line; no external site links are appended.
  *
  * [itemsLabel] is the already-localized count line («3 عناصر» / «3 items»): the domain has no
  * resources, and the English UI must not receive Arabic (BUG-03).
@@ -51,9 +49,7 @@ fun CustomListExport.toPlainText(
     truncatedLabel?.takeIf { it.isNotBlank() }?.let { append(it).append('\n') }
     append('\n')
     items.forEachIndexed { index, item ->
-        append(index + 1).append(". ").append(item.title)
-        item.tmdbUrl()?.let { append(" — ").append(it) }
-        append('\n')
+        append(index + 1).append(". ").append(item.title).append('\n')
     }
 }
 
@@ -78,17 +74,6 @@ private fun ListItem.toJsonObject(): String = buildString {
     append("\"watchedDate\": ").append(watchedDate?.toString() ?: "null").append(", ")
     append("\"reviewed\": ").append(reviewed)
     append('}')
-}
-
-private fun ListItem.tmdbUrl(): String? = when (val ref = parseListItemKey(itemKey)) {
-    is ListItemRef.Movie -> "https://www.themoviedb.org/movie/${ref.mediaId}"
-    is ListItemRef.Series -> "https://www.themoviedb.org/tv/${ref.mediaId}"
-    is ListItemRef.Season -> "https://www.themoviedb.org/tv/${ref.showId}/season/${ref.seasonNumber}"
-    is ListItemRef.Episode ->
-        "https://www.themoviedb.org/tv/${ref.showId}/season/${ref.seasonNumber}/episode/${ref.episodeNumber}"
-    is ListItemRef.Person -> "https://www.themoviedb.org/person/${ref.personId}"
-    is ListItemRef.Character -> "https://www.themoviedb.org/person/${ref.personId}"
-    null -> null
 }
 
 /** Minimal JSON string literal escaper (the payload is a handful of known fields). */

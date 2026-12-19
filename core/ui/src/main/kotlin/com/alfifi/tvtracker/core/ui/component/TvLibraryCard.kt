@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,6 +51,7 @@ fun TvLibraryCard(
     entry: LibraryEntry,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onShare: (() -> Unit)? = null,
 ) {
     // One merged semantics unit (poster, rating badge and title as a single TalkBack stop), with
     // the poster art itself cleared so its title description does not repeat the title text.
@@ -86,6 +90,12 @@ fun TvLibraryCard(
                     modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
                 )
             }
+            if (onShare != null) {
+                LibraryCardShareButton(
+                    onShare = onShare,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
+            }
         }
         Text(
             text = entry.title,
@@ -94,6 +104,32 @@ fun TvLibraryCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp),
         )
+    }
+}
+
+/** The grid card's share affordance, only composed for a rating-bearing entry. */
+@Composable
+private fun LibraryCardShareButton(
+    onShare: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(
+        onClick = onShare,
+        modifier = modifier.padding(2.dp),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Share,
+                contentDescription = stringResource(R.string.card_share_rating),
+                modifier = Modifier
+                    .padding(TvSpacing.xxs)
+                    .size(18.dp),
+            )
+        }
     }
 }
 

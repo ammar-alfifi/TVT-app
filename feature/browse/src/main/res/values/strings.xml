@@ -52,6 +52,8 @@
     <string name="filter_sort_by">الترتيب حسب</string>
     <string name="filter_min_votes">الحد الأدنى للأصوات: %1$d</string>
     <string name="filter_providers">منصات المشاهدة</string>
+    <string name="filter_provider_search">ابحث عن منصة</string>
+    <string name="filter_provider_search_empty">لا منصات بهذا الاسم.</string>
     <string name="filter_reset">إعادة تعيين</string>
     <string name="filter_apply">تطبيق</string>
 
@@ -66,6 +68,8 @@
     <string name="search_no_results_desc">جرّب كلمات مختلفة.</string>
     <string name="search_failed_desc">تعذّر البحث الآن. تحقّق من اتصالك وأعد المحاولة.</string>
     <string name="search_person">شخص</string>
+    <string name="search_anime_scope">البحث في الأنمي فقط</string>
+    <string name="search_history_clear">مسح السجل</string>
 
     <!-- Person -->
     <string name="person_back">رجوع</string>

@@ -98,7 +98,7 @@ private const val STORY_ASPECT = 9f / 16f
 private const val SQUARE_ASPECT = 1f
 
 /** Which ratings the chart draws: the public ones or the owner's own episode ratings. */
-internal enum class ShareRatingsSource {
+enum class ShareRatingsSource {
     PUBLIC,
     MINE,
 }

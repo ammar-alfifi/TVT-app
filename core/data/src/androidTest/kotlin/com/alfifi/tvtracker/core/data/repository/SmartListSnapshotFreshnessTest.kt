@@ -107,6 +107,23 @@ class SmartListSnapshotFreshnessTest {
     // ---- the contract ---------------------------------------------------------------------
 
     @Test
+    fun a_newly_created_all_works_list_materialises_its_matching_rows() = runBlocking {
+        repeat(40) { index ->
+            feed(
+                id = 900_000L + index,
+                type = if (index % 2 == 0) "movie" else "tv",
+                title = "عمل $index",
+            )
+        }
+
+        val listId = repository.create("كل الأعمال", null, SmartListDefinition.ALL)
+        val page = repository.observePage(listId, 0, 200).first()
+
+        assertEquals(40, page.totalCount)
+        assertEquals(40, page.items.size)
+    }
+
+    @Test
     fun a_raw_personal_write_is_visible_to_the_next_read() = runBlocking {
         personal(id = 1, type = "movie")
         personal(id = 2, type = "movie")

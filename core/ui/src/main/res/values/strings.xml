@@ -75,4 +75,30 @@
     <string name="rating_sheet_clear_text">سيُزال التقييم والمراجعة، ويبقى في أعجبني.</string>
     <string name="rating_sheet_save">حفظ</string>
     <string name="rating_sheet_cancel">إلغاء</string>
+    <string name="rating_sheet_close">إغلاق</string>
+    <string name="date_dialog_previous_month">الشهر السابق</string>
+    <string name="date_dialog_next_month">الشهر التالي</string>
+
+    <string name="date_day_mon">ن</string>
+    <string name="date_day_tue">ث</string>
+    <string name="date_day_wed">ر</string>
+    <string name="date_day_thu">خ</string>
+    <string name="date_day_fri">ج</string>
+    <string name="date_day_sat">س</string>
+    <string name="date_day_sun">ح</string>
+    <!-- Rating share -->
+    <string name="rating_share_title">مشاركة التقييم</string>
+    <string name="rating_share_share">مشاركة</string>
+    <string name="rating_share_copy">نسخ النص</string>
+    <string name="rating_share_copied">نُسخ النص</string>
+    <string name="rating_share_close">إغلاق</string>
+    <string name="rating_share_my_rating">تقييمي: %1$s من 10</string>
+    <string name="rating_share_imdb">IMDb %1$s</string>
+    <string name="rating_share_episode_rating">تقييمك للحلقة: %1$s من 10</string>
+    <string name="rating_share_episode_code">الموسم %1$d · الحلقة %2$d</string>
+    <string name="rating_share_movie">فيلم</string>
+    <string name="rating_share_series">مسلسل</string>
+    <string name="rating_share_separator">" · "</string>
+    <string name="card_share_rating">مشاركة التقييم</string>
+    <string name="card_review_desc">مراجعة: %1$s</string>
 </resources>

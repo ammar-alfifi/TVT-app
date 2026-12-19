@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -48,6 +49,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -190,6 +194,7 @@ internal fun ItemImageSheet(
             optionsFailed = optionsState.failed,
             secondaryTarget = secondaryTarget,
             showSecondaryTarget = supportsSecondary,
+            selectedSource = if (secondaryTarget) secondarySource else primarySource,
             onTargetChange = { secondaryTarget = it },
             downloadingUrl = downloadingUrl,
             onChoose = chooseRemote,
@@ -259,6 +264,7 @@ private fun ImageSheetBody(
     optionsFailed: Boolean,
     secondaryTarget: Boolean,
     showSecondaryTarget: Boolean,
+    selectedSource: String?,
     onTargetChange: (Boolean) -> Unit,
     downloadingUrl: String?,
     onChoose: (ImageChoice) -> Unit,
@@ -299,6 +305,7 @@ private fun ImageSheetBody(
             failed = optionsFailed,
             secondaryTarget = secondaryTarget,
             showSecondaryTarget = showSecondaryTarget,
+            selectedSource = selectedSource,
             onTargetChange = onTargetChange,
             downloadingUrl = downloadingUrl,
             onChoose = onChoose,
@@ -338,6 +345,7 @@ private fun RemoteChoices(
     failed: Boolean,
     secondaryTarget: Boolean,
     showSecondaryTarget: Boolean,
+    selectedSource: String?,
     onTargetChange: (Boolean) -> Unit,
     downloadingUrl: String?,
     onChoose: (ImageChoice) -> Unit,
@@ -385,11 +393,14 @@ private fun RemoteChoices(
 
             else -> LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+                contentPadding = PaddingValues(horizontal = TvSpacing.xxs),
                 modifier = Modifier.height(OPTION_HEIGHT),
             ) {
-                items(options, key = { it.url }) { choice ->
+                itemsIndexed(options, key = { _, choice -> choice.url }) { index, choice ->
                     RemoteChoiceCard(
                         choice = choice,
+                        index = index,
+                        selected = choice.url == selectedSource,
                         downloading = downloadingUrl == choice.url,
                         onClick = { onChoose(choice) },
                     )
@@ -419,16 +430,23 @@ private fun RemoteChoicesError(onRetry: () -> Unit) {
 @Composable
 private fun RemoteChoiceCard(
     choice: ImageChoice,
+    index: Int,
+    selected: Boolean,
     downloading: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val description = stringResource(R.string.library_item_image_choice_desc, index + 1)
     Box(
         modifier = modifier
             .width(OPTION_WIDTH)
             .height(OPTION_HEIGHT)
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant)
+            .semantics {
+                contentDescription = description
+                this.selected = selected
+            }
             .clickable(enabled = !downloading, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

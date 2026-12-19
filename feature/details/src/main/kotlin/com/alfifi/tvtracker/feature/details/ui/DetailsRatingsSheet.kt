@@ -17,11 +17,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -68,6 +71,8 @@ fun DetailsRatingsSheet(
     onOpenEpisodeRating: ((season: Int, episode: Int) -> Unit)? = null,
     onRetryEpisodeRatings: (() -> Unit)? = null,
     revealedEpisodes: Set<Pair<Int, Int>> = emptySet(),
+    onShare: (() -> Unit)? = null,
+    onShareEpisode: ((season: Int, episode: Int) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // Under spoiler protection the distribution and the season curve are built from watched (or
@@ -133,11 +138,7 @@ fun DetailsRatingsSheet(
             verticalArrangement = Arrangement.spacedBy(TvSpacing.md),
         ) {
             item {
-                Text(
-                    text = stringResource(R.string.details_rating_sheet),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
+                RatingsSheetHeader(onShare = onShare, onDismiss = onDismiss)
             }
             item {
                 HeadlineRatingCard(details = details, userRating = state.userRating)
@@ -152,39 +153,13 @@ fun DetailsRatingsSheet(
                     )
                 }
                 items(myRated, key = { "${it.seasonNumber}-${it.episodeNumber}" }) { episode ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = RATING_ROW_MIN_HEIGHT)
-                            .clickable(
-                                enabled = onOpenEpisodeRating != null,
-                                role = Role.Button,
-                                onClick = {
-                                    onOpenEpisodeRating?.invoke(
-                                        episode.seasonNumber,
-                                        episode.episodeNumber,
-                                    )
-                                },
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.details_rating_prompt_episode,
-                                episode.seasonNumber,
-                                episode.episodeNumber,
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = RatingFormat.oneDecimal(episode.userRating ?: 0.0),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    MyRatedEpisodeRow(
+                        season = episode.seasonNumber,
+                        episodeNumber = episode.episodeNumber,
+                        rating = episode.userRating ?: 0.0,
+                        onOpen = onOpenEpisodeRating,
+                        onShare = onShareEpisode,
+                    )
                 }
             }
             if (details.isSeries && state.episodeRatingsFailedSeasons.isNotEmpty()) {
@@ -223,6 +198,84 @@ fun DetailsRatingsSheet(
                 item {
                     QualityOverTime(points = seasonPoints)
                 }
+            }
+        }
+    }
+}
+
+/** The ratings sheet's title row with the share action for the whole title's ratings. */
+@Composable
+private fun RatingsSheetHeader(onShare: (() -> Unit)?, onDismiss: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+    ) {
+        Text(
+            text = stringResource(R.string.details_rating_sheet),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        if (onShare != null) {
+            IconButton(onClick = onShare) {
+                Icon(
+                    imageVector = Icons.Filled.Share,
+                    contentDescription = stringResource(R.string.details_share_rating_sheet),
+                )
+            }
+        }
+        IconButton(onClick = onDismiss) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.details_rating_sheet_close),
+            )
+        }
+    }
+}
+
+/** One of the owner's scored episodes, with its own text-share exit beside the tap-to-edit row. */
+@Composable
+private fun MyRatedEpisodeRow(
+    season: Int,
+    episodeNumber: Int,
+    rating: Double,
+    onOpen: ((Int, Int) -> Unit)?,
+    onShare: ((Int, Int) -> Unit)?,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = RATING_ROW_MIN_HEIGHT)
+            .clickable(
+                enabled = onOpen != null,
+                role = Role.Button,
+                onClick = { onOpen?.invoke(season, episodeNumber) },
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+    ) {
+        Text(
+            text = stringResource(R.string.details_rating_prompt_episode, season, episodeNumber),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = RatingFormat.oneDecimal(rating),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        if (onShare != null) {
+            IconButton(onClick = { onShare(season, episodeNumber) }) {
+                Icon(
+                    imageVector = Icons.Filled.Share,
+                    contentDescription = stringResource(
+                        R.string.details_share_episode_rating_desc,
+                        season,
+                        episodeNumber,
+                    ),
+                )
             }
         }
     }

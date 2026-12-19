@@ -14,7 +14,7 @@
     <string name="cloud_action_backup">حفظ الآن</string>
     <string name="cloud_action_restore">استعادة</string>
     <string name="cloud_restore_confirm_title">تأكيد الاستعادة</string>
-    <string name="cloud_restore_confirm_body">ستُستبدل بيانات هذا الجهاز بنسخة السحابة الحالية. أي تغييرات لم تُرفع بعد ستُفقد.</string>
+    <string name="cloud_restore_confirm_body">ستُستبدل بيانات هذا الجهاز بالنسخة الاحتياطية الحالية. أي تغييرات لم تُرفع بعد ستُفقد.</string>
     <string name="cloud_action_cancel">إلغاء</string>
     <string name="cloud_action_logout">خروج</string>
     <string name="cloud_signed_in_as">مسجّل الدخول باسم %1$s</string>
@@ -30,7 +30,7 @@
     <string name="cloud_signed_out">سجّلت الخروج. بياناتك في هذا الجهاز كما هي.</string>
     <string name="cloud_error_password">يجب أن تتكوّن كلمة المرور من 6 أحرف على الأقل.</string>
     <string name="cloud_error_digit">أضف رقماً واحداً على الأقل إلى كلمة المرور.</string>
-    <string name="cloud_error_sync_code">كود المزامنة هذا غير صالح. تحقق من الرقم أو أفرغه للدخول بلا كود.</string>
+    <string name="cloud_error_sync_code">رمز الاستعادة هذا غير صالح. تحقق من الرقم أو أفرغه للدخول بلا رمز.</string>
     <string name="cloud_error_username">اكتب اسم المستخدم.</string>
     <string name="cloud_error_not_authenticated">لم تسجّل الدخول بعد.</string>
     <string name="cloud_error_invalid_credentials">كلمة المرور غير صحيحة.</string>

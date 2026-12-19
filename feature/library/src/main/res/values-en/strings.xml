@@ -33,7 +33,7 @@
     <string name="library_empty_watched_title">Nothing watched yet</string>
     <string name="library_empty_watched_desc">Mark the titles you have watched to see them here.</string>
     <string name="library_empty_rated_title">No ratings yet</string>
-    <string name="library_empty_rated_desc">Rate titles with stars to see them here.</string>
+    <string name="library_empty_rated_desc">Rate titles to see them here.</string>
     <string name="library_rated_hub_description">%1$s, %2$s</string>
     <string name="library_rated_films">Movies</string>
     <string name="library_rated_series">Series</string>
@@ -78,7 +78,7 @@
     <string name="library_continue_dismissed">Removed from continue watching</string>
     <string name="library_continue_undo">Undo</string>
     <string name="library_continue_untitled">Series</string>
-    <string name="library_continue_last">Season %1$d · Episode %2$d</string>
+    <string name="library_continue_last">Last watched: S%1$dE%2$d</string>
     <string name="library_continue_next">Up next: S%1$dE%2$d</string>
     <plurals name="library_continue_episodes">
         <item quantity="one">%1$d episode</item>
@@ -104,6 +104,10 @@
     <plurals name="library_episodes_count">
         <item quantity="one">%1$d episode</item>
         <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <plurals name="library_watched_episodes_count">
+        <item quantity="one">1 watched episode</item>
+        <item quantity="other">%1$d watched episodes</item>
     </plurals>
     <plurals name="library_seasons_count">
         <item quantity="one">%1$d season</item>
@@ -360,6 +364,7 @@
     <string name="library_item_clear_cover">Clear the list cover</string>
     <string name="library_item_images_title">Item images</string>
     <string name="library_item_images_available">Available pictures</string>
+    <string name="library_item_image_choice_desc">Alternative picture %1$d</string>
     <string name="library_item_images_loading">Loading pictures…</string>
     <string name="library_item_images_none">No extra pictures.</string>
     <string name="library_item_image_target_primary">Primary</string>
@@ -439,6 +444,7 @@
     <string name="library_smart_note">The list refreshes itself whenever your works or your rules change.</string>
     <string name="library_smart_episode_note">Shows the episodes of the series you follow. There is no per-episode IMDb score in your data and no watchlist for episodes; the year is the series’ year.</string>
     <string name="library_smart_preview_count">Matches now: %1$s from your device</string>
+    <string name="library_smart_preview_count_zero">No device titles match right now</string>
     <string name="library_smart_catalog_note">Catalog works are fetched when you open the list.</string>
     <string name="library_smart_catalog_failed">Could not fetch catalog works. Showing the works on your device.</string>
     <string name="library_smart_delete_text">The smart list “%1$s” will be removed. No works are deleted.</string>
@@ -536,8 +542,9 @@
     <string name="smart_list_name_my_rating">My rating ≥ %1$s</string>
 
     <string name="smart_list_name_anime">Anime</string>
-    <string name="library_smart_section_anime">Classification</string>
-    <string name="library_smart_anime_only">Anime only (Japanese, or with donghua from settings)</string>
+    <string name="library_smart_section_anime">Anime</string>
+    <string name="library_smart_anime_only">Anime only</string>
+    <string name="library_smart_anime_only_hint">Includes Chinese and Korean works when enabled in settings.</string>
     <string name="library_smart_anime_error">The anime rule does not apply to an episodes scope</string>
     <string name="library_anime_only">Anime only</string>
     <string name="library_list_share">Share</string>
@@ -551,4 +558,5 @@
     <string name="library_share_link_revoke_failed">Couldn\'t revoke the link. Check your connection and try again.</string>
     <string name="library_share_revoke_confirm_title">Revoke the live link?</string>
     <string name="library_share_revoke_confirm_body">The link will no longer open this list. You can create a new link later.</string>
+    <string name="library_item_share_rating">Share rating</string>
 </resources>

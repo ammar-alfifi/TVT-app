@@ -240,15 +240,10 @@ class DetailsInsightsTest {
             networks = emptyList(),
             fetchedAt = 0L,
         )
-
-        assertThat(ShareInsights.shareLink(movie))
-            .isEqualTo("https://www.themoviedb.org/movie/27205")
-        assertThat(ShareInsights.shareLink(movie.copy(mediaType = "tv", mediaId = 1396)))
-            .isEqualTo("https://www.themoviedb.org/tv/1396")
     }
 
     @Test
-    fun `share text carries title, verdict and link in order`() {
+    fun `share text carries title and verdict in order without external links`() {
         val details = detailsWithSeasons(summary(1)).copy(
             title = "Chernobyl",
             originalTitle = "Chernobyl",
@@ -258,7 +253,6 @@ class DetailsInsightsTest {
 
         val text = ShareInsights.shareText(
             details = details,
-            link = ShareInsights.shareLink(details),
             metaLine = "Series · 2019 · Drama",
             userRating = 9.5,
             review = "  Masterpiece.  ",
@@ -269,15 +263,14 @@ class DetailsInsightsTest {
         )
 
         // The original title is the same word as the title (case-insensitively), so it is
-        // not repeated; my rating precedes IMDb's, and the link closes the message.
+        // not repeated; my rating precedes IMDb's, and no external site link is appended.
         assertThat(text).isEqualTo(
             "Chernobyl\n" +
                 "Series · 2019 · Drama\n" +
                 "My rating: 9.5\n" +
                 "IMDb 9.3\n" +
                 "Watched\n" +
-                "“Masterpiece.”\n" +
-                "https://www.themoviedb.org/tv/1",
+                "“Masterpiece.”",
         )
     }
 
@@ -291,7 +284,6 @@ class DetailsInsightsTest {
 
         val text = ShareInsights.shareText(
             details = details,
-            link = "https://www.themoviedb.org/movie/238",
             metaLine = "",
             userRating = null,
             review = "  ",
@@ -301,9 +293,7 @@ class DetailsInsightsTest {
             watchedLabel = "Watched",
         )
 
-        assertThat(text).isEqualTo(
-            "الأب الروحي\nThe Godfather\nhttps://www.themoviedb.org/movie/238",
-        )
+        assertThat(text).isEqualTo("الأب الروحي\nThe Godfather")
     }
 
     @Test
@@ -344,7 +334,6 @@ class DetailsInsightsTest {
 
         val text = ShareInsights.shareText(
             details = details,
-            link = "https://www.themoviedb.org/tv/1",
             metaLine = "Series",
             userRating = null,
             review = null,
@@ -357,8 +346,7 @@ class DetailsInsightsTest {
         )
 
         assertThat(text).isEqualTo(
-            "Show\nSeries\nIMDb 9.3\nWatched\nLiked\nWatched 3 of 10 episodes\n" +
-                "https://www.themoviedb.org/tv/1",
+            "Show\nSeries\nIMDb 9.3\nWatched\nLiked\nWatched 3 of 10 episodes",
         )
     }
 
@@ -370,7 +358,6 @@ class DetailsInsightsTest {
 
         val text = ShareInsights.shareText(
             details = details,
-            link = "https://www.themoviedb.org/tv/1",
             metaLine = "Series",
             userRating = 8.0,
             review = null,
@@ -381,7 +368,7 @@ class DetailsInsightsTest {
             showImdbScore = false,
         )
 
-        assertThat(text).isEqualTo("Show\nSeries\nMy rating: 8.0\nhttps://www.themoviedb.org/tv/1")
+        assertThat(text).isEqualTo("Show\nSeries\nMy rating: 8.0")
     }
 
     @Test
@@ -392,7 +379,6 @@ class DetailsInsightsTest {
 
         val text = ShareInsights.shareText(
             details = details,
-            link = "https://www.themoviedb.org/tv/1",
             metaLine = "Series",
             userRating = null,
             review = null,
@@ -402,7 +388,7 @@ class DetailsInsightsTest {
             watchedLabel = "Watched",
         )
 
-        assertThat(text).isEqualTo("Show\nSeries\nhttps://www.themoviedb.org/tv/1")
+        assertThat(text).isEqualTo("Show\nSeries")
     }
 
     @Test

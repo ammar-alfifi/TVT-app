@@ -66,7 +66,7 @@
     <string name="settings_restore">Restore</string>
     <string name="settings_restore_hint">Restore replaces your current lists and items with the backup\'s content.</string>
     <string name="settings_restore_confirm_title">Confirm restore</string>
-    <string name="settings_restore_confirm_body">The data on this device will be replaced with the current cloud copy. Changes that have not been backed up yet will be lost.</string>
+    <string name="settings_restore_confirm_body">The data on this device will be replaced with the current backup copy. Changes that have not been backed up yet will be lost.</string>
     <string name="settings_sign_out">Sign out</string>
 
     <!-- Data -->
@@ -80,7 +80,7 @@
     <string name="settings_import_unreadable">The file could not be read.</string>
     <string name="settings_clear_cache">Clear temporary data</string>
     <string name="settings_wipe">Clear all data</string>
-    <string name="settings_wipe_hint">Lists, ratings and the session cannot be undone.</string>
+    <string name="settings_wipe_hint">Lists, ratings, watch history, liked titles, profile and account cannot be undone.</string>
     <string name="settings_wipe_confirm_title">Confirm deletion</string>
     <string name="settings_wipe_confirm_body">Lists, ratings, history and your linked account will be removed from this device permanently. Your copy in Telegram stays as it is.</string>
     <string name="settings_wipe_confirm_action">Delete permanently</string>

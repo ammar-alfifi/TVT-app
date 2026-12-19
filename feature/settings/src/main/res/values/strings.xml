@@ -18,7 +18,7 @@
     <string name="theme_mode_light">فاتح</string>
     <string name="theme_mode_dark">داكن</string>
     <string name="theme_palettes_label">لون التطبيق</string>
-    <string name="theme_default_badge">التلقائي</string>
+    <string name="theme_default_badge">الافتراضي</string>
     <string name="theme_name_system">ألوان النظام</string>
     <string name="theme_name_system_legacy">ألوان النظام</string>
     <string name="theme_name_ocean_blue">أزرق المحيط</string>
@@ -66,7 +66,7 @@
     <string name="settings_restore">استعادة</string>
     <string name="settings_restore_hint">الاستعادة تستبدل القوائم والعناصر الحالية بمحتوى النسخة.</string>
     <string name="settings_restore_confirm_title">تأكيد الاستعادة</string>
-    <string name="settings_restore_confirm_body">ستُستبدل بيانات هذا الجهاز بنسخة السحابة الحالية. أي تغييرات لم تُرفع بعد ستُفقد.</string>
+    <string name="settings_restore_confirm_body">ستُستبدل بيانات هذا الجهاز بالنسخة الاحتياطية الحالية. أي تغييرات لم تُرفع بعد ستُفقد.</string>
     <string name="settings_sign_out">تسجيل الخروج</string>
 
     <!-- Data -->
@@ -80,7 +80,7 @@
     <string name="settings_import_unreadable">تعذّرت قراءة الملف.</string>
     <string name="settings_clear_cache">مسح البيانات المؤقتة</string>
     <string name="settings_wipe">مسح كل البيانات</string>
-    <string name="settings_wipe_hint">القوائم والتقييمات والجلسة. لا يمكن التراجع.</string>
+    <string name="settings_wipe_hint">القوائم والتقييمات وسجل المشاهدة والإعجابات والملف الشخصي والحساب. لا يمكن التراجع.</string>
     <string name="settings_wipe_confirm_title">تأكيد المسح</string>
     <string name="settings_wipe_confirm_body">ستُحذف القوائم والتقييمات والسجل والحساب المرتبط من هذا الجهاز نهائياً. تبقى نسختك في تيليغرام كما هي.</string>
     <string name="settings_wipe_confirm_action">امسح نهائياً</string>

@@ -25,7 +25,7 @@
     <string name="profile_expand">Expand</string>
     <string name="profile_collapse">Collapse</string>
     <string name="profile_see_all">See all</string>
-    <string name="profile_open_library">My library</string>
+    <string name="profile_open_library">Open my library</string>
     <string name="profile_open_history">Open watch log</string>
 
     <!-- Stats card -->
@@ -56,6 +56,7 @@
     <string name="profile_history_title">Watch log</string>
     <string name="profile_empty_history">No watch history yet.</string>
     <string name="profile_episode_code">Season %1$d · Episode %2$d</string>
+    <string name="profile_episode_next">Next: Season %1$d · Episode %2$d</string>
 
     <!-- Activity -->
     <string name="profile_activity_title">Activity</string>
@@ -73,14 +74,14 @@
     <!-- Progress -->
     <string name="profile_progress_title">In progress</string>
     <plurals name="profile_progress_count">
-        <item quantity="one">%1$d episode</item>
+        <item quantity="one">1 episode</item>
         <item quantity="other">%1$d episodes</item>
     </plurals>
     <string name="profile_empty_progress">No shows in progress.</string>
 
     <!-- Library -->
     <string name="profile_library_title">My library</string>
-    <string name="profile_library_subtitle">%1$d in the list · %2$d watched</string>
+    <string name="profile_library_subtitle">Watchlist: %1$d · Watched: %2$d</string>
     <string name="profile_empty_watchlist">Your watchlist is empty.</string>
     <string name="profile_caption_watchlist">Watchlist</string>
     <string name="profile_type_movie">Movie</string>
@@ -115,7 +116,7 @@
     <string name="profile_edit_cloud_linked">It will be saved on your device and uploaded to your cloud account automatically.</string>
     <string name="profile_edit_cloud_local">The picture will be saved on this device.</string>
     <string name="profile_save_success">Profile picture saved.</string>
-    <string name="profile_save_cloud_failed">The picture was saved locally, but the cloud upload failed. Try saving it again later.</string>
+    <string name="profile_save_cloud_failed">The picture was saved locally, but the account upload failed. Try saving it again later.</string>
 
     <!-- Badges -->
     <string name="badges_failed">Could not load badges.</string>
@@ -126,6 +127,7 @@
         <item quantity="other">points</item>
     </plurals>
     <string name="badges_unlocked_label">badges unlocked</string>
+    <string name="badges_progress_count">%1$d of %2$d</string>
     <string name="badges_category_all">All</string>
     <string name="badges_category_watching">Watching</string>
     <string name="badges_category_rating">Rating</string>
@@ -251,7 +253,9 @@
     <string name="profile_log_today">Today</string>
     <string name="profile_log_yesterday">Yesterday</string>
     <string name="profile_log_entry_options">Watch history options</string>
+    <string name="profile_log_entry_options_named">Options for %1$s in watch history</string>
     <string name="profile_log_change_date">Change watch date</string>
+    <string name="profile_log_date_title">Watch date</string>
     <string name="profile_log_remove">Remove from history</string>
     <string name="profile_log_remove_title">Remove from watch history?</string>
     <string name="profile_log_remove_title_desc">This title will no longer be marked watched and will disappear from “Watched” too.</string>

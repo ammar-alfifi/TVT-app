@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Remove
@@ -100,7 +101,7 @@ fun RatingFeedbackSheet(
                 .padding(bottom = TvSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(TvSpacing.md),
         ) {
-            SheetHeader(title = title, subtitle = subtitle)
+            SheetHeader(title = title, subtitle = subtitle, onDismiss = onDismiss)
             // Every control writes through the one snap, so the draft can never sit off the
             // 0.1 grid whatever gesture produced the value.
             val changeRating: (Float) -> Unit = { value ->
@@ -118,6 +119,9 @@ fun RatingFeedbackSheet(
                 // still tap and confirm, so the exit is disabled until there is something to drop.
                 canClear = rating > 0f || review.isNotBlank(),
                 onClear = { confirmClear = true },
+                saveEnabled = rating != (initialRating?.toFloat() ?: 0f) ||
+                    liked != initialLiked ||
+                    review.trim() != initialReview.orEmpty().trim(),
                 onSave = {
                     onSave(
                         RatingScale.normalize(rating.toDouble())?.takeIf { it > 0.0 },
@@ -142,24 +146,38 @@ fun RatingFeedbackSheet(
 }
 
 @Composable
-private fun SheetHeader(title: String?, subtitle: String?) {
+private fun SheetHeader(title: String?, subtitle: String?, onDismiss: () -> Unit) {
     val subtitleText = subtitle?.takeIf { it.isNotBlank() }
     val titleText = title?.takeIf { it.isNotBlank() }
-    if (subtitleText == null && titleText == null) return
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        subtitleText?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            subtitleText?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            titleText?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        titleText?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+        IconButton(onClick = onDismiss) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.rating_sheet_close),
             )
         }
     }
@@ -376,7 +394,12 @@ private fun ReviewField(review: String, onValueChange: (String) -> Unit) {
 }
 
 @Composable
-private fun SheetActions(canClear: Boolean, onClear: () -> Unit, onSave: () -> Unit) {
+private fun SheetActions(
+    canClear: Boolean,
+    onClear: () -> Unit,
+    saveEnabled: Boolean,
+    onSave: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.md),
@@ -390,6 +413,7 @@ private fun SheetActions(canClear: Boolean, onClear: () -> Unit, onSave: () -> U
         Box(modifier = Modifier.weight(1f))
         Button(
             onClick = onSave,
+            enabled = saveEnabled,
             modifier = Modifier.heightIn(min = TvSpacing.touchTarget),
         ) { Text(text = stringResource(R.string.rating_sheet_save)) }
     }

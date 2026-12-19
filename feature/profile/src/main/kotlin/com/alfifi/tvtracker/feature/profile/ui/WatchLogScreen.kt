@@ -30,8 +30,6 @@ import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,7 +46,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
+import com.alfifi.tvtracker.core.ui.component.TvWatchDateDialog
 import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
 import com.alfifi.tvtracker.feature.profile.R
 import com.alfifi.tvtracker.feature.profile.WatchLogFilter
@@ -76,7 +74,6 @@ import com.alfifi.tvtracker.feature.profile.WatchLogViewModel
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -448,6 +445,7 @@ private fun WatchLogRow(
             }
             WatchLogRowMenu(
                 expanded = menuOpen,
+                title = primary,
                 onDismiss = { menuOpen = false },
                 onOpen = { menuOpen = true },
                 onChangeDate = onChangeDate,
@@ -461,6 +459,7 @@ private fun WatchLogRow(
 @Composable
 private fun WatchLogRowMenu(
     expanded: Boolean,
+    title: String,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onChangeDate: () -> Unit,
@@ -470,7 +469,10 @@ private fun WatchLogRowMenu(
         IconButton(onClick = onOpen) {
             Icon(
                 imageVector = Icons.Filled.MoreVert,
-                contentDescription = stringResource(R.string.profile_log_entry_options),
+                contentDescription = stringResource(
+                    R.string.profile_log_entry_options_named,
+                    title,
+                ),
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -563,32 +565,14 @@ private fun WatchDateDialog(
     onDismiss: () -> Unit,
     onConfirm: (Long) -> Unit,
 ) {
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = remember(entry.watchedAt) {
-            entry.watchedAt.toUtcDateMillis()
-        },
+    TvWatchDateDialog(
+        title = stringResource(R.string.profile_log_date_title),
+        confirmLabel = stringResource(R.string.profile_log_save),
+        dismissLabel = stringResource(R.string.profile_log_cancel),
+        initialMillis = remember(entry.watchedAt) { entry.watchedAt },
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
     )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                enabled = state.selectedDateMillis != null,
-                onClick = {
-                    state.selectedDateMillis?.let { onConfirm(it.toLocalNoonMillis()) }
-                    onDismiss()
-                },
-            ) {
-                Text(text = stringResource(R.string.profile_log_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.profile_log_cancel))
-            }
-        },
-    ) {
-        DatePicker(state = state, showModeToggle = false)
-    }
 }
 
 @Composable
@@ -643,15 +627,6 @@ private fun List<WatchLogEntry>.groupByLocalDay(): List<Pair<LocalDate, List<Wat
 
 private fun LocalDate.formatted(style: FormatStyle): String =
     format(DateTimeFormatter.ofLocalizedDate(style).withLocale(Locale.getDefault().withWesternDigits()))
-
-/** The picker works in UTC days; the log stores the local day at noon to survive DST. */
-private fun Long.toUtcDateMillis(): Long =
-    Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
-        .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-
-private fun Long.toLocalNoonMillis(): Long =
-    Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
-        .atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
 private object LogSpacing {
     val Screen = 20.dp

@@ -27,7 +27,7 @@
     <string name="profile_expand">توسيع</string>
     <string name="profile_collapse">طي</string>
     <string name="profile_see_all">عرض الكل</string>
-    <string name="profile_open_library">مكتبتي</string>
+    <string name="profile_open_library">افتح مكتبتي</string>
     <string name="profile_open_history">عرض سجل المشاهدة</string>
 
     <!-- Stats card -->
@@ -58,6 +58,7 @@
     <string name="profile_history_title">سجل المشاهدة</string>
     <string name="profile_empty_history">لا سجل مشاهدة بعد.</string>
     <string name="profile_episode_code">الموسم %1$d · الحلقة %2$d</string>
+    <string name="profile_episode_next">التالي: الموسم %1$d · الحلقة %2$d</string>
 
     <!-- Activity -->
     <string name="profile_activity_title">النشاط</string>
@@ -75,18 +76,18 @@
     <!-- Progress -->
     <string name="profile_progress_title">قيد المشاهدة</string>
     <plurals name="profile_progress_count">
-        <item quantity="zero">الحلقات %1$d</item>
-        <item quantity="one">الحلقات %1$d</item>
-        <item quantity="two">الحلقات %1$d</item>
-        <item quantity="few">الحلقات %1$d</item>
-        <item quantity="many">الحلقات %1$d</item>
-        <item quantity="other">الحلقات %1$d</item>
+        <item quantity="zero">لا حلقات</item>
+        <item quantity="one">حلقة واحدة</item>
+        <item quantity="two">حلقتان</item>
+        <item quantity="few">%1$d حلقات</item>
+        <item quantity="many">%1$d حلقة</item>
+        <item quantity="other">%1$d حلقة</item>
     </plurals>
     <string name="profile_empty_progress">لا مسلسلات قيد المشاهدة.</string>
 
     <!-- Library -->
     <string name="profile_library_title">مكتبتي</string>
-    <string name="profile_library_subtitle">في القائمة %1$d · المشاهدات %2$d</string>
+    <string name="profile_library_subtitle">قائمة الانتظار: %1$d · المشاهدات: %2$d</string>
     <string name="profile_empty_watchlist">قائمة الانتظار فارغة.</string>
     <string name="profile_caption_watchlist">قائمة الانتظار</string>
     <string name="profile_type_movie">فيلم</string>
@@ -121,7 +122,7 @@
     <string name="profile_edit_cloud_linked">ستُحفظ على جهازك وتُرفع تلقائياً إلى الحساب السحابي.</string>
     <string name="profile_edit_cloud_local">ستُحفظ الصورة على هذا الجهاز.</string>
     <string name="profile_save_success">حُفظت صورة الملف الشخصي.</string>
-    <string name="profile_save_cloud_failed">حُفظت الصورة على جهازك، وتعذّر رفعها إلى السحابة. حاول حفظها لاحقاً.</string>
+    <string name="profile_save_cloud_failed">حُفظت الصورة على جهازك، وتعذّر رفعها إلى الحساب. حاول حفظها لاحقاً.</string>
 
     <!-- Badges -->
     <string name="badges_failed">تعذّر تحميل الشارات.</string>
@@ -135,6 +136,7 @@
         <item quantity="other">نقطة</item>
     </plurals>
     <string name="badges_unlocked_label">شارة محققة</string>
+    <string name="badges_progress_count">%1$d من %2$d</string>
     <string name="badges_category_all">الكل</string>
     <string name="badges_category_watching">المشاهدة</string>
     <string name="badges_category_rating">التقييم</string>
@@ -167,7 +169,7 @@
     <string name="share_qr_desc">رمز الاستجابة السريعة لرابط الملف الشخصي</string>
     <string name="share_qr_caption">امسح الرمز لفتح الملف الشخصي</string>
     <string name="share_card_footer">shownow.pages.dev</string>
-    <string name="share_card_brand">مُتتبِّع المشاهدة</string>
+    <string name="share_card_brand">مُتتبِّع</string>
     <string name="share_sentence_both">المشاهدات %1$d · التقييمات %2$d</string>
     <plurals name="share_sentence_rated">
         <item quantity="one">قيّمتُ عملاً واحداً</item>
@@ -271,7 +273,9 @@
     <string name="profile_log_today">اليوم</string>
     <string name="profile_log_yesterday">أمس</string>
     <string name="profile_log_entry_options">خيارات سجل المشاهدة</string>
+    <string name="profile_log_entry_options_named">خيارات %1$s في سجل المشاهدة</string>
     <string name="profile_log_change_date">تعديل تاريخ المشاهدة</string>
+    <string name="profile_log_date_title">تاريخ المشاهدة</string>
     <string name="profile_log_remove">إزالة من السجل</string>
     <string name="profile_log_remove_title">إزالة من سجل المشاهدة؟</string>
     <string name="profile_log_remove_title_desc">سيُلغى تعليم هذا العمل كمشاهد، وسيختفي من «تمت المشاهدة» أيضاً.</string>

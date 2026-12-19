@@ -3,6 +3,8 @@
     <!-- Navigation & states -->
     <string name="details_back">رجوع</string>
     <string name="details_title">تفاصيل العمل</string>
+    <string name="details_rating_sheet_close">إغلاق</string>
+    <string name="details_share_close">إغلاق</string>
     <string name="details_error">تعذّر تحميل التفاصيل. تحقّق من اتصالك.</string>
     <string name="details_no_overview">لا وصف متاح.</string>
     <string name="details_show_more">عرض المزيد</string>
@@ -60,6 +62,7 @@
     <string name="details_change_poster_reset">استعادة الصورة الأصلية</string>
     <string name="details_change_poster_cancel">إلغاء</string>
     <string name="details_poster_saved">غُيّرت صورة العمل.</string>
+    <string name="details_poster_choice_desc">صورة العمل البديلة %1$d</string>
     <string name="details_poster_failed">تعذّر حفظ الصورة.</string>
     <string name="details_poster_reset">أُعيدت الصورة الأصلية.</string>
     <string name="details_rate_add">أضف تقييماً</string>
@@ -225,8 +228,8 @@
     <string name="details_episode_offline">تعذّر جلب الحلقة، تحقّق من الاتصال.</string>
     <string name="details_next_up">متابعة المشاهدة</string>
     <string name="details_next_up_position">الموسم %1$d · الحلقة %2$d</string>
-    <string name="details_next_up_mark">شاهدتها</string>
-    <string name="details_season_backfill">تاريخ سابق</string>
+    <string name="details_next_up_mark">علّم كمشاهدة</string>
+    <string name="details_season_backfill">سجّل مشاهدة سابقة</string>
     <plurals name="details_season_marked">
         <item quantity="one">علّمت حلقة واحدة في الموسم %2$d</item>
         <item quantity="two">علّمت حلقتين في الموسم %2$d</item>
@@ -277,7 +280,7 @@
         <item quantity="many">%1$d حلقة</item>
         <item quantity="other">%1$d حلقة</item>
     </plurals>
-    <string name="details_share_card_footer">مُتتبِّع المشاهدة</string>
+    <string name="details_share_card_footer">مُتتبِّع</string>
     <string name="details_share_type_movie">فيلم</string>
     <string name="details_share_type_series">مسلسل</string>
     <string name="details_share_watched_badge">تمت المشاهدة</string>
@@ -301,7 +304,7 @@
     <string name="details_share_format_story">ستوري</string>
     <string name="details_share_format_square">مربع</string>
     <string name="details_share_layout_title">التخطيط</string>
-    <string name="details_share_poster_label">الملصق</string>
+    <string name="details_share_poster_label">صورة العمل</string>
     <string name="details_share_poster_left">يسار</string>
     <string name="details_share_poster_top">أعلى</string>
     <string name="details_share_poster_background">خلفية</string>
@@ -320,7 +323,7 @@
     <string name="details_share_seasons_all">كل المواسم</string>
     <string name="details_share_season_row">الموسم %1$d</string>
     <string name="details_share_seasons_selected">%1$d من %2$d</string>
-    <string name="details_share_artwork_poster">الملصق</string>
+    <string name="details_share_artwork_poster">صورة العمل</string>
     <string name="details_share_artwork_backdrop">الغلاف</string>
     <string name="details_share_backdrop_choices_failed">تعذّر تحميل أغلفة العمل من TMDB.</string>
     <string name="details_share_backdrop_choices_empty">لا أغلفة بديلة على TMDB.</string>
@@ -328,7 +331,8 @@
     <string name="details_share_theme_light">فاتح</string>
     <string name="details_share_theme_dark">داكن</string>
     <string name="details_share_advanced_title">متقدم</string>
-    <string name="details_share_advanced_subtitle">الملصق والغلاف ومتوسطات المواسم وحجم التقييم</string>
+    <string name="details_share_advanced_subtitle">صورة العمل والغلاف ومتوسطات المواسم وحجم التقييم</string>
+    <string name="details_share_advanced_subtitle_plain">صورة العمل والغلاف وحجم التقييم</string>
     <string name="details_share_avg_title">متوسطات المواسم</string>
     <string name="details_share_avg_subtitle">متوسط كل موسم داخل البطاقة</string>
     <string name="details_share_rating_size">حجم التقييم</string>
@@ -366,4 +370,8 @@
     <string name="details_episode_jump_hint">رقم الحلقة (محلي أو مطلق)</string>
     <string name="details_anime_badge">أنمي</string>
     <string name="details_season_specials">حلقات خاصة</string>
+    <string name="details_share_rating_sheet">مشاركة التقييمات</string>
+    <string name="details_share_season_ratings">مشاركة تقييمات المواسم</string>
+    <string name="details_share_episode_rating_action">مشاركة التقييم</string>
+    <string name="details_share_episode_rating_desc">مشاركة تقييم الموسم %1$d · الحلقة %2$d</string>
 </resources>

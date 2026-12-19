@@ -164,8 +164,7 @@ internal object ProfileShareImageRenderer {
         val tileStep = layout.ghostTileWidthPx + layout.ghostGapPx
         val step = if (rtl) -tileStep else tileStep
         var x = if (rtl) CENTER_X + stripWidth / 2f - layout.ghostTileWidthPx else CENTER_X - stripWidth / 2f
-        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        GHOST_GLYPHS.forEach { glyph ->
+        GHOST_ICONS_ORDER.forEachIndexed { index, _ ->
             val bounds = RectF(x, topPx, x + layout.ghostTileWidthPx, topPx + layout.ghostTileHeightPx)
             paint.style = Paint.Style.FILL
             paint.color = TEXT_COLOR
@@ -175,16 +174,42 @@ internal object ProfileShareImageRenderer {
             paint.strokeWidth = GHOST_STROKE_PX
             paint.alpha = GHOST_STROKE_ALPHA
             drawRoundRect(canvas, paint, bounds, layout.ghostCornerPx)
-            paint.style = Paint.Style.FILL
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = GHOST_ICON_STROKE_PX
             paint.alpha = GHOST_GLYPH_ALPHA
-            paint.textSize = layout.ghostTileWidthPx * GHOST_GLYPH_SCALE
-            val metrics = paint.fontMetrics
-            val baseline = bounds.centerY() - (metrics.ascent + metrics.descent) / 2f
-            canvas.drawText(glyph, bounds.centerX(), baseline, paint)
+            drawGhostIcon(canvas, paint, bounds, index)
             paint.alpha = ALPHA_OPAQUE
             x += step
         }
-        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+
+    /** Three quiet Material-style pictograms (play, screen, film frame) — never emoji. */
+    private fun drawGhostIcon(canvas: Canvas, paint: Paint, bounds: RectF, index: Int) {
+        val cx = bounds.centerX()
+        val cy = bounds.centerY()
+        val unit = bounds.width() * GHOST_ICON_SCALE
+        when (index) {
+            0 -> {
+                val play = Path().apply {
+                    moveTo(cx - unit * 0.30f, cy - unit * 0.40f)
+                    lineTo(cx + unit * 0.36f, cy)
+                    lineTo(cx - unit * 0.30f, cy + unit * 0.40f)
+                    close()
+                }
+                canvas.drawPath(play, paint)
+            }
+            1 -> {
+                val screen = RectF(cx - unit * 0.46f, cy - unit * 0.32f, cx + unit * 0.46f, cy + unit * 0.24f)
+                drawRoundRect(canvas, paint, screen, unit * 0.10f)
+                canvas.drawLine(cx - unit * 0.20f, cy + unit * 0.42f, cx + unit * 0.20f, cy + unit * 0.42f, paint)
+            }
+            else -> {
+                val frame = RectF(cx - unit * 0.44f, cy - unit * 0.36f, cx + unit * 0.44f, cy + unit * 0.36f)
+                drawRoundRect(canvas, paint, frame, unit * 0.08f)
+                canvas.drawLine(cx, frame.top, cx, frame.bottom, paint)
+                canvas.drawLine(frame.left, cy, frame.right, cy, paint)
+            }
+        }
     }
 
     private fun drawAvatar(
@@ -476,7 +501,7 @@ internal object ProfileShareImageRenderer {
     private const val SCRIM_COLOR = 0xB3000000.toInt()
     private const val TRANSPARENT = 0x00000000
 
-    private val GHOST_GLYPHS = listOf("🎬", "📺", "🍿")
+    private val GHOST_ICONS_ORDER = listOf(0, 1, 2)
 
     private const val ALPHA_OPAQUE = 255
     private const val BRAND_ALPHA = 240
@@ -487,7 +512,8 @@ internal object ProfileShareImageRenderer {
     private const val GHOST_STROKE_PX = 3f
     private const val FOOTER_LINE_GAP_PX = 14f
     private const val INITIAL_TEXT_SCALE = 1.05f
-    private const val GHOST_GLYPH_SCALE = 0.42f
+    private const val GHOST_ICON_SCALE = 0.46f
+    private const val GHOST_ICON_STROKE_PX = 5f
     private const val DESCENDER_FRACTION = 0.22f
     private const val NAME_BLOCK_SCALE = 1.22f
     private const val BRAND_LETTER_SPACING = 0.18f

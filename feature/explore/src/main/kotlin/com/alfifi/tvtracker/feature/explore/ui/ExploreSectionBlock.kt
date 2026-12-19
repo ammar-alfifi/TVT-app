@@ -128,6 +128,12 @@ internal fun ExploreSectionHeader(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(R.string.explore_see_all),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
         IconButton(onClick = onToggleCollapse) {

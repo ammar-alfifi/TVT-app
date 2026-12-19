@@ -33,6 +33,9 @@ interface BrowsePreferences {
 
     /** Prepends [term] (case-insensitively de-duplicated) and returns the new history. */
     suspend fun addSearchTerm(term: String): List<String>
+
+    /** Clears the recent-search list and returns its new (empty) value. */
+    suspend fun clearSearchHistory(): List<String> = emptyList()
 }
 
 private val Context.browseDataStore by preferencesDataStore(name = "browse_prefs")
@@ -86,6 +89,11 @@ class DataStoreBrowsePreferences @Inject constructor(
             prefs[Keys.SEARCH_HISTORY] = updated.joinToString(TERM_SEPARATOR)
         }
         return updated
+    }
+
+    override suspend fun clearSearchHistory(): List<String> {
+        context.browseDataStore.edit { prefs -> prefs.remove(Keys.SEARCH_HISTORY) }
+        return emptyList()
     }
 }
 

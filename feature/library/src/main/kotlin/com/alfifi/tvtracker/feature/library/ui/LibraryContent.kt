@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -236,7 +237,11 @@ private fun LibraryHeader(
 @Composable
 private fun LibraryStatsSummary(stats: LibraryStats, modifier: Modifier = Modifier) {
     val liked = pluralStringResource(R.plurals.library_likes_count, stats.liked, stats.liked)
-    val episodes = episodesCount(stats.watchedEpisodes)
+    val episodes = pluralStringResource(
+        R.plurals.library_watched_episodes_count,
+        stats.watchedEpisodes,
+        stats.watchedEpisodes,
+    )
     val seasons = seasonsCount(stats.completedSeasons)
     val separator = stringResource(R.string.library_stats_separator)
     val parts = buildList {
@@ -328,6 +333,7 @@ private fun ShelfCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .clearAndSetSemantics {}
                 .padding(vertical = TvSpacing.sm, horizontal = TvSpacing.xs),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
