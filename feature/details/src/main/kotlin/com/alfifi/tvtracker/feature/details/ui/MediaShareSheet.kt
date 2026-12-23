@@ -217,12 +217,11 @@ fun MediaShareSheet(
         DetailsInsights.seasonUserRatingAverages(details.seasons, state.episodeStates)
     }
     // A source with no ratings cannot draw a chart: fall back to whichever source can.
-    val ratingsSource = when {
-        settings.source == ShareRatingsSource.MINE && myPoints.isNotEmpty() -> ShareRatingsSource.MINE
-        publicPoints.isNotEmpty() -> ShareRatingsSource.PUBLIC
-        myPoints.isNotEmpty() -> ShareRatingsSource.MINE
-        else -> ShareRatingsSource.PUBLIC
-    }
+    val ratingsSource = ShareCardModel.resolveSource(
+        requested = settings.source,
+        publicAvailable = publicPoints.isNotEmpty(),
+        mineAvailable = myPoints.isNotEmpty(),
+    )
     val sourcePoints = if (ratingsSource == ShareRatingsSource.MINE) myPoints else publicPoints
     val selectedPoints = remember(sourcePoints, settings.selectedSeasons) {
         val selected = settings.selectedSeasons
@@ -245,20 +244,16 @@ fun MediaShareSheet(
         null
     }
     val ratings = remember(state.episodeRatings, state.episodeStates, ratingsSource) {
-        if (ratingsSource == ShareRatingsSource.MINE) {
-            state.episodeStates.mapValues { (_, episodes) ->
-                episodes.entries.mapNotNull { (number, episodeState) ->
-                    episodeState.userRating
-                        ?.takeIf { it.isFinite() && it > 0.0 }
-                        ?.let { number to it }
-                }.toMap()
-            }
-        } else {
-            state.episodeRatings.mapValues { (_, episodes) ->
-                episodes.mapValues { (_, rating) -> rating.value }
-            }
-        }
+        ShareCardModel.ratings(ratingsSource, state.episodeRatings, state.episodeStates)
     }
+    // The headline row follows the chosen source too: IMDb keeps its score and votes, while
+    // «my ratings» prints mine (title rating first, then my episode average) and never IMDb's.
+    val headerScore = ShareCardModel.headerScore(
+        details = details,
+        titleRating = state.userRating,
+        episodePoints = selectedPoints.ifEmpty { sourcePoints },
+        source = ratingsSource,
+    )
     val chartOptions = ShareChartOptions(
         posterLayout = settings.posterLayout,
         chartStyle = settings.chartStyle,
@@ -440,6 +435,7 @@ fun MediaShareSheet(
                 logoPainter = logoPainter,
                 points = selectedPoints,
                 ratings = ratings,
+                score = headerScore,
                 chartLayout = chartLayout,
                 options = chartOptions,
                 format = settings.format,
@@ -1223,6 +1219,7 @@ private fun ShareCardContent(
     logoPainter: Painter?,
     points: List<SeasonRatingPoint>,
     ratings: Map<Int, Map<Int, Double>>,
+    score: ShareCardScore?,
     chartLayout: ShareChartLayout?,
     options: ShareChartOptions,
     palette: ShareCardPalette,
@@ -1237,6 +1234,7 @@ private fun ShareCardContent(
             showPoster = showPoster,
             points = points,
             ratings = ratings,
+            score = score,
             layout = chartLayout,
             options = options,
             palette = palette,
@@ -1249,6 +1247,7 @@ private fun ShareCardContent(
             backdropPainter = backdropPainter,
             logoPainter = logoPainter,
             showPoster = showPoster,
+            score = score,
             palette = palette,
             posterLayout = options.posterLayout,
         )
@@ -1268,6 +1267,7 @@ private fun CardPreview(
     logoPainter: Painter?,
     points: List<SeasonRatingPoint>,
     ratings: Map<Int, Map<Int, Double>>,
+    score: ShareCardScore?,
     chartLayout: ShareChartLayout?,
     options: ShareChartOptions,
     format: ShareFormat,
@@ -1286,6 +1286,7 @@ private fun CardPreview(
             logoPainter = logoPainter,
             points = points,
             ratings = ratings,
+            score = score,
             chartLayout = chartLayout,
             options = options,
             palette = shareCardPalette(),
@@ -1309,6 +1310,7 @@ private fun CardPreviewThemed(
     logoPainter: Painter?,
     points: List<SeasonRatingPoint>,
     ratings: Map<Int, Map<Int, Double>>,
+    score: ShareCardScore?,
     chartLayout: ShareChartLayout?,
     options: ShareChartOptions,
     palette: ShareCardPalette,
@@ -1374,6 +1376,7 @@ private fun CardPreviewThemed(
                     logoPainter = logoPainter,
                     points = points,
                     ratings = ratings,
+                    score = score,
                     chartLayout = chartLayout,
                     options = options,
                     palette = palette,
@@ -1496,6 +1499,7 @@ private fun ShareTitleCard(
     backdropPainter: Painter?,
     logoPainter: Painter?,
     showPoster: Boolean,
+    score: ShareCardScore?,
     palette: ShareCardPalette,
     posterLayout: SharePosterLayout,
     modifier: Modifier = Modifier,
@@ -1552,6 +1556,7 @@ private fun ShareTitleCard(
                         details = details,
                         posterPainter = posterPainter,
                         showPoster = showPoster,
+                        score = score,
                         palette = palette,
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -1576,6 +1581,7 @@ private fun ShareTitleCard(
                         posterPainter = posterPainter,
                         backdropPainter = backdropPainter,
                         showPoster = showPoster,
+                        score = score,
                         palette = palette,
                         bannerHeight = TITLE_HERO_BANNER_HEIGHT,
                         posterWidth = TITLE_HERO_POSTER_WIDTH,
@@ -1674,6 +1680,7 @@ private fun ShareTitlePosterColumn(
     details: MediaDetails,
     posterPainter: Painter,
     showPoster: Boolean,
+    score: ShareCardScore?,
     palette: ShareCardPalette,
 ) {
     Column(
@@ -1694,7 +1701,7 @@ private fun ShareTitlePosterColumn(
             )
             Spacer(modifier = Modifier.height(TvSpacing.sm))
         }
-        ImdbScoreRow(details = details, palette = palette, textSize = TITLE_SCORE_TEXT_SIZE)
+        ShareScoreRow(score = score, palette = palette, textSize = TITLE_SCORE_TEXT_SIZE)
         Spacer(modifier = Modifier.weight(1f))
         ShareBrandBlock(palette)
     }

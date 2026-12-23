@@ -171,6 +171,7 @@ internal fun ShareChartCard(
     showPoster: Boolean,
     points: List<SeasonRatingPoint>,
     ratings: Map<Int, Map<Int, Double>>,
+    score: ShareCardScore?,
     layout: ShareChartLayout,
     options: ShareChartOptions,
     palette: ShareCardPalette,
@@ -199,6 +200,7 @@ internal fun ShareChartCard(
                         details = details,
                         posterPainter = posterPainter,
                         showPoster = showPoster,
+                        score = score,
                         palette = palette,
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -220,6 +222,7 @@ internal fun ShareChartCard(
                         posterPainter = posterPainter,
                         backdropPainter = backdropPainter,
                         showPoster = showPoster,
+                        score = score,
                         palette = palette,
                         fadeBanner = true,
                     )
@@ -298,7 +301,11 @@ internal fun ShareChartCard(
                                         maxLines = 1,
                                     )
                                 }
-                                ImdbScoreRow(details = details, palette = palette, textSize = SCORE_TEXT_SIZE)
+                                ShareScoreRow(
+                                    score = score,
+                                    palette = palette,
+                                    textSize = SCORE_TEXT_SIZE,
+                                )
                                 Spacer(modifier = Modifier.height(TvSpacing.sm))
                                 ShareLegend(palette)
                                 Spacer(modifier = Modifier.height(LEGEND_CHART_GAP))
@@ -422,6 +429,7 @@ internal fun ShareTopHeader(
     posterPainter: Painter,
     backdropPainter: Painter?,
     showPoster: Boolean,
+    score: ShareCardScore?,
     palette: ShareCardPalette,
     modifier: Modifier = Modifier,
     bannerHeight: Dp = TOP_BANNER_HEIGHT,
@@ -485,7 +493,12 @@ internal fun ShareTopHeader(
                 Spacer(modifier = Modifier.width(TvSpacing.sm))
             }
             Column {
-                ImdbScoreRow(details = details, palette = palette, textSize = TOP_SCORE_TEXT_SIZE, showOfTen = true)
+                ShareScoreRow(
+                    score = score,
+                    palette = palette,
+                    textSize = TOP_SCORE_TEXT_SIZE,
+                    showOfTen = true,
+                )
                 if (showTitleBlock) {
                     Text(
                         text = details.title,
@@ -524,11 +537,10 @@ internal fun ShareSeriesLeftColumn(
     details: MediaDetails,
     posterPainter: Painter,
     showPoster: Boolean,
+    score: ShareCardScore?,
     palette: ShareCardPalette,
     modifier: Modifier = Modifier,
 ) {
-    val imdb = details.imdbRating
-
     Column(modifier = modifier.width(LEFT_COLUMN_WIDTH)) {
         if (showPoster) {
             Image(
@@ -544,9 +556,9 @@ internal fun ShareSeriesLeftColumn(
             Spacer(modifier = Modifier.height(TvSpacing.sm))
         }
         Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
-            if (imdb != null && imdb.rating > 0.0) {
-                ImdbScoreRow(
-                    details = details,
+            score?.let {
+                ShareScoreRow(
+                    score = it,
                     palette = palette,
                     textSize = SCORE_TEXT_SIZE,
                     modifier = Modifier.padding(bottom = TvSpacing.xxs),
@@ -629,18 +641,18 @@ internal fun Painter.isShowingImage(): Boolean =
     (this as? AsyncImagePainter)?.state is AsyncImagePainter.State.Success
 
 /**
- * Star, score and vote count; [textSize] differs between the left column and the top header,
- * and the star scales with it so the row reads as one line instead of a speck beside big type.
+ * Star, score and (for the public IMDb score) vote count; [textSize] differs between the
+ * left column and the top header, and the star scales with it so the row reads as one line.
  */
 @Composable
-internal fun ImdbScoreRow(
-    details: MediaDetails,
+internal fun ShareScoreRow(
+    score: ShareCardScore?,
     palette: ShareCardPalette,
     textSize: Int,
     modifier: Modifier = Modifier,
     showOfTen: Boolean = false,
 ) {
-    val imdb = details.imdbRating?.takeIf { it.rating > 0.0 } ?: return
+    val score = score ?: return
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
@@ -654,9 +666,9 @@ internal fun ImdbScoreRow(
         )
         Text(
             text = if (showOfTen) {
-                stringResource(R.string.details_share_score_of_ten, RatingFormat.oneDecimal(imdb.rating))
+                stringResource(R.string.details_share_score_of_ten, RatingFormat.oneDecimal(score.value))
             } else {
-                RatingFormat.oneDecimal(imdb.rating)
+                RatingFormat.oneDecimal(score.value)
             },
             style = TextStyle(
                 fontFamily = PlexArabic,
@@ -667,7 +679,7 @@ internal fun ImdbScoreRow(
             ),
             maxLines = 1,
         )
-        imdb.votes?.let { votes ->
+        score.votes?.let { votes ->
             Text(
                 text = "(${compactCount(votes)})",
                 style = MaterialTheme.typography.bodyMedium.copy(
