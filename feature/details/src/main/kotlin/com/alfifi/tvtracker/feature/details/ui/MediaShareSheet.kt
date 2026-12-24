@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -140,7 +139,6 @@ import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
 import com.alfifi.tvtracker.feature.details.ShareImagesViewModel
 import com.alfifi.tvtracker.feature.details.ShareInsights
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * Shares the title as its episode-ratings chart (series with ratings) or as the poster
@@ -1226,7 +1224,6 @@ private fun ShareCardContent(
     options: ShareChartOptions,
     palette: ShareCardPalette,
     showPoster: Boolean,
-    fill: ShareCardFill? = null,
 ) {
     if (chartLayout != null) {
         ShareChartCard(
@@ -1241,7 +1238,6 @@ private fun ShareCardContent(
             layout = chartLayout,
             options = options,
             palette = palette,
-            fill = fill,
         )
     } else {
         ShareTitleCard(
@@ -1254,7 +1250,6 @@ private fun ShareCardContent(
             score = score,
             palette = palette,
             posterLayout = options.posterLayout,
-            fill = fill,
         )
     }
 }
@@ -1337,37 +1332,28 @@ private fun CardPreviewThemed(
     var naturalSize by remember { mutableStateOf<IntSize?>(null) }
     val density = LocalDensity.current
     val fallbackHeight = if (chartLayout != null) FALLBACK_CHART_HEIGHT else FALLBACK_TITLE_HEIGHT
-    // A fixed format is shown at its canvas aspect; when the natural card is shorter than
-    // that canvas it is laid out again at the canvas's exact height (fill mode) so it
-    // stretches to the edges instead of sitting in a letterbox. Too-tall cards (long
-    // charts) still composite into the canvas with the contain fit.
-    val aspect = format.aspectRatio
-    val canvasHeight = aspect?.let { cardWidth / it }
-    val cardWidthPx = with(density) { cardWidth.roundToPx() }
-    val naturalHeight = naturalSize?.let { with(density) { it.height.toDp() } } ?: fallbackHeight
-    val fill = shareCardFill(format, cardWidth, naturalSize, density)
 
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter,
     ) {
         val naturalWidth = naturalSize?.let { with(density) { it.width.toDp() } } ?: cardWidth
+        val naturalHeight = naturalSize?.let { with(density) { it.height.toDp() } } ?: fallbackHeight
+        // A fixed format is shown at its canvas aspect; the bitmap itself is composited
+        // to that aspect at capture time (see toFitCanvas), so display and export agree.
+        val aspect = format.aspectRatio
         val displayWidth = if (aspect == null) naturalWidth else cardWidth
-        val displayHeight = if (aspect == null) naturalHeight else canvasHeight ?: naturalHeight
+        val displayHeight = if (aspect == null) naturalHeight else cardWidth / aspect
         val widthScale = (maxWidth / displayWidth).coerceAtMost(1f)
         val heightScale = (PREVIEW_MAX_HEIGHT / displayHeight).coerceAtMost(1f)
         val scale = minOf(widthScale, heightScale)
-        val recordLayer = Modifier.drawWithContent {
-            graphicsLayer.record { this@drawWithContent.drawContent() }
-            drawLayer(graphicsLayer)
-        }
         Box(
             modifier = Modifier
                 .clipToBounds()
                 .layout { measurable, _ ->
                     val placeable = measurable.measure(
                         Constraints(
-                            maxWidth = cardWidthPx,
+                            maxWidth = with(density) { cardWidth.toPx().toInt() },
                             maxHeight = Int.MAX_VALUE,
                         ),
                     )
@@ -1377,7 +1363,10 @@ private fun CardPreviewThemed(
             Box(
                 modifier = Modifier
                     .onSizeChanged { naturalSize = it }
-                    .then(if (fill == null) recordLayer else Modifier),
+                    .drawWithContent {
+                        graphicsLayer.record { this@drawWithContent.drawContent() }
+                        drawLayer(graphicsLayer)
+                    },
             ) {
                 ShareCardContent(
                     details = details,
@@ -1393,30 +1382,6 @@ private fun CardPreviewThemed(
                     palette = palette,
                     showPoster = showPoster,
                 )
-            }
-            if (fill != null) {
-                Box(
-                    modifier = Modifier
-                        .width(cardWidth)
-                        .height(fill.height)
-                        .then(recordLayer),
-                ) {
-                    ShareCardContent(
-                        details = details,
-                        state = state,
-                        posterPainter = posterPainter,
-                        backdropPainter = backdropPainter,
-                        logoPainter = logoPainter,
-                        points = points,
-                        ratings = ratings,
-                        score = score,
-                        chartLayout = chartLayout,
-                        options = options,
-                        palette = palette,
-                        showPoster = showPoster,
-                        fill = fill,
-                    )
-                }
             }
         }
         // The card's own surface can match the sheet's, so the preview frame gets an outline:
@@ -1447,20 +1412,13 @@ private fun CardPreviewThemed(
         previewKey,
         imagesReady,
         naturalSize,
-        fill,
-        cardWidth,
         state.userRating,
         state.userState,
         state.liked,
         state.watchedEpisodes,
     ) {
-        val natural = naturalSize ?: return@LaunchedEffect
+        val target = naturalSize ?: return@LaunchedEffect
         if (!imagesReady) return@LaunchedEffect
-        val target = if (fill != null) {
-            IntSize(with(density) { cardWidth.roundToPx() }, with(density) { fill.height.roundToPx() })
-        } else {
-            natural
-        }
         // Let the layer record a frame with the final poster (or the chart data), then read
         // it — but only once the recording matches the measured size: a capture taken while
         // a settings change is still settling reads the previous card's frame, cropped.
@@ -1468,45 +1426,13 @@ private fun CardPreviewThemed(
         repeat(CAPTURE_ATTEMPTS) {
             withFrameNanos { }
             withFrameNanos { }
-            val shot = runCatching { graphicsLayer.toImageBitmap() }.getOrNull()
-            captured = shot
-            if (shot != null && shot.width == target.width && shot.height == target.height) {
-                previewBitmap = if (fill != null) {
-                    shot
-                } else {
-                    shot.toFitCanvas(format, cardWidth, density, palette)
-                }
+            captured = runCatching { graphicsLayer.toImageBitmap() }.getOrNull()
+            if (captured != null && captured?.width == target.width && captured?.height == target.height) {
+                previewBitmap = captured?.toFitCanvas(format, cardWidth, density, palette)
                 return@LaunchedEffect
             }
         }
-        val last = captured
-        previewBitmap = if (fill != null) {
-            last
-        } else {
-            last?.toFitCanvas(format, cardWidth, density, palette)
-        }
-    }
-}
-
-/**
- * The fill contract for a fixed format: when the measured natural card is shorter than
- * the canvas, return the canvas height and the leftover; otherwise null (contain fit).
- */
-private fun shareCardFill(
-    format: ShareFormat,
-    cardWidth: Dp,
-    naturalSize: IntSize?,
-    density: Density,
-): ShareCardFill? = format.aspectRatio?.let { aspect ->
-    naturalSize?.let { measured ->
-        val canvasHeight = cardWidth / aspect
-        val canvasHeightPx = with(density) { canvasHeight.roundToPx() }
-        if (measured.height >= canvasHeightPx) {
-            null
-        } else {
-            val naturalHeight = with(density) { measured.height.toDp() }
-            ShareCardFill(height = canvasHeight, extra = canvasHeight - naturalHeight)
-        }
+        previewBitmap = captured?.toFitCanvas(format, cardWidth, density, palette)
     }
 }
 
@@ -1577,7 +1503,6 @@ private fun ShareTitleCard(
     palette: ShareCardPalette,
     posterLayout: SharePosterLayout,
     modifier: Modifier = Modifier,
-    fill: ShareCardFill? = null,
 ) {
     val bodyText = ShareInsights.cardBodyText(
         state.userState?.review,
@@ -1611,14 +1536,6 @@ private fun ShareTitleCard(
     } else {
         null
     }
-    // A fixed format gives the title card more height than its content needs: grow type a
-    // bounded amount so the added space reads as room, not as gaps between small lines.
-    val textScale = if (fill == null) {
-        1f
-    } else {
-        (1f + (maxOf(0.dp, fill.extra).value / TITLE_FILL_EXTRA_BASE) * TITLE_FILL_TEXT_SHARE)
-            .coerceAtMost(TITLE_FILL_TEXT_MAX_SCALE)
-    }
 
     // The card reads left to right like the sheet below it; the Arabic runs inside it
     // right-align themselves by their own direction.
@@ -1626,20 +1543,13 @@ private fun ShareTitleCard(
         Box(
             modifier = modifier
                 .width(SHARE_CARD_MIN_WIDTH)
-                .then(if (fill != null) Modifier.height(fill.height) else Modifier)
                 .background(palette.surface),
         ) {
             when (posterLayout) {
                 SharePosterLayout.LEFT -> Row(
                     modifier = Modifier
                         .padding(TITLE_CARD_PADDING)
-                        .then(
-                            if (fill != null) {
-                                Modifier.fillMaxHeight()
-                            } else {
-                                Modifier.height(IntrinsicSize.Max)
-                            },
-                        ),
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(TITLE_COLUMN_GAP),
                 ) {
                     ShareTitlePosterColumn(
@@ -1648,14 +1558,8 @@ private fun ShareTitleCard(
                         showPoster = showPoster,
                         score = score,
                         palette = palette,
-                        fill = fill,
-                        textScale = textScale,
                     )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(if (fill != null) Modifier.fillMaxHeight() else Modifier),
-                    ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         ShareTitleBody(
                             details = details,
                             bodyText = bodyText,
@@ -1668,69 +1572,40 @@ private fun ShareTitleCard(
                             progressFraction = progress,
                             facts = facts,
                             palette = palette,
-                            textScale = textScale,
-                            fill = fill != null,
                         )
                     }
                 }
-                SharePosterLayout.TOP -> {
-                    val header = filledTopHeaderSizes(
-                        fill = fill,
-                        baseBannerHeight = TITLE_HERO_BANNER_HEIGHT,
-                        basePosterWidth = TITLE_HERO_POSTER_WIDTH,
-                        basePosterHeight = TITLE_HERO_POSTER_HEIGHT,
+                SharePosterLayout.TOP -> Column {
+                    ShareTopHeader(
+                        details = details,
+                        posterPainter = posterPainter,
+                        backdropPainter = backdropPainter,
+                        showPoster = showPoster,
+                        score = score,
+                        palette = palette,
+                        bannerHeight = TITLE_HERO_BANNER_HEIGHT,
+                        posterWidth = TITLE_HERO_POSTER_WIDTH,
+                        posterHeight = TITLE_HERO_POSTER_HEIGHT,
+                        showTitleBlock = false,
+                        fadeBanner = true,
                     )
-                    Column(modifier = if (fill != null) Modifier.fillMaxHeight() else Modifier) {
-                        ShareTopHeader(
+                    Column(modifier = Modifier.padding(TITLE_CARD_PADDING)) {
+                        ShareTitleBody(
                             details = details,
-                            posterPainter = posterPainter,
-                            backdropPainter = backdropPainter,
-                            showPoster = showPoster,
-                            score = score,
+                            bodyText = bodyText,
+                            ownReview = ownReview,
+                            userRating = state.userRating,
+                            liked = state.liked,
+                            watched = state.watched,
+                            watchedEpisodes = state.watchedEpisodes,
+                            totalEpisodes = totalEpisodes,
+                            progressFraction = progress,
+                            facts = facts,
                             palette = palette,
-                            bannerHeight = header.bannerHeight,
-                            posterWidth = header.posterWidth,
-                            posterHeight = header.posterHeight,
-                            showTitleBlock = false,
-                            fadeBanner = true,
                         )
-                        Column(
-                            modifier = Modifier
-                                .padding(TITLE_CARD_PADDING)
-                                .then(
-                                    if (fill != null) {
-                                        Modifier.weight(1f).fillMaxWidth()
-                                    } else {
-                                        Modifier
-                                    },
-                                ),
-                        ) {
-                            ShareTitleBody(
-                                details = details,
-                                bodyText = bodyText,
-                                ownReview = ownReview,
-                                userRating = state.userRating,
-                                liked = state.liked,
-                                watched = state.watched,
-                                watchedEpisodes = state.watchedEpisodes,
-                                totalEpisodes = totalEpisodes,
-                                progressFraction = progress,
-                                facts = facts,
-                                palette = palette,
-                                modifier = if (fill != null) {
-                                    Modifier.weight(1f).fillMaxWidth()
-                                } else {
-                                    Modifier
-                                },
-                                textScale = textScale,
-                                fill = fill != null,
-                            )
-                            Spacer(modifier = Modifier.height(TvSpacing.md))
-                            ShareBrandBlock(palette)
-                            if (fill == null) {
-                                Spacer(modifier = Modifier.height(TvSpacing.sm))
-                            }
-                        }
+                        Spacer(modifier = Modifier.height(TvSpacing.md))
+                        ShareBrandBlock(palette)
+                        Spacer(modifier = Modifier.height(TvSpacing.sm))
                     }
                 }
                 SharePosterLayout.BACKGROUND -> {
@@ -1741,7 +1616,7 @@ private fun ShareTitleCard(
                     var bodyHeight by remember { mutableStateOf<IntSize?>(null) }
                     val density = LocalDensity.current
                     val measured = bodyHeight?.let { with(density) { it.height.toDp() } }
-                    val boxHeight = fill?.height ?: maxOf(
+                    val boxHeight = maxOf(
                         TITLE_BACKGROUND_HEIGHT,
                         (measured ?: 0.dp) + TITLE_BACKGROUND_OVERHEAD,
                     )
@@ -1807,18 +1682,10 @@ private fun ShareTitlePosterColumn(
     showPoster: Boolean,
     score: ShareCardScore?,
     palette: ShareCardPalette,
-    fill: ShareCardFill? = null,
-    textScale: Float = 1f,
 ) {
-    val posterScale = if (fill == null) {
-        1f
-    } else {
-        (1f + (maxOf(0.dp, fill.extra).value / TITLE_FILL_EXTRA_BASE) * TITLE_POSTER_FILL_SHARE)
-            .coerceIn(1f, TITLE_POSTER_FILL_MAX_SCALE)
-    }
     Column(
         modifier = Modifier
-            .width(TITLE_POSTER_WIDTH * posterScale)
+            .width(TITLE_POSTER_WIDTH)
             .fillMaxHeight(),
     ) {
         if (showPoster) {
@@ -1828,17 +1695,13 @@ private fun ShareTitlePosterColumn(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(TITLE_POSTER_HEIGHT * posterScale)
+                    .height(TITLE_POSTER_HEIGHT)
                     .clip(MaterialTheme.shapes.medium)
                     .background(Color.White.copy(alpha = TITLE_POSTER_PLACEHOLDER_ALPHA)),
             )
             Spacer(modifier = Modifier.height(TvSpacing.sm))
         }
-        ShareScoreRow(
-            score = score,
-            palette = palette,
-            textSize = (TITLE_SCORE_TEXT_SIZE * textScale).roundToInt(),
-        )
+        ShareScoreRow(score = score, palette = palette, textSize = TITLE_SCORE_TEXT_SIZE)
         Spacer(modifier = Modifier.weight(1f))
         ShareBrandBlock(palette)
     }
@@ -1864,12 +1727,9 @@ private fun ShareTitleBody(
     progressFraction: Float?,
     facts: List<Pair<String, String>>,
     palette: ShareCardPalette,
-    modifier: Modifier = Modifier,
     logoPainter: Painter? = null,
-    textScale: Float = 1f,
-    fill: Boolean = false,
 ) {
-    Column(modifier = modifier.then(if (fill) Modifier.fillMaxHeight() else Modifier)) {
+    Column {
         if (logoPainter?.isShowingImage() == true) {
             Image(
                 painter = logoPainter,
@@ -1886,8 +1746,8 @@ private fun ShareTitleBody(
                     fontWeight = FontWeight.Bold,
                     color = palette.primary,
                     textDirection = TextDirection.Content,
-                ).scaledBy(textScale),
-                maxLines = if (fill) TITLE_FILL_LINES else TITLE_LINES,
+                ),
+                maxLines = TITLE_LINES,
                 overflow = TextOverflow.Ellipsis,
             )
             val originalTitle = details.originalTitle?.trim()
@@ -1898,7 +1758,7 @@ private fun ShareTitleBody(
                     style = MaterialTheme.typography.bodyLarge.copy(
                         color = palette.secondary,
                         textDirection = TextDirection.Content,
-                    ).scaledBy(textScale),
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1922,8 +1782,8 @@ private fun ShareTitleBody(
                 style = MaterialTheme.typography.bodyMedium.copy(
                     color = palette.secondary,
                     textDirection = TextDirection.Content,
-                ).scaledBy(textScale),
-                maxLines = if (fill) META_FILL_LINES else META_LINES,
+                ),
+                maxLines = META_LINES,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -1935,7 +1795,7 @@ private fun ShareTitleBody(
                 .background(palette.outline),
         )
         bodyText?.let { text ->
-            TitleSectionGap(fill)
+            Spacer(modifier = Modifier.height(TvSpacing.md))
             if (ownReview) {
                 Column {
                     Text(
@@ -1943,7 +1803,7 @@ private fun ShareTitleBody(
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             color = palette.secondary,
-                        ).scaledBy(textScale),
+                        ),
                         maxLines = 1,
                     )
                     Spacer(modifier = Modifier.height(TvSpacing.xxs))
@@ -1952,8 +1812,8 @@ private fun ShareTitleBody(
                         style = MaterialTheme.typography.bodyLarge.copy(
                             color = palette.primary.copy(alpha = QUOTE_ALPHA),
                             textDirection = TextDirection.Content,
-                        ).scaledBy(textScale),
-                        maxLines = if (fill) QUOTE_FILL_LINES else QUOTE_LINES,
+                        ),
+                        maxLines = QUOTE_LINES,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -1963,14 +1823,14 @@ private fun ShareTitleBody(
                     style = MaterialTheme.typography.bodyLarge.copy(
                         color = palette.primary.copy(alpha = OVERVIEW_ALPHA),
                         textDirection = TextDirection.Content,
-                    ).scaledBy(textScale),
-                    maxLines = if (fill) OVERVIEW_FILL_LINES else OVERVIEW_LINES,
+                    ),
+                    maxLines = OVERVIEW_LINES,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         if (userRating != null || liked || watched) {
-            TitleSectionGap(fill)
+            Spacer(modifier = Modifier.height(TvSpacing.md))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
                 verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
@@ -1984,7 +1844,6 @@ private fun ShareTitleBody(
                             RatingFormat.oneDecimal(score),
                         ),
                         palette = palette,
-                        textScale = textScale,
                     )
                 }
                 if (liked) {
@@ -1993,7 +1852,6 @@ private fun ShareTitleBody(
                         iconTint = palette.accent,
                         text = stringResource(R.string.details_share_liked),
                         palette = palette,
-                        textScale = textScale,
                     )
                 }
                 if (watched) {
@@ -2002,13 +1860,12 @@ private fun ShareTitleBody(
                         iconTint = palette.accent,
                         text = stringResource(R.string.details_share_watched_badge),
                         palette = palette,
-                        textScale = textScale,
                     )
                 }
             }
         }
         if (progressFraction != null && totalEpisodes != null) {
-            TitleSectionGap(fill)
+            Spacer(modifier = Modifier.height(TvSpacing.md))
             Text(
                 text = pluralStringResource(
                     R.plurals.details_share_watched_part,
@@ -2018,8 +1875,8 @@ private fun ShareTitleBody(
                 ),
                 style = TextStyle(
                     fontFamily = PlexArabic,
-                    fontSize = (PROGRESS_LABEL_SIZE * textScale).sp,
-                    lineHeight = (PROGRESS_LABEL_LINE_HEIGHT * textScale).sp,
+                    fontSize = PROGRESS_LABEL_SIZE.sp,
+                    lineHeight = PROGRESS_LABEL_LINE_HEIGHT.sp,
                     color = palette.secondary,
                 ),
                 maxLines = 1,
@@ -2035,7 +1892,7 @@ private fun ShareTitleBody(
             )
         }
         if (facts.isNotEmpty()) {
-            TitleSectionGap(fill, grow = true)
+            Spacer(modifier = Modifier.height(TvSpacing.md))
             Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
                 facts.chunked(FACT_GRID_COLUMNS).forEach { rowFacts ->
                     Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.md)) {
@@ -2045,8 +1902,8 @@ private fun ShareTitleBody(
                                     text = label,
                                     style = TextStyle(
                                         fontFamily = PlexArabic,
-                                        fontSize = (FACT_LABEL_SIZE * textScale).sp,
-                                        lineHeight = (FACT_LABEL_LINE_HEIGHT * textScale).sp,
+                                        fontSize = FACT_LABEL_SIZE.sp,
+                                        lineHeight = FACT_LABEL_LINE_HEIGHT.sp,
                                         color = palette.secondary,
                                         textDirection = TextDirection.Content,
                                     ),
@@ -2057,13 +1914,13 @@ private fun ShareTitleBody(
                                     text = value,
                                     style = TextStyle(
                                         fontFamily = PlexArabic,
-                                        fontSize = (FACT_VALUE_SIZE * textScale).sp,
-                                        lineHeight = (FACT_VALUE_LINE_HEIGHT * textScale).sp,
+                                        fontSize = FACT_VALUE_SIZE.sp,
+                                        lineHeight = FACT_VALUE_LINE_HEIGHT.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = palette.primary,
                                         textDirection = TextDirection.Content,
                                     ),
-                                    maxLines = if (fill) FACT_VALUE_FILL_LINES else FACT_VALUE_LINES,
+                                    maxLines = FACT_VALUE_LINES,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
@@ -2075,18 +1932,6 @@ private fun ShareTitleBody(
                 }
             }
         }
-        if (fill && facts.isEmpty()) {
-            Spacer(modifier = Modifier.weight(1f))
-        }
-    }
-}
-
-/** A section gap that keeps a minimum distance and, when asked, absorbs the canvas's extra height. */
-@Composable
-private fun ColumnScope.TitleSectionGap(fill: Boolean, grow: Boolean = false) {
-    Spacer(modifier = Modifier.height(TvSpacing.md))
-    if (fill && grow) {
-        Spacer(modifier = Modifier.weight(1f))
     }
 }
 
@@ -2097,21 +1942,20 @@ private fun SharePill(
     iconTint: Color,
     text: String,
     palette: ShareCardPalette,
-    textScale: Float = 1f,
 ) {
     Row(
         modifier = Modifier
             .clip(CircleShape)
             .background(palette.container)
             .border(1.dp, palette.outline, CircleShape)
-            .padding(horizontal = TvSpacing.sm, vertical = PILL_PADDING_Y * textScale),
+            .padding(horizontal = TvSpacing.sm, vertical = PILL_PADDING_Y),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier.size(PILL_ICON_SIZE * textScale),
+            modifier = Modifier.size(PILL_ICON_SIZE),
         )
         Spacer(modifier = Modifier.width(PILL_ICON_GAP))
         Text(
@@ -2119,19 +1963,11 @@ private fun SharePill(
             style = MaterialTheme.typography.labelLarge.copy(
                 fontWeight = FontWeight.SemiBold,
                 color = palette.primary,
-            ).scaledBy(textScale),
+            ),
             maxLines = 1,
         )
     }
 }
-
-/** Scales a text style's size and line height together for the tall fixed formats. */
-private fun TextStyle.scaledBy(scale: Float): TextStyle =
-    if (scale == 1f) {
-        this
-    } else {
-        copy(fontSize = fontSize * scale, lineHeight = lineHeight * scale)
-    }
 
 private const val IMAGE_MIME = "image/*"
 private val ARTWORK_POSTER_THUMB_WIDTH = 82.dp
@@ -2168,20 +2004,11 @@ private val TITLE_BACKGROUND_OVERHEAD = 56.dp
 private const val TITLE_SCRIM_TOP_ALPHA = 0.30f
 private const val TITLE_SCRIM_BOTTOM_ALPHA = 0.88f
 private const val TITLE_LINES = 2
-private const val TITLE_FILL_LINES = 3
 private const val META_LINES = 2
-private const val META_FILL_LINES = 3
 private const val QUOTE_ALPHA = 0.92f
 private const val QUOTE_LINES = 6
-private const val QUOTE_FILL_LINES = 10
 private const val OVERVIEW_ALPHA = 0.85f
 private const val OVERVIEW_LINES = 5
-private const val OVERVIEW_FILL_LINES = 9
-private const val TITLE_FILL_EXTRA_BASE = 600f
-private const val TITLE_POSTER_FILL_SHARE = 0.35f
-private const val TITLE_POSTER_FILL_MAX_SCALE = 1.40f
-private const val TITLE_FILL_TEXT_SHARE = 0.40f
-private const val TITLE_FILL_TEXT_MAX_SCALE = 1.50f
 private val PILL_PADDING_Y = 6.dp
 private val PILL_ICON_SIZE = 13.dp
 private val PILL_ICON_GAP = 6.dp
@@ -2194,7 +2021,6 @@ private const val FACT_LABEL_LINE_HEIGHT = 14
 private const val FACT_VALUE_SIZE = 15
 private const val FACT_VALUE_LINE_HEIGHT = 20
 private const val FACT_VALUE_LINES = 2
-private const val FACT_VALUE_FILL_LINES = 3
 private const val YEAR_LENGTH = 4
 private const val GENRE_LIMIT = 3
 private const val BYLINE_SEPARATOR = " · "
