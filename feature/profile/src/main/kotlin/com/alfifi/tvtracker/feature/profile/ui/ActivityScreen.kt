@@ -7,12 +7,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -51,19 +55,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
+import com.alfifi.tvtracker.core.ui.component.ArtBackdrop
 import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
+import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.ActivityEntry
 import com.alfifi.tvtracker.feature.profile.ActivityFeed
@@ -155,36 +163,86 @@ internal fun ActivityCard(
     coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
 ) {
+    val cardHeight = activityRailCardHeight()
+    val logoPath = coverLogos.logoOf(item.mediaType, item.mediaId)
+    if (item.hasReview) {
+        ActivityRailReviewCard(
+            item = item,
+            logoPath = logoPath,
+            onClick = { onMediaClick(item.media) },
+            modifier = Modifier
+                .width(REVIEW_RAIL_CARD_WIDTH)
+                .height(cardHeight),
+        )
+        return
+    }
     val dateText = item.date?.takeIf { it > 0L }?.let(::formatWatchDate)
     val type = typeLabel(item.isSeries)
-    val caption = when {
-        item.hasReview -> item.review
-        item.isEpisode -> item.episodeTitle
-        else -> null
-    }
     val meta = if (item.isEpisode) {
         dateText
     } else {
-        listOfNotNull(type, dateText).joinToString(" · ").ifEmpty { null }
+        listOfNotNull(type, dateText).joinToString(" · ")
     }
-    val season = item.season
-    val episode = item.episode
-    val episodeBadge = if (season != null && episode != null) {
+    ProfileMediaCard(
+        media = item.media,
+        modifier = Modifier.height(cardHeight),
+        caption = if (item.isEpisode) item.episodeTitle.orEmpty() else "",
+        meta = meta,
+        titleMinLines = 2,
+        captionMinLines = 2,
+        metaMinLines = 1,
+        rating = item.rating,
+        liked = item.liked,
+        bottomBadge = item.episodeBadge(),
+        stillPath = item.stillPath,
+        logoPath = logoPath,
+        onClick = { onMediaClick(item.media) },
+    )
+}
+
+/**
+ * The shared footprint of every card in the activity rail.
+ *
+ * A LazyRow takes the height of its tallest visible item, so a one-line title or a short review
+ * used to move the section below as the user scrolled. Both card kinds now reserve the same
+ * line slots and fill a height derived from the active font scale.
+ */
+@Composable
+private fun activityRailCardHeight(): Dp {
+    val density = LocalDensity.current
+    val typography = MaterialTheme.typography
+    return remember(density, typography) {
+        with(density) {
+            val bodyLine = typography.bodySmall.lineHeight.toDp()
+            val labelLine = typography.labelSmall.lineHeight.toDp()
+            val titleLine = typography.titleSmall.lineHeight.toDp()
+            val regular = PROFILE_CARD_WIDTH / PROFILE_CARD_ART_RATIO +
+                TvSpacing.xxs * 3 +
+                bodyLine * 2 +
+                labelLine * 3
+            val review = REVIEW_CARD_PADDING * 2 +
+                maxOf(
+                    REVIEW_THUMB_WIDTH / PROFILE_CARD_ART_RATIO,
+                    titleLine * 2 +
+                        labelLine * 3 +
+                        bodyLine * REVIEW_RAIL_LINES +
+                        TvSpacing.xxs * 4 +
+                        REVIEW_DETAILS_PADDING * 2,
+                )
+            maxOf(regular, review)
+        }
+    }
+}
+
+@Composable
+private fun ActivityEntry.episodeBadge(): String? {
+    val season = season
+    val episode = episode
+    return if (season != null && episode != null) {
         stringResource(R.string.profile_episode_code, season, episode)
     } else {
         null
     }
-    ProfileMediaCard(
-        media = item.media,
-        caption = caption,
-        meta = meta,
-        rating = item.rating,
-        liked = item.liked,
-        bottomBadge = episodeBadge,
-        stillPath = item.stillPath,
-        logoPath = coverLogos.logoOf(item.mediaType, item.mediaId),
-        onClick = { onMediaClick(item.media) },
-    )
 }
 
 @Composable
@@ -324,7 +382,11 @@ private fun ActivityList(
             )
         }
         items(items = items, key = { it.key }) { item ->
-            ActivityRow(item = item, onMediaClick = onMediaClick)
+            if (item.hasReview) {
+                ActivityFullReviewCard(item = item, onMediaClick = onMediaClick)
+            } else {
+                ActivityRow(item = item, onMediaClick = onMediaClick)
+            }
         }
     }
 }
@@ -362,8 +424,6 @@ private fun ActivityRow(
     val title = activityTitle(item)
     val subtitle = activitySubtitle(item, title)
     val dateText = item.date?.takeIf { it > 0L }?.let(::formatWatchDate)
-    val reviewKey = "activity-review:${item.key}"
-    var expanded by rememberSaveable(reviewKey) { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -396,13 +456,6 @@ private fun ActivityRow(
                     )
                 }
                 ActivityMarks(item = item, dateText = dateText)
-                if (item.hasReview) {
-                    ReviewBody(
-                        review = item.review,
-                        expanded = expanded,
-                        onToggleExpand = { expanded = !expanded },
-                    )
-                }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -468,6 +521,191 @@ private fun ActivityMarks(
             }
         }
     }
+}
+
+@Composable
+private fun ActivityRailReviewCard(
+    item: ActivityEntry,
+    logoPath: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ActivityReviewSurface(item, logoPath, onClick, modifier) {
+        ReviewHeadline(item = item, reserveLines = true)
+        Text(
+            text = item.review,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            minLines = REVIEW_RAIL_LINES,
+            maxLines = REVIEW_RAIL_LINES,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ActivityFullReviewCard(
+    item: ActivityEntry,
+    onMediaClick: (MediaSummary) -> Unit,
+) {
+    val reviewKey = "activity-review:${item.key}"
+    var expanded by rememberSaveable(reviewKey) { mutableStateOf(false) }
+    ActivityReviewSurface(
+        item = item,
+        logoPath = null,
+        onClick = { onMediaClick(item.media) },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        ReviewHeadline(item = item, reserveLines = false)
+        ReviewBody(
+            review = item.review,
+            expanded = expanded,
+            onToggleExpand = { expanded = !expanded },
+        )
+    }
+}
+
+/** The restored review card: the work's art behind the veiled surface, then the readable half. */
+@Composable
+private fun ActivityReviewSurface(
+    item: ActivityEntry,
+    logoPath: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    details: @Composable ColumnScope.() -> Unit,
+) {
+    val title = activityTitle(item)
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Box {
+            ArtBackdrop(
+                path = item.stillPath ?: item.media.backdropPath ?: item.media.posterPath,
+                url = TmdbImages::backdrop,
+            )
+            Row(
+                modifier = Modifier.padding(REVIEW_CARD_PADDING),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(REVIEW_THUMB_WIDTH)
+                        .aspectRatio(PROFILE_CARD_ART_RATIO)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    WideImageWithFallback(
+                        title = title,
+                        stillPath = item.stillPath,
+                        backdropPath = item.media.backdropPath,
+                        posterPath = item.media.posterPath,
+                        logoPath = logoPath,
+                        mediaType = item.mediaType,
+                        mediaId = item.mediaId,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = REVIEW_DETAILS_PADDING),
+                    verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+                    content = details,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewHeadline(item: ActivityEntry, reserveLines: Boolean) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        Text(
+            text = activityTitle(item),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            minLines = if (reserveLines) 2 else 1,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = reviewBadge(item),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        ReviewScoreLine(item = item, reserve = reserveLines)
+        ReviewDateLine(item = item, reserve = reserveLines)
+    }
+}
+
+@Composable
+private fun reviewBadge(item: ActivityEntry): String {
+    if (!item.isEpisode) return typeLabel(item.isSeries)
+    val season = item.season
+    val episode = item.episode
+    return if (season != null && episode != null) {
+        stringResource(R.string.profile_episode_code, season, episode)
+    } else {
+        stringResource(R.string.profile_episode_fallback)
+    }
+}
+
+@Composable
+private fun ReviewScoreLine(item: ActivityEntry, reserve: Boolean) {
+    val ratingText = item.rating?.let { RatingFormat.profileDecimal(it) }
+    if (ratingText == null && !reserve) return
+    val description = if (ratingText != null) {
+        stringResource(CoreUiR.string.card_rating_desc, ratingText).withWesternDigits()
+    } else {
+        null
+    }
+    val lineHeight = with(LocalDensity.current) {
+        MaterialTheme.typography.labelSmall.lineHeight.toDp()
+    }
+    val baseModifier = if (reserve) Modifier.heightIn(min = lineHeight) else Modifier
+    val modifier = if (description != null) {
+        baseModifier.clearAndSetSemantics { this.contentDescription = description }
+    } else {
+        baseModifier
+    }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        if (ratingText != null) {
+            Icon(
+                imageVector = Icons.Filled.Star,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(12.dp),
+            )
+            Text(
+                text = ratingText,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReviewDateLine(item: ActivityEntry, reserve: Boolean) {
+    val dateText = item.date?.takeIf { it > 0L }?.let(::formatWatchDate)
+    if (dateText == null && !reserve) return
+    Text(
+        text = dateText.orEmpty(),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        minLines = 1,
+        maxLines = 1,
+    )
 }
 
 @Composable
@@ -579,6 +817,12 @@ private object ActivitySpacing {
 
 private val ACTIVITY_THUMB_WIDTH = 96.dp
 private const val ACTIVITY_THUMB_RATIO = 16f / 9f
+
+private val REVIEW_RAIL_CARD_WIDTH = 320.dp
+private val REVIEW_CARD_PADDING = 10.dp
+private val REVIEW_THUMB_WIDTH = 124.dp
+private val REVIEW_DETAILS_PADDING = 2.dp
+private const val REVIEW_RAIL_LINES = 4
 
 /** A review shows four lines before it offers «اقرأ المراجعة كاملة». */
 private const val REVIEW_COLLAPSED_LINES = 4

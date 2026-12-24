@@ -162,6 +162,9 @@ internal fun ProfileMediaCard(
     modifier: Modifier = Modifier,
     caption: String? = null,
     meta: String? = null,
+    titleMinLines: Int = 1,
+    captionMinLines: Int = 1,
+    metaMinLines: Int = 1,
     rating: Double? = null,
     liked: Boolean = false,
     bottomBadge: String? = null,
@@ -170,14 +173,14 @@ internal fun ProfileMediaCard(
 ) {
     Column(
         modifier = modifier
-            .width(CARD_WIDTH)
+            .width(PROFILE_CARD_WIDTH)
             .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(CARD_ART_RATIO)
+                .aspectRatio(PROFILE_CARD_ART_RATIO)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
@@ -197,6 +200,7 @@ internal fun ProfileMediaCard(
             text = media.title,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
+            minLines = titleMinLines,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -205,6 +209,7 @@ internal fun ProfileMediaCard(
                 text = caption,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                minLines = captionMinLines,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -214,6 +219,7 @@ internal fun ProfileMediaCard(
                 text = meta,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                minLines = metaMinLines,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -423,13 +429,13 @@ internal fun SkeletonRail(
     ) {
         items(count = count) {
             Column(
-                modifier = Modifier.width(CARD_WIDTH),
+                modifier = Modifier.width(PROFILE_CARD_WIDTH),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ShimmerBox(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(CARD_ART_RATIO)
+                        .aspectRatio(PROFILE_CARD_ART_RATIO)
                         .clip(RoundedCornerShape(14.dp)),
                 )
                 ShimmerBox(
@@ -480,5 +486,5 @@ internal fun formatWatchDate(epochMillis: Long): String =
  * Rail card width and the 16:9 art box, so a backdrop or an episode still fills the card exactly
  * and never has to be cropped into a poster's portrait shape.
  */
-private const val CARD_ART_RATIO = 16f / 9f
-private val CARD_WIDTH = 196.dp
+internal const val PROFILE_CARD_ART_RATIO = 16f / 9f
+internal val PROFILE_CARD_WIDTH = 196.dp
