@@ -5,7 +5,6 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import coil.Coil
 import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
@@ -14,14 +13,10 @@ import com.alfifi.tvtracker.core.domain.model.WebImportMode
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
-import com.alfifi.tvtracker.core.domain.repository.LibraryMaintenanceRepository
-import com.alfifi.tvtracker.core.domain.repository.LocalDataWiper
 import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
 import com.alfifi.tvtracker.core.domain.repository.TmdbLanguageStore
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
 import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
-import com.zaki.dynamic.core.controller.ThemeController
-import com.zaki.dynamic.core.model.ThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -48,15 +43,12 @@ import javax.inject.Inject
 @Suppress("TooManyFunctions") // one screen, one verb per control.
 class SettingsViewModel @Inject constructor(
     private val preferences: AppPreferencesStore,
-    private val themeController: ThemeController,
     private val accounts: CloudAccountRepository,
     private val backups: CloudBackupRepository,
     private val exporter: WebExportRepository,
     private val importer: WebImportRepository,
     private val localizer: TitleLocalizationRepository,
-    private val maintenance: LibraryMaintenanceRepository,
     private val languageStore: TmdbLanguageStore,
-    private val localDataWiper: LocalDataWiper,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -75,7 +67,6 @@ class SettingsViewModel @Inject constructor(
             appVersion = state.appVersion,
             busy = state.busy,
             message = state.message,
-            confirmingWipe = state.confirmingWipe,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -96,11 +87,6 @@ class SettingsViewModel @Inject constructor(
     /** The post-watch rating prompt: one global switch, re-enabled from this screen. */
     fun setEpisodeRatingPrompt(enabled: Boolean) = launch {
         preferences.setPromptEnabled(enabled)
-    }
-
-    /** «تضمين الدونغهوا في الأنمي»: local only (D6), reclassifies anime instantly (D1). */
-    fun setDonghuaIncluded(enabled: Boolean) = launch {
-        preferences.setDonghuaIncluded(enabled)
     }
 
     /** The spoiler-protection default for started series; a per-series choice still wins. */
@@ -191,37 +177,6 @@ class SettingsViewModel @Inject constructor(
     /** The picked file never reached the parser: missing, unreadable, or over the size cap. */
     fun importUnreadable() = finish(SettingsMessage.ImportUnreadable)
 
-    fun clearImageCache() = launch {
-        clearImageCaches()
-        finish(SettingsMessage.CacheCleared)
-    }
-
-    /** Coil's memory + disk caches (the posters of whatever data is being wiped). */
-    private suspend fun clearImageCaches() {
-        Coil.imageLoader(context).apply {
-            memoryCache?.clear()
-            diskCache?.clear()
-        }
-    }
-
-    fun requestWipe() = local.update { it.copy(confirmingWipe = true) }
-
-    fun cancelWipe() = local.update { it.copy(confirmingWipe = false) }
-
-    fun confirmWipe() = perform {
-        maintenance.clearAll()
-        accounts.logout()
-        themeController.setMode(ThemeMode.SYSTEM)
-        themeController.setExplicitTheme(null)
-        preferences.reset()
-        // Everything else local: the remaining stores, the image files on disk and the Coil
-        // caches (in the wiper). «مسح كل البيانات» leaves nothing.
-        localDataWiper.wipeAllLocalData()
-        AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
-        local.update { it.copy(confirmingWipe = false) }
-        finish(SettingsMessage.Wiped)
-    }
-
     fun dismissMessage() = local.update { it.copy(message = null) }
 
     /**
@@ -282,7 +237,6 @@ class SettingsViewModel @Inject constructor(
         val appVersion: String,
         val busy: Boolean = false,
         val message: SettingsMessage? = null,
-        val confirmingWipe: Boolean = false,
     )
 
     private companion object {

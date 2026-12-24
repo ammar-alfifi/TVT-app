@@ -10,16 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -97,16 +94,11 @@ fun SettingsRoute(
             onPosterLanguage = viewModel::setPosterLanguage,
             onEpisodeRatingPrompt = viewModel::setEpisodeRatingPrompt,
             onSpoilerProtection = viewModel::setSpoilerProtection,
-            onDonghuaIncluded = viewModel::setDonghuaIncluded,
             onBackup = viewModel::backupNow,
             onRestore = viewModel::restore,
             onSignOut = viewModel::signOut,
             onExport = { exportPicker.launch(backupFileName()) },
             onImport = { importPicker.launch(BACKUP_MIME_TYPES) },
-            onClearCache = viewModel::clearImageCache,
-            onRequestWipe = viewModel::requestWipe,
-            onCancelWipe = viewModel::cancelWipe,
-            onConfirmWipe = viewModel::confirmWipe,
             onDismissMessage = viewModel::dismissMessage,
         )
     }
@@ -130,16 +122,11 @@ class SettingsActions(
     val onPosterLanguage: (String) -> Unit,
     val onEpisodeRatingPrompt: (Boolean) -> Unit,
     val onSpoilerProtection: (Boolean) -> Unit,
-    val onDonghuaIncluded: (Boolean) -> Unit,
     val onBackup: () -> Unit,
     val onRestore: () -> Unit,
     val onSignOut: () -> Unit,
     val onExport: () -> Unit,
     val onImport: () -> Unit,
-    val onClearCache: () -> Unit,
-    val onRequestWipe: () -> Unit,
-    val onCancelWipe: () -> Unit,
-    val onConfirmWipe: () -> Unit,
     val onDismissMessage: () -> Unit,
 )
 
@@ -205,30 +192,6 @@ internal fun SettingsScreen(
             item(key = "about") { AboutSection(version = state.appVersion) }
         }
     }
-
-    if (state.confirmingWipe) {
-        WipeDialog(onCancel = actions.onCancelWipe, onConfirm = actions.onConfirmWipe)
-    }
-}
-
-@Composable
-private fun WipeDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text(stringResource(R.string.settings_wipe_confirm_title)) },
-        text = { Text(stringResource(R.string.settings_wipe_confirm_body)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(
-                    text = stringResource(R.string.settings_wipe_confirm_action),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onCancel) { Text(stringResource(R.string.settings_cancel)) }
-        },
-    )
 }
 
 /** One line per outcome; the screen never reads a repository message directly. */
@@ -245,8 +208,6 @@ private fun messageText(message: SettingsMessage?): String? = when (message) {
         message.ratings,
     )
     SettingsMessage.BackedUp -> stringResource(R.string.settings_backed_up)
-    SettingsMessage.CacheCleared -> stringResource(R.string.settings_cache_cleared)
-    SettingsMessage.Wiped -> stringResource(R.string.settings_wiped)
     SettingsMessage.Failed -> stringResource(R.string.settings_failed)
     is SettingsMessage.Restored -> {
         stringResource(R.string.settings_restored, message.lists, message.items)

@@ -98,17 +98,12 @@ fun NotificationsRoute(
         ActivityResultContracts.RequestPermission(),
     ) { permissionRefreshKey++ }
 
-    val messages = mapOf(
-        NotificationsMessage.TestPosted to stringResource(R.string.notifications_test_posted),
-        NotificationsMessage.TestDenied to stringResource(R.string.notifications_test_denied),
-        NotificationsMessage.TestFailed to stringResource(R.string.notifications_test_failed),
-        NotificationsMessage.CheckDone to stringResource(R.string.notifications_check_done),
-        NotificationsMessage.CheckFailed to stringResource(R.string.notifications_check_failed),
-        NotificationsMessage.PrefsFailed to stringResource(R.string.notifications_prefs_failed),
-    )
+    val prefsFailed = stringResource(R.string.notifications_prefs_failed)
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
-            snackbarHostState.showSnackbar(messages.getValue(message))
+            when (message) {
+                NotificationsMessage.PrefsFailed -> snackbarHostState.showSnackbar(prefsFailed)
+            }
         }
     }
 
@@ -127,8 +122,6 @@ fun NotificationsRoute(
             onRequestPermission = { launcher.launch(POST_NOTIFICATIONS) },
             onRequestExactAlarm = { openExactAlarmSettings(context) },
             onSelectTime = viewModel::setDeliveryTime,
-            onSendTest = viewModel::sendTest,
-            onCheckNow = viewModel::checkNow,
         )
     }
 }
@@ -158,8 +151,6 @@ private fun NotificationsSettings(
     onRequestPermission: () -> Unit,
     onRequestExactAlarm: () -> Unit,
     onSelectTime: (DeliveryTime) -> Unit,
-    onSendTest: () -> Unit,
-    onCheckNow: () -> Unit,
 ) {
     val enableLabel = stringResource(R.string.notifications_enable)
     LazyColumn(
@@ -221,8 +212,6 @@ private fun NotificationsSettings(
                 onSelect = onSelectTime,
             )
         }
-        item { HorizontalDivider() }
-        item { ActionButtons(state.busy, state.enabled, onSendTest, onCheckNow) }
     }
 }
 
@@ -281,29 +270,6 @@ private fun DeliveryTimeRow(
             },
             modifier = Modifier.padding(start = TvSpacing.xs),
         )
-    }
-}
-
-@Composable
-private fun ActionButtons(
-    busy: Boolean,
-    enabled: Boolean,
-    onSendTest: () -> Unit,
-    onCheckNow: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
-        // Both actions belong to the enabled notification feature: a test or scan while the
-        // master switch is off would contradict the off state shown above.
-        Button(onClick = onSendTest, enabled = !busy && enabled, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.notifications_send_test))
-        }
-        Button(
-            onClick = onCheckNow,
-            enabled = !busy && enabled,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(R.string.notifications_check_now))
-        }
     }
 }
 

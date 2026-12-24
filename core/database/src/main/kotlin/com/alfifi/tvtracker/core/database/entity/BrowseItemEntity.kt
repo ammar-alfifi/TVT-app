@@ -47,7 +47,7 @@ data class BrowseItemEntity(
     /**
      * Raw origin countries, comma-separated (`JP,CN`), exactly like [genreIds]. Null means
      * unknown — classification is then `false`, never guessed (ANIME_SUPPORT §2). Stored raw so
-     * toggling «include donghua» reclassifies with no re-enrichment.
+     * so the one anime predicate classifies every row from the stored input with no re-enrichment.
      */
     val originCountries: String? = null,
     /** Raw TMDB original language (`ja`/`zh`/`ko`/…); null means unknown. */

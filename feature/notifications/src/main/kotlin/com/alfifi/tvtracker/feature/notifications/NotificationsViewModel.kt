@@ -6,9 +6,7 @@ import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.domain.notification.DeliveryTime
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
-import com.alfifi.tvtracker.core.domain.notification.TestNotificationResult
 import com.alfifi.tvtracker.core.notifications.NotificationSchedule
-import com.alfifi.tvtracker.core.notifications.NotificationTestSender
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +30,6 @@ import javax.inject.Inject
 class NotificationsViewModel @Inject constructor(
     private val repository: NotificationRepository,
     private val schedule: NotificationSchedule,
-    private val tester: NotificationTestSender,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -140,53 +137,6 @@ class NotificationsViewModel @Inject constructor(
         desired.value = basePreferences().copy(deliveryTime = time)
         _uiState.update { it.copy(deliveryTime = time) }
         launchWrite()
-    }
-
-    fun sendTest() {
-        if (_uiState.value.busy) return
-        _uiState.update { it.copy(busy = true) }
-        viewModelScope.launch {
-            val result = try {
-                tester.send()
-            } catch (error: kotlinx.coroutines.CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                null
-            }
-            _messages.tryEmit(
-                when (result) {
-                    TestNotificationResult.Posted -> NotificationsMessage.TestPosted
-                    TestNotificationResult.NotAllowed -> NotificationsMessage.TestDenied
-                    else -> NotificationsMessage.TestFailed
-                },
-            )
-            _uiState.update { it.copy(busy = false) }
-        }
-    }
-
-    fun checkNow() {
-        // The master switch gates a manual check too: while OFF (or still loading, when the
-        // stored pair has not arrived yet) there is nothing to schedule. DiscoveryWorker
-        // re-checks before scanning, so a queued run cannot bypass this either.
-        if (_uiState.value.busy || _uiState.value.loading || !_uiState.value.enabled) return
-        _uiState.update { it.copy(busy = true) }
-        viewModelScope.launch {
-            val result = try {
-                schedule.runCheckNow()
-            } catch (error: kotlinx.coroutines.CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                null
-            }
-            _messages.tryEmit(
-                if (result is com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult.Success) {
-                    NotificationsMessage.CheckDone
-                } else {
-                    NotificationsMessage.CheckFailed
-                },
-            )
-            _uiState.update { it.copy(busy = false) }
-        }
     }
 
     /** The latest intended pair, or the pair currently shown when no write has happened yet. */

@@ -3,7 +3,6 @@ package com.alfifi.tvtracker.core.database
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import com.alfifi.tvtracker.core.database.dao.ApiCacheDao
-import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.BrowseDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
@@ -19,7 +18,6 @@ import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
 import com.alfifi.tvtracker.core.database.entity.ApiCacheEntity
-import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
@@ -73,7 +71,6 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         NotificationDeliveryEntity::class,
         NotificationFollowEntity::class,
         NotificationCursorEntity::class,
-        BadgeEntity::class,
         SearchHistoryEntity::class,
         ImdbRatingEntity::class,
         ExternalIdEntity::class,
@@ -81,7 +78,7 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         EpisodeNumberEntity::class,
         SeasonNumberingEntity::class,
     ],
-    version = 35,
+    version = 36,
     exportSchema = true,
 )
 abstract class TvDatabase : RoomDatabase() {
@@ -98,7 +95,6 @@ abstract class TvDatabase : RoomDatabase() {
     abstract fun notificationStoreDao(): NotificationStoreDao
     abstract fun notificationFollowDao(): NotificationFollowDao
     abstract fun notificationCursorDao(): NotificationCursorDao
-    abstract fun badgeDao(): BadgeDao
     abstract fun ratingsDao(): RatingsDao
     abstract fun seasonNumberingDao(): SeasonNumberingDao
 }

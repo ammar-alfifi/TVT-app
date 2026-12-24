@@ -32,12 +32,10 @@ interface BrowseRepository {
     suspend fun search(query: String): List<SearchResult>
 
     /**
-     * The Anime tab's own search scope (ANIME_SUPPORT Card 5): only effective anime media hits,
-     * classified with the current «include donghua» setting. The default [search] above drops
-     * anime on every other surface (D2).
+     * The Anime tab's own search scope (ANIME_SUPPORT Card 5): only Japanese anime media hits.
+     * The default [search] above drops anime on every other surface (D2).
      */
-    suspend fun searchAnime(query: String, includeDonghua: Boolean): List<SearchResult> =
-        search(query)
+    suspend fun searchAnime(query: String): List<SearchResult> = search(query)
 
     /** Person details with a bounded list of known-for credits. */
     suspend fun personDetail(personId: Long): PersonDetail

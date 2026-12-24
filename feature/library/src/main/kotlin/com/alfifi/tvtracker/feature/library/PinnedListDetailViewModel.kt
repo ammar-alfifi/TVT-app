@@ -23,8 +23,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -81,28 +79,10 @@ class PinnedListDetailViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val details: DetailsRepository,
     private val preferences: PinnedListPreferences,
-    appPreferences: com.alfifi.tvtracker.core.common.preference.AppPreferencesSource,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PinnedListDetailUiState())
     val uiState: StateFlow<PinnedListDetailUiState> = _uiState.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            try {
-                appPreferences.preferences
-                    .map { it.includeDonghuaInAnime }
-                    .distinctUntilChanged()
-                    .collect { donghua ->
-                        _uiState.update { it.copy(includeDonghuaInAnime = donghua) }
-                    }
-            } catch (error: kotlinx.coroutines.CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                // A broken preference stream leaves classification at its default (Japanese only).
-            }
-        }
-    }
 
     private val _writeEvents = MutableSharedFlow<PinnedListWriteEvent>(extraBufferCapacity = 1)
     val writeEvents: SharedFlow<PinnedListWriteEvent> = _writeEvents.asSharedFlow()

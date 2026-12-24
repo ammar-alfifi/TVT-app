@@ -47,10 +47,7 @@ class PublicProfileViewModelTest {
     fun `loadSnapshot decodes the payload into a viewed profile`() {
         profiles.decoded = ProfileShare(
             name = "أمّار",
-            points = 60,
-            level = "هاوي",
             stats = ProfileStats(watched = 3),
-            badgeIds = listOf("first_like"),
             highlights = listOf(SharedContentItem(key = "movie:603", title = "المصفوفة")),
         )
 
@@ -58,35 +55,28 @@ class PublicProfileViewModelTest {
 
         val profile = viewModel.uiState.value.loadedOrNull
         assertThat(profile?.name).isEqualTo("أمّار")
-        assertThat(profile?.points).isEqualTo(60)
-        assertThat(profile?.levelId).isEqualTo("هاوي")
         assertThat(profile?.provenance)
             .isEqualTo(PublicProfileProvenance.Snapshot(createdAtMillis = 0L))
-        assertThat(profile?.stats?.map { it.value }).containsExactly(3, 0, 0, 0, 0).inOrder()
+        assertThat(profile?.stats?.map { it.value }).containsExactly(3, 0, 0, 0).inOrder()
         assertThat(profile?.stats?.map { it.sectionKey })
-            .containsExactly(null, "highlights", null, "highlights", "badges")
+            .containsExactly(null, "highlights", null, "highlights")
             .inOrder()
         assertThat(profile?.pendingEnrichment).isFalse()
         assertThat(profile?.titles("highlights")?.single()?.title).isEqualTo("المصفوفة")
-        assertThat(profile?.sections?.filterIsInstance<PublicProfileSection.Badges>())
-            .containsExactly(PublicProfileSection.Badges(listOf("first_like")))
     }
 
     @Test
     fun `a snapshot with no shelves leaves every stat inert`() {
         profiles.decoded = ProfileShare(
             name = "أمّار",
-            points = 0,
-            level = "beginner",
             stats = ProfileStats(watched = 5, rated = 2, liked = 1),
-            badgeIds = emptyList(),
         )
 
         viewModel.loadSnapshot("https://shownow.pages.dev/profile?data=abc")
 
         val profile = viewModel.uiState.value.loadedOrNull
         assertThat(profile?.sections).isEmpty()
-        assertThat(profile?.stats?.map { it.sectionKey }).containsExactly(null, null, null, null, null)
+        assertThat(profile?.stats?.map { it.sectionKey }).containsExactly(null, null, null, null)
             .inOrder()
     }
 
@@ -119,7 +109,6 @@ class PublicProfileViewModelTest {
 
         val profile = viewModel.uiState.value.loadedOrNull
         assertThat(profile?.name).isEqualTo("ammar")
-        assertThat(profile?.levelId).isNull()
         assertThat(profile?.provenance).isEqualTo(PublicProfileProvenance.Live)
         assertThat(profile?.stats?.map { it.value }).containsExactly(3, 1, 2, 1).inOrder()
         assertThat(profile?.stats?.map { it.sectionKey })
@@ -475,10 +464,7 @@ class PublicProfileViewModelTest {
     fun `loading the same snapshot twice keeps the loaded profile`() {
         profiles.decoded = ProfileShare(
             name = "أمّار",
-            points = 0,
-            level = "beginner",
             stats = ProfileStats(watched = 1),
-            badgeIds = emptyList(),
         )
         viewModel.loadSnapshot("payload-1")
         profiles.decoded = null

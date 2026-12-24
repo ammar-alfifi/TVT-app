@@ -1,7 +1,5 @@
 package com.alfifi.tvtracker.core.data.repository
 
-import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
-import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
 import com.alfifi.tvtracker.core.data.mapper.detailsCacheKey
 import com.alfifi.tvtracker.core.data.mapper.toSummary
@@ -85,13 +83,7 @@ class ExploreRepositoryImpl @Inject constructor(
     private val episodeDao: EpisodeDao,
     private val json: Json,
     private val feedback: RecommendationFeedback,
-    private val appPreferences: AppPreferencesSource,
 ) : ExploreRepository {
-
-    /** The local «include donghua» setting (D1/D6); a broken read falls back to Japanese only. */
-    private suspend fun includeDonghua(): Boolean = runCatchingCancellable {
-        appPreferences.preferences.first().includeDonghuaInAnime
-    }.getOrDefault(false)
 
     /** The cached rows of one kind, with the moment they were fetched. */
     private class CacheEntry(
@@ -110,7 +102,7 @@ class ExploreRepositoryImpl @Inject constructor(
      * their posters fetched in the poster language.
      */
     override fun feed(kind: MediaKind): Flow<List<ExploreSection>> = flow {
-        val published = feedRows(kind, animeOnly = false, donghua = includeDonghua())
+        val published = feedRows(kind, animeOnly = false)
         emit(published)
         if (titleArt.posterLanguageDiffersFromTitle()) {
             val reposted = titleArt.repostered(published, kind)
@@ -120,8 +112,7 @@ class ExploreRepositoryImpl @Inject constructor(
 
     /** The Anime tab's feed: series sections scoped to effective anime, plus the films section. */
     override fun animeFeed(): Flow<List<ExploreSection>> = flow {
-        val donghua = includeDonghua()
-        val published = feedRows(MediaKind.SERIES, animeOnly = true, donghua = donghua)
+        val published = feedRows(MediaKind.SERIES, animeOnly = true)
         emit(published)
         if (titleArt.posterLanguageDiffersFromTitle()) {
             val reposted = titleArt.repostered(published, MediaKind.SERIES)
@@ -148,7 +139,6 @@ class ExploreRepositoryImpl @Inject constructor(
             withRatings(visible),
             limit,
             nowMillis,
-            includeDonghua = includeDonghua(),
         )
         return ranked.copy(items = withLocalizedPosters(kind, ranked.items))
     }
@@ -175,10 +165,9 @@ class ExploreRepositoryImpl @Inject constructor(
      */
     override suspend fun animeRecommendations(limit: Int): RecommendationFeed {
         val nowMillis = clock.millis()
-        val donghua = includeDonghua()
         val hidden = feedback.hidden.first()
         val signals = tasteSignals(nowMillis)
-        val candidates = animeCandidates(donghua)
+        val candidates = animeCandidates()
             .filterNot { libraryKey(it.media.mediaType, it.media.mediaId) in hidden }
         val ranked = RecommendationRanker.rank(
             signals,
@@ -186,23 +175,22 @@ class ExploreRepositoryImpl @Inject constructor(
             limit,
             nowMillis,
             includeAnime = true,
-            includeDonghua = donghua,
         )
         return ranked.copy(items = withLocalizedPostersAnyKind(ranked.items))
     }
 
-    private suspend fun animeCandidates(donghua: Boolean): List<RecommendationCandidate> {
+    private suspend fun animeCandidates(): List<RecommendationCandidate> {
         // Series only: every anime section but «أفلام الأنمي» is a series row, and the
         // personalized row follows the same rule — a film belongs in its own section.
-        val series = animeDiscoverRows(MediaKind.SERIES, donghua, floor = null, limit = MAX_CANDIDATES_PER_SOURCE)
-        val trending = animeTrendingRows(donghua)
+        val series = animeDiscoverRows(MediaKind.SERIES, floor = null, limit = MAX_CANDIDATES_PER_SOURCE)
+        val trending = animeTrendingRows()
         val byDiscover = series.mapIndexed { rank, media ->
             RecommendationCandidate(media, RecommendationSource.GENRE, sourceRank = rank)
         }
         val all = byDiscover + trending.mapIndexed { rank, media ->
             RecommendationCandidate(media, RecommendationSource.TRENDING, sourceRank = rank)
         }
-        return all.filter { it.media.isAnime(donghua) }
+        return all.filter { it.media.isAnime() }
     }
 
     private suspend fun personalizedCandidates(
@@ -370,16 +358,15 @@ class ExploreRepositoryImpl @Inject constructor(
     private suspend fun feedRows(
         kind: MediaKind,
         animeOnly: Boolean,
-        donghua: Boolean,
     ): List<ExploreSection> {
-        val key = exploreCacheKey(kind, animeOnly, donghua)
+        val key = exploreCacheKey(kind, animeOnly)
         cache[key]?.takeIf { !isStale(it) }?.let { return it.sections }
         return loadMutex.withLock {
             cache[key]?.takeIf { !isStale(it) }?.let { return@withLock it.sections }
             val (sections, complete) = if (animeOnly) {
-                loadAnimeSections(donghua)
+                loadAnimeSections()
             } else {
-                loadSections(kind, donghua)
+                loadSections(kind)
             }
             // A feed some section failed to answer is shown as-is but never cached: caching
             // it would freeze the missing section empty for the rest of the TTL.
@@ -412,14 +399,13 @@ class ExploreRepositoryImpl @Inject constructor(
 
     private suspend fun loadSections(
         kind: MediaKind,
-        donghua: Boolean,
     ): Pair<List<ExploreSection>, Boolean> {
         val today = LocalDate.now(clock)
         return sectionsOf(
-            ExploreSectionType.TRENDING to { trendingRows(kind, donghua) },
-            ExploreSectionType.ANTICIPATED to { anticipatedRows(kind, today, donghua) },
-            ExploreSectionType.TOP_VOTED to { rankedRows(RankBy.VOTES, kind, donghua) },
-            ExploreSectionType.TOP_RATED to { rankedRows(RankBy.RATING, kind, donghua) },
+            ExploreSectionType.TRENDING to { trendingRows(kind) },
+            ExploreSectionType.ANTICIPATED to { anticipatedRows(kind, today) },
+            ExploreSectionType.TOP_VOTED to { rankedRows(RankBy.VOTES, kind) },
+            ExploreSectionType.TOP_RATED to { rankedRows(RankBy.RATING, kind) },
         )
     }
 
@@ -427,29 +413,29 @@ class ExploreRepositoryImpl @Inject constructor(
      * The Anime tab's sections: the ordinary sections scoped by the one predicate over
      * series only, plus the dedicated anime-films section (D7) — the only movie row.
      */
-    private suspend fun loadAnimeSections(donghua: Boolean): Pair<List<ExploreSection>, Boolean> {
+    private suspend fun loadAnimeSections(): Pair<List<ExploreSection>, Boolean> {
         val today = LocalDate.now(clock)
         return sectionsOf(
-            ExploreSectionType.TRENDING to { animeTrendingRows(donghua) },
+            ExploreSectionType.TRENDING to { animeTrendingRows() },
             ExploreSectionType.ANTICIPATED to {
-                animeDiscoverRows(MediaKind.SERIES, donghua, floor = today)
+                animeDiscoverRows(MediaKind.SERIES, floor = today)
             },
-            ExploreSectionType.TOP_RATED to { rankedAnimeRows(RankBy.RATING, donghua) },
-            ExploreSectionType.TOP_VOTED to { rankedAnimeRows(RankBy.VOTES, donghua) },
+            ExploreSectionType.TOP_RATED to { rankedAnimeRows(RankBy.RATING) },
+            ExploreSectionType.TOP_VOTED to { rankedAnimeRows(RankBy.VOTES) },
             ExploreSectionType.ANIME_FILMS to {
-                animeDiscoverRows(MediaKind.MOVIE, donghua, floor = null)
+                animeDiscoverRows(MediaKind.MOVIE, floor = null)
             },
         )
     }
 
-    /** Trending series filtered to effective anime, backfilled over a few pages to fill the row. */
-    private suspend fun animeTrendingRows(donghua: Boolean): List<MediaSummary> {
+    /** Trending series filtered to Japanese anime, backfilled over a few pages to fill the row. */
+    private suspend fun animeTrendingRows(): List<MediaSummary> {
         val found = mutableListOf<MediaSummary>()
         var page = 1
         while (found.size < MAX_ITEMS_PER_SECTION && page <= MAX_ANIME_TRENDING_PAGES) {
             val response = tmdbApi.trendingSeries(language = TmdbLanguage.title, page = page)
             if (response.results.isEmpty()) break
-            found += response.results.toSummaries(MediaKind.SERIES, donghua, keepAnime = true)
+            found += response.results.toSummaries(MediaKind.SERIES, keepAnime = true)
             page += 1
         }
         return found.distinctBy { it.mediaId }.take(MAX_ITEMS_PER_SECTION)
@@ -457,12 +443,11 @@ class ExploreRepositoryImpl @Inject constructor(
 
     /**
      * One scoped discover for the Anime tab: genre 16 server-side, one query per included
-     * language (ja, plus zh/ko when donghua is on), merged by the payload's popularity and
+     * Japanese-anime side of the OR, merged by the payload's popularity and
      * verified locally with the same predicate before it is shown.
      */
     private suspend fun animeDiscoverRows(
         kind: MediaKind,
-        donghua: Boolean,
         floor: LocalDate?,
         limit: Int = MAX_ITEMS_PER_SECTION,
     ): List<MediaSummary> {
@@ -470,10 +455,7 @@ class ExploreRepositoryImpl @Inject constructor(
         // alone never fetch JP-origin non-ja works. One failing query must not sink the
         // section (bestEffort per query), and pages advance until the row fills — a single
         // page can be all titles the local predicate drops, emptying the row after the fetch.
-        val languages = if (donghua) listOf("ja", "zh", "ko") else listOf("ja")
-        val countries = if (donghua) listOf("JP", "CN", "KR") else listOf("JP")
-        val queries: List<Pair<String?, String?>> =
-            languages.map { it to null } + countries.map { null to it }
+        val queries: List<Pair<String?, String?>> = listOf("ja" to null, null to "JP")
         val merged = mutableListOf<TmdbMediaDto>()
         var page = 1
         var accepted = 0
@@ -498,14 +480,14 @@ class ExploreRepositoryImpl @Inject constructor(
             accepted = merged
                 .distinctBy { it.id }
                 .map { it.toSummary(fallbackMediaType = kind.raw).copy(mediaType = kind.raw) }
-                .count { it.isAnime(donghua) }
+                .count { it.isAnime() }
             page++
         }
         return merged
             .distinctBy { it.id }
             .sortedByDescending { it.popularity ?: 0.0 }
             .map { it.toSummary(fallbackMediaType = kind.raw).copy(mediaType = kind.raw) }
-            .filter { it.isAnime(donghua) }
+            .filter { it.isAnime() }
             .take(limit)
     }
 
@@ -515,10 +497,10 @@ class ExploreRepositoryImpl @Inject constructor(
      * raw origin). Films never enter these rows — they have their own section — which also
      * makes the chart exactly what its single-kind drill-down grid can reproduce.
      */
-    private suspend fun rankedAnimeRows(by: RankBy, donghua: Boolean): List<MediaSummary> {
+    private suspend fun rankedAnimeRows(by: RankBy): List<MediaSummary> {
         // By votes the local seed cannot serve this row at all: its 395 entries hold no anime
         // (verified against the asset), so the chart is built from TMDB's own vote order.
-        if (by == RankBy.VOTES) return animeByVotesRows(donghua)
+        if (by == RankBy.VOTES) return animeByVotesRows()
         // Scanned in chunks until the row fills: the first chart entries can hold no anime
         // at all (every high slot is a live-action giant), which used to leave this section
         // permanently empty («لا شيء في هذا القسم»).
@@ -540,7 +522,7 @@ class ExploreRepositoryImpl @Inject constructor(
             }
             chunk.forEachIndexed { index, entry ->
                 cards[index]?.let { card ->
-                    if (card.isAnime(donghua)) found += entry to card
+                    if (card.isAnime()) found += entry to card
                 }
             }
         }
@@ -564,11 +546,8 @@ class ExploreRepositoryImpl @Inject constructor(
      * The Anime tab's most-voted series chart, merged across included languages by the
      * payload's TMDB vote count (an ordering key only — never displayed).
      */
-    private suspend fun animeByVotesRows(donghua: Boolean): List<MediaSummary> {
-        val languages = if (donghua) listOf("ja", "zh", "ko") else listOf("ja")
-        val countries = if (donghua) listOf("JP", "CN", "KR") else listOf("JP")
-        val queries: List<Pair<String?, String?>> =
-            languages.map { it to null } + countries.map { null to it }
+    private suspend fun animeByVotesRows(): List<MediaSummary> {
+        val queries: List<Pair<String?, String?>> = listOf("ja" to null, null to "JP")
         val merged = mutableListOf<TmdbMediaDto>()
         for ((language, country) in queries) {
             val results = bestEffort {
@@ -588,29 +567,29 @@ class ExploreRepositoryImpl @Inject constructor(
             .distinctBy { it.id }
             .sortedByDescending { it.voteCount ?: 0 }
             .map { it.toSummary(fallbackMediaType = MediaKind.SERIES.raw).copy(mediaType = MediaKind.SERIES.raw) }
-            .filter { it.isAnime(donghua) }
+            .filter { it.isAnime() }
             .take(MAX_ITEMS_PER_SECTION)
     }
 
     /** «رائج الآن» — the weekly activity trend. */
-    private suspend fun trendingRows(kind: MediaKind, donghua: Boolean): List<MediaSummary> {
+    private suspend fun trendingRows(kind: MediaKind): List<MediaSummary> {
         val language = TmdbLanguage.title
         val response = when (kind) {
             MediaKind.MOVIE -> tmdbApi.trendingMovies(language = language)
             MediaKind.SERIES -> tmdbApi.trendingSeries(language = language)
         }
-        return response.results.toSummaries(kind, donghua)
+        return response.results.toSummaries(kind)
     }
 
     /**
      * «الأكثر انتظاراً» — what is still ahead: the films about to open, and the series that have
      * not started yet (TMDB has no "upcoming series" list, so the premiere window is used).
      */
-    private suspend fun anticipatedRows(kind: MediaKind, today: LocalDate, donghua: Boolean): List<MediaSummary> {
+    private suspend fun anticipatedRows(kind: MediaKind, today: LocalDate): List<MediaSummary> {
         val language = TmdbLanguage.title
         return when (kind) {
             MediaKind.MOVIE -> {
-                val upcoming = tmdbApi.upcomingMovies(language = language).results.toSummaries(kind, donghua)
+                val upcoming = tmdbApi.upcomingMovies(language = language).results.toSummaries(kind)
                 // TMDB's "upcoming" list still carries films that already opened; keep the future.
                 val imminent = upcoming.filter { it.releasesOnOrAfter(today) }
                 if (imminent.size >= MIN_ROWS_PER_SECTION) {
@@ -623,7 +602,7 @@ class ExploreRepositoryImpl @Inject constructor(
                         language = language,
                         sortBy = POPULARITY_SORT,
                         releaseDateGte = today.toString(),
-                    ).results.toSummaries(kind, donghua)
+                    ).results.toSummaries(kind)
                     future.filter { it.releasesOnOrAfter(today) }
                 }
             }
@@ -634,7 +613,7 @@ class ExploreRepositoryImpl @Inject constructor(
                     language = language,
                     sortBy = POPULARITY_SORT,
                     firstAirDateGte = today.toString(),
-                ).results.toSummaries(kind, donghua)
+                ).results.toSummaries(kind)
                 rows.filter { it.releasesOnOrAfter(today) }
             }
         }
@@ -651,7 +630,6 @@ class ExploreRepositoryImpl @Inject constructor(
     private suspend fun rankedRows(
         by: RankBy,
         kind: MediaKind,
-        donghua: Boolean,
     ): List<MediaSummary> {
         val entries = rankRepository.works(by = by, kind = kind, limit = MAX_RANK_SCAN)
         // Localized in parallel, in scan-sized chunks, until the row fills: localizing the
@@ -668,24 +646,23 @@ class ExploreRepositoryImpl @Inject constructor(
             val cards = chunk.mapParallel(MAX_PARALLELISM) { entry ->
                 titleArt.localize(entry, kind)
             }
-            cards.filterNotNull().filterNotTo(found) { it.isAnime(donghua) }
+            cards.filterNotNull().filterNotTo(found) { it.isAnime() }
         }
         return found.take(MAX_ITEMS_PER_SECTION)
     }
 
     /**
      * Maps the provider rows to the domain, applying the app's content rules: no adult titles,
-     * and anime alone isolated from the default feeds (D2) — or kept, in the Anime tab.
+     * and Japanese anime alone isolated from the default feeds (D2) — or kept, in the Anime tab.
      * Non-Japanese animation passes either way.
      */
     private fun List<TmdbMediaDto>.toSummaries(
         kind: MediaKind,
-        donghua: Boolean,
         keepAnime: Boolean = false,
     ): List<MediaSummary> =
         filterNot { it.adult == true }
             .map { it.toSummary(fallbackMediaType = kind.raw).copy(mediaType = kind.raw) }
-            .filter { summary -> summary.isAnime(donghua) == keepAnime }
+            .filter { summary -> summary.isAnime() == keepAnime }
             .take(MAX_ITEMS_PER_SECTION)
 
     /** True when the title's own date is today or later. */
@@ -749,8 +726,8 @@ class ExploreRepositoryImpl @Inject constructor(
  * One feed per kind *and* language: switching the title language must not serve the previous
  * language's rows from the in-memory cache for the rest of the TTL.
  */
-private fun exploreCacheKey(kind: MediaKind, animeOnly: Boolean, donghua: Boolean): String =
-    "${kind.raw}|anime=${if (animeOnly) 1 else 0}|donghua=$donghua|${TmdbLanguage.title}"
+private fun exploreCacheKey(kind: MediaKind, animeOnly: Boolean): String =
+    "${kind.raw}|anime=${if (animeOnly) 1 else 0}|${TmdbLanguage.title}"
 
 private fun RecommendationSignalRow.toRecommendationSignal(
     episode: EpisodeTasteProjection?,

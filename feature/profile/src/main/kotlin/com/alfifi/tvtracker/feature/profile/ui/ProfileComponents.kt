@@ -19,13 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,19 +42,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.format.formatShortDate
+import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
-import com.alfifi.tvtracker.core.ui.badge.color
-import com.alfifi.tvtracker.core.ui.badge.vector
 import com.alfifi.tvtracker.core.ui.component.ShimmerBox
 import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -165,12 +161,12 @@ internal fun ProfileMediaCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     caption: String? = null,
+    meta: String? = null,
     rating: Double? = null,
     liked: Boolean = false,
     bottomBadge: String? = null,
     stillPath: String? = null,
     logoPath: String? = null,
-    onShare: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -196,9 +192,6 @@ internal fun ProfileMediaCard(
                 modifier = Modifier.fillMaxSize(),
             )
             CardArtPills(liked = liked, rating = rating, bottomBadge = bottomBadge)
-            if (onShare != null) {
-                ProfileShareButton(onShare = onShare)
-            }
         }
         Text(
             text = media.title,
@@ -216,6 +209,15 @@ internal fun ProfileMediaCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (meta != null) {
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -226,46 +228,18 @@ internal fun ProfileMediaCard(
  */
 @Composable
 private fun BoxScope.CardArtPills(liked: Boolean, rating: Double?, bottomBadge: String?) {
-    if (liked) {
-        Surface(
-            modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Favorite,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp).size(11.dp),
-            )
-        }
+    val likedDescription = stringResource(CoreUiR.string.rating_sheet_liked)
+    val ratingText = rating?.let { RatingFormat.profileDecimal(it) }
+    val ratingDescription = if (ratingText != null) {
+        stringResource(CoreUiR.string.card_rating_desc, ratingText).withWesternDigits()
+    } else {
+        null
     }
-    if (rating != null) {
-        Surface(
-            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Star,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.size(11.dp),
-                )
-                Text(
-                    text = RatingFormat.profileDecimal(rating),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
+    if (liked) {
+        LikedPill(description = likedDescription)
+    }
+    if (rating != null && ratingDescription != null) {
+        RatingPill(rating = rating, description = ratingDescription)
     }
     if (bottomBadge != null) {
         Surface(
@@ -282,6 +256,57 @@ private fun BoxScope.CardArtPills(liked: Boolean, rating: Double?, bottomBadge: 
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.LikedPill(description: String) {
+    Surface(
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .padding(6.dp)
+            .clearAndSetSemantics { this.contentDescription = description },
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Favorite,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.tertiary,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp).size(11.dp),
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.RatingPill(rating: Double, description: String) {
+    Surface(
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(6.dp)
+            .clearAndSetSemantics { this.contentDescription = description },
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Star,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(11.dp),
+            )
+            Text(
+                text = RatingFormat.profileDecimal(rating),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
@@ -447,84 +472,9 @@ internal fun SkeletonStatRail(
     }
 }
 
-/** Compact badge tile used by the achievements rail. */
-@Composable
-internal fun BadgeRailTile(
-    unlocked: UnlockedBadge,
-    modifier: Modifier = Modifier,
-) {
-    val badge = BadgesCatalog.byId(unlocked.badgeId) ?: return
-    val accent = badge.tier.color()
-    Surface(
-        modifier = modifier.width(154.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier = Modifier.padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .background(accent.copy(alpha = 0.14f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = badge.icon.vector(),
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(badge.titleRes),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.profile_badge_points,
-                        badge.points,
-                        badge.points,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
 /** Short date for history metadata: one app-wide shape, Western digits, LTR-isolated. */
 internal fun formatWatchDate(epochMillis: Long): String =
     formatShortDate(epochMillis).orEmpty()
-
-/** The small share affordance on a rating card: 32dp visual inside the 48dp touch target. */
-@Composable
-internal fun BoxScope.ProfileShareButton(onShare: () -> Unit) {
-    IconButton(
-        onClick = onShare,
-        modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp),
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Share,
-                contentDescription = stringResource(CoreUiR.string.card_share_rating),
-                modifier = Modifier.padding(TvSpacing.xxs).size(TvSpacing.md),
-            )
-        }
-    }
-}
 
 /**
  * Rail card width and the 16:9 art box, so a backdrop or an episode still fills the card exactly

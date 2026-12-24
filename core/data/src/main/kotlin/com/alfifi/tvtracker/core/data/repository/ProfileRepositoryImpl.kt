@@ -2,28 +2,17 @@ package com.alfifi.tvtracker.core.data.repository
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.data.mapper.CachedDetailsPayload
 import com.alfifi.tvtracker.core.data.mapper.titleLogoPath
-import com.alfifi.tvtracker.core.data.mapper.toUnlockedBadge
 import com.alfifi.tvtracker.core.data.webimport.SharedDocumentScope
 import com.alfifi.tvtracker.core.data.webimport.WebBackupReader
-import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
-import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
-import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
-import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
-import com.alfifi.tvtracker.core.domain.badges.BadgeLevels
-import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
-import com.alfifi.tvtracker.core.domain.badges.BadgesEvaluator
-import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
-import com.alfifi.tvtracker.core.domain.model.BadgeStats
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.GenreTaste
@@ -35,11 +24,9 @@ import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
-import com.alfifi.tvtracker.core.domain.model.RatingScale
 import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
 import com.alfifi.tvtracker.core.domain.model.SharedContentItem
-import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.model.WebImportMode
 import com.alfifi.tvtracker.core.domain.model.WebImportReport
@@ -53,7 +40,6 @@ import com.alfifi.tvtracker.core.network.model.TmdbSeasonResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -68,11 +54,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Profile + achievements store.
- *
- * The stats snapshot is one combined Room flow, so the badge check re-runs on every write anywhere
- * in the app (rating a title, creating a list, favouriting a person, …) — the same trigger the web
- * installs by patching `localStorage.setItem`.
+ * Profile store: live counters, the taste dashboard and the shared-link surface.
  */
 @Singleton
 @Suppress("TooManyFunctions") // one store: profile projections + shared-link surface.
@@ -80,49 +62,22 @@ class ProfileRepositoryImpl @Inject constructor(
     private val userMediaDao: UserMediaDao,
     private val episodeDao: EpisodeDao,
     private val customListDao: CustomListDao,
-    private val favoritePersonDao: FavoritePersonDao,
-    private val subscriptionDao: NotificationFollowDao,
-    private val badgeDao: BadgeDao,
     private val detailCacheDao: DetailCacheDao,
     private val profileStore: ProfileHeaderStore,
     private val sessions: SessionStorage,
     private val cloudBackup: CloudBackupRepository,
     private val webImport: WebImportRepository,
     private val json: Json,
-    private val appPreferences: com.alfifi.tvtracker.core.common.preference.AppPreferencesSource,
 ) : ProfileRepository {
 
     override fun observeProfile(): Flow<UserProfile> = profileStore.profile
 
-    override fun observeBadgeStats(): Flow<BadgeStats> = baseBadgeStats()
-        .combine(customListDao.observeListCount()) { stats, value -> stats.copy(customLists = value) }
-        .combine(customListDao.observeMaxItemsInList()) { stats, value -> stats.copy(maxItemsInList = value) }
-        .combine(userMediaDao.observeClassicMovieCount(CLASSIC_MOVIE_BEFORE)) { stats, value ->
-            stats.copy(classicMoviesCount = value)
-        }
-        .combine(userMediaDao.observeLowRatingCount()) { stats, value ->
-            stats.copy(hasLowRating = value > 0)
-        }
-        .combine(favoritePersonDao.observeCount()) { stats, value ->
-            stats.copy(hasFavoritePerson = value > 0)
-        }
-        .combine(subscriptionDao.observeCount()) { stats, value ->
-            stats.copy(hasNotificationSub = value > 0)
-        }
-        // The cloud badge reads the live session (the account name's only writer): the
-        // profile_prefs copy this used to read had no writer at all, so the badge could
-        // never unlock.
-        .combine(sessions.session) { stats, session ->
-            stats.copy(hasCloud = !session?.username.isNullOrBlank())
-        }
-
     override fun observeStats(): Flow<ProfileStats> = combine(
-        observeBadgeStats(),
         userMediaDao.observeProfileCounts(),
         userMediaDao.observeWatchlistCount(),
-        badgeDao.observeCount(),
+        customListDao.observeListCount(),
         episodeDao.observeRatedCount(),
-    ) { badgeStats, counts, watchlist, badges, ratedEpisodes ->
+    ) { counts, watchlist, lists, ratedEpisodes ->
         ProfileStats(
             // Films and series come from the same row, so the summary is their sum by
             // construction and «الأعمال المشاهدة» can never contradict the chips beside it.
@@ -133,26 +88,16 @@ class ProfileRepositoryImpl @Inject constructor(
             ratedEpisodes = ratedEpisodes,
             watchlist = watchlist,
             liked = counts.liked,
-            lists = badgeStats.customLists,
+            lists = lists,
             episodes = counts.episodes,
-            badges = badges,
         )
     }
-
-    override fun observeBadges(): Flow<List<UnlockedBadge>> =
-        badgeDao.observeAll().map { rows -> rows.map { it.toUnlockedBadge() } }
 
     override fun observeDashboard(): Flow<ProfileDashboard> = combine(
         userMediaDao.observeAllRows(),
         episodeDao.observeWatched(),
-        // The anime count reads the live «include donghua» setting: combining it (instead of
-        // a one-shot first() inside the mapper) makes a toggle re-emit the dashboard at once.
-        appPreferences.preferences
-            .map { it.includeDonghuaInAnime }
-            .distinctUntilChanged()
-            .retryWithDefault(false),
-    ) { rows, episodes, donghua -> Triple(rows, episodes, donghua) }
-        .map { (rows, episodes, donghua) -> buildDashboard(rows, episodes, donghua) }
+    ) { rows, episodes -> rows to episodes }
+        .map { (rows, episodes) -> buildDashboard(rows, episodes) }
         // The aggregation (including decoding cached credits) is CPU-heavy: keep it off the
         // Main dispatcher the collectors run on.
         .flowOn(Dispatchers.Default)
@@ -163,7 +108,6 @@ class ProfileRepositoryImpl @Inject constructor(
     private suspend fun buildDashboard(
         rows: List<UserMediaEntity>,
         episodes: List<EpisodeEntity>,
-        donghua: Boolean,
     ): ProfileDashboard {
         val watched = rows.filter { it.isWatched }
         val rated = rows.filter { it.userRating != null }
@@ -176,8 +120,8 @@ class ProfileRepositoryImpl @Inject constructor(
             .filter { it.mediaType == "movie" }
             .sumOf { (it.runtimeMinutes ?: 0).toLong() }
 
-        // The anime taste category reads each row's stored raw origin under the current
-        // «include donghua» setting (Card 7); watch time above already counts anime runtimes.
+        // The anime taste category reads each row's stored raw origin; watch time above
+        // already counts anime runtimes.
         val animeCount = rows
             .filter { it.isWatched || it.userRating != null }
             .count { row ->
@@ -185,7 +129,6 @@ class ProfileRepositoryImpl @Inject constructor(
                     genreIds = row.genres?.split(',')?.mapNotNull { it.trim().toIntOrNull() }.orEmpty(),
                     originCountries = row.originCountries?.split(',')?.map { it.trim() }.orEmpty(),
                     originalLanguage = row.originalLanguage,
-                    includeDonghua = donghua,
                 )
             }
 
@@ -399,18 +342,6 @@ class ProfileRepositoryImpl @Inject constructor(
         runtimeMinutes = runtimeMinutes,
     )
 
-    override suspend fun checkBadges(): List<BadgeDefinition> {
-        val unlockedIds = badgeDao.observeIds().first().toSet()
-        val earned = BadgesEvaluator.evaluate(observeBadgeStats().first(), unlockedIds)
-        if (earned.isNotEmpty()) {
-            val now = System.currentTimeMillis()
-            badgeDao.insertAll(
-                earned.map { badge -> BadgeEntity(badgeId = badge.id, tier = badge.tier.raw, unlockedAt = now) },
-            )
-        }
-        return earned
-    }
-
     override suspend fun updateProfile(imageUrl: String?) =
         profileStore.setProfile(imageUrl)
 
@@ -498,32 +429,10 @@ class ProfileRepositoryImpl @Inject constructor(
         }
     }
 
-    /** Five counters share one `combine`; the rest are folded in one at a time. */
-    private fun baseBadgeStats(): Flow<BadgeStats> = combine(
-        userMediaDao.observeWatchedMovieCount(),
-        userMediaDao.observeWatchedSeriesCount(),
-        userMediaDao.observeRatedCount(),
-        userMediaDao.observePerfectRatedCount(RatingScale.MAX),
-        userMediaDao.observeLikedCount(),
-    ) { movies, series, ratings, perfect, likes ->
-        BadgeStats(
-            moviesWatched = movies,
-            seriesWatched = series,
-            totalRatings = ratings,
-            perfectRatings = perfect,
-            totalLikes = likes,
-        )
-    }
-
     private suspend fun snapshot(name: String): ProfileShare {
-        val unlockedIds = badgeDao.observeAll().first().map { it.badgeId }
-        val points = BadgesCatalog.pointsOf(unlockedIds)
         return ProfileShare(
             name = name,
-            points = points,
-            level = BadgeLevels.levelFor(points).id,
             stats = observeStats().first(),
-            badgeIds = unlockedIds,
             createdAtMillis = System.currentTimeMillis(),
             // A picked picture travels downsized (see snapshotAvatar); a remote
             // portrait (the web's ImgBB form) travels as itself through the codec.
@@ -626,9 +535,6 @@ class ProfileRepositoryImpl @Inject constructor(
     }.getOrNull()?.takeIf { it.length <= MAX_SNAPSHOT_AVATAR_CHARS }
 
     private companion object {
-        /** The web's `old_school` criterion: released before 1990. */
-        const val CLASSIC_MOVIE_BEFORE = "1990-01-01"
-
         const val MAX_SNAPSHOT_REVIEW_CHARS = 500
 
         /** Snapshot avatars freeze at this size — a portrait, not a photograph. */

@@ -286,10 +286,8 @@ object SmartListQuery {
         val memberOfListId: Long? = null,
         /** One show's episodes; an episode scope only. */
         val showId: Long? = null,
-        /** «أنمي فقط»: effective anime over the stored raw origin (Card 7). */
+        /** «أنمي فقط»: Japanese anime over the stored raw origin. */
         val animeOnly: Boolean = false,
-        /** The local «include donghua» setting the anime rule reads (D1). */
-        val includeDonghua: Boolean = false,
         /** The instant the «خلال … يوم» windows are measured back from; the caller owns the clock. */
         val nowMillis: Long = 0L,
         val hideAdult: Boolean = true,
@@ -448,31 +446,15 @@ object SmartListQuery {
         // «أي من الأنواع»: `'%1,18,35,%'.contains(',18,')` on the comma-separated id list, once per
         // id and ORed. An unknown genre (NULL) cannot match, which is the honest answer; several
         // ids mean "one of these", never "all of them".
-        // «أنمي فقط» (Card 7): genre 16 ∧ (JP/ja, plus CN/zh and KR/ko when donghua is
-        // included) over the row's stored raw origin — the SQL twin of AnimeClassification.
-        // Unknown origin never matches, exactly like an unknown genre.
+        // «أنمي فقط»: genre 16 ∧ (origin JP or original language ja) over the row's stored
+        // raw origin — the SQL twin of AnimeClassification. Unknown origin never matches.
         if (params.animeOnly) {
             require(!episodes) { "An anime rule belongs to a works scope" }
-            val countries = if (params.includeDonghua) {
-                listOf("JP", "CN", "KR")
-            } else {
-                listOf("JP")
-            }
-            val languages = if (params.includeDonghua) {
-                listOf("ja", "zh", "ko")
-            } else {
-                listOf("ja")
-            }
-            val countryRule = countries.map { country ->
-                args += country
-                "instr(',' || COALESCE(m.originCountries, '') || ',', ',' || ? || ',') > 0"
-            }.joinToString(" OR ")
-            val languageRule = languages.map { language ->
-                args += language
-                "m.originalLanguage = ?"
-            }.joinToString(" OR ")
+            args += "JP"
+            args += "ja"
             conditions += "(instr(',' || COALESCE(m.genreIds, '') || ',', ',16,') > 0 " +
-                "AND ($countryRule OR $languageRule))"
+                "AND (instr(',' || COALESCE(m.originCountries, '') || ',', ',' || ? || ',') > 0 " +
+                "OR m.originalLanguage = ?))"
         }
         if (params.genreIds.isNotEmpty()) {
             val anyOf = params.genreIds.map {

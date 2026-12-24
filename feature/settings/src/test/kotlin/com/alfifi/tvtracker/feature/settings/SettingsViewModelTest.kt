@@ -17,8 +17,6 @@ import com.alfifi.tvtracker.core.domain.model.WebImportReport
 import com.alfifi.tvtracker.core.domain.model.WebImportSource
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
-import com.alfifi.tvtracker.core.domain.repository.LibraryMaintenanceRepository
-import com.alfifi.tvtracker.core.domain.repository.LocalDataWiper
 import com.alfifi.tvtracker.core.domain.repository.TitleLocalizationRepository
 import com.alfifi.tvtracker.core.domain.repository.TmdbLanguageStore
 import com.alfifi.tvtracker.core.domain.repository.WebExportRepository
@@ -26,13 +24,6 @@ import com.alfifi.tvtracker.core.domain.repository.WebImportRepository
 import com.alfifi.tvtracker.core.testing.fake.FakeContext
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.google.common.truth.Truth.assertThat
-import com.zaki.dynamic.core.controller.ThemeController
-import com.zaki.dynamic.core.model.ThemeId
-import com.zaki.dynamic.core.model.ThemeMode
-import com.zaki.dynamic.core.model.ThemeSelection
-import com.zaki.dynamic.core.persistance.ThemeStore
-import com.zaki.dynamic.core.provider.SystemThemeProvider
-import com.zaki.dynamic.core.registry.DefaultThemeRegistryFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -41,13 +32,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.After
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
@@ -68,20 +57,12 @@ class SettingsViewModelTest {
 
     private val context = FakeContext()
     private val preferences = AppPreferencesStore(context)
-    private val themeController = testThemeController()
     private val accounts = FakeAccounts()
     private val backups = FakeBackups()
     private val exporter = FakeExporter()
     private val importer = FakeImporter()
     private val localizer = FakeLocalizer()
-    private val maintenance = FakeMaintenance()
     private val languageStore = FakeLanguageStore()
-    private val localDataWiper = FakeLocalDataWiper()
-
-    @Before
-    fun shippedDefaults() {
-        runBlocking { preferences.reset() }
-    }
 
     /**
      * Every view model a test starts, closed when the test ends.
@@ -110,15 +91,12 @@ class SettingsViewModelTest {
 
     private fun viewModel() = SettingsViewModel(
         preferences = preferences,
-        themeController = themeController,
         accounts = accounts,
         backups = backups,
         exporter = exporter,
         importer = importer,
         localizer = localizer,
-        maintenance = maintenance,
         languageStore = languageStore,
-        localDataWiper = localDataWiper,
         context = context,
     ).also { started += it }
 
@@ -366,44 +344,6 @@ class SettingsViewModelTest {
         assertThat(languageStore.updates.value).isEmpty()
     }
 
-    @Test
-    fun `the wipe confirmation is requested, cancelled and then executed`() = runTest(testDispatcher) {
-        preferences.setTitleLanguage("en")
-        val viewModel = viewModel()
-
-        viewModel.requestWipe()
-        assertThat(viewModel.awaitState { it.confirmingWipe }.confirmingWipe).isTrue()
-
-        viewModel.cancelWipe()
-        assertThat(viewModel.awaitState { !it.confirmingWipe }.confirmingWipe).isFalse()
-
-        viewModel.confirmWipe()
-        val wiped = viewModel.awaitState { it.message == SettingsMessage.Wiped }
-        assertThat(wiped.confirmingWipe).isFalse()
-        assertThat(accounts.loggedOut).isTrue()
-        assertThat(maintenance.clears).isEqualTo(1)
-        assertThat(localDataWiper.wipes).isEqualTo(1)
-        assertThat(preferences.preferences.first().titleLanguage).isEqualTo("ar")
-    }
-
-    private fun testThemeController(): ThemeController {
-        val registry = DefaultThemeRegistryFactory.createWithDefaults()
-        val base = registry.families().first()
-        registry.registerFamily(base.copy(id = ThemeId(TEST_THEME_ID), displayName = "Test"))
-        return ThemeController(
-            registry = registry,
-            store = object : ThemeStore {
-                override suspend fun load(): ThemeSelection = ThemeSelection(ThemeMode.SYSTEM)
-
-                override suspend fun save(selection: ThemeSelection) = Unit
-            },
-            system = object : SystemThemeProvider {
-                override fun isSystemDark(): Boolean = false
-            },
-            defaultThemeId = ThemeId(TEST_THEME_ID),
-        )
-    }
-
     private class FakeAccounts : CloudAccountRepository {
 
         override val session = MutableStateFlow<CloudSession?>(SESSION)
@@ -521,15 +461,6 @@ class SettingsViewModelTest {
         }
     }
 
-    private class FakeMaintenance : LibraryMaintenanceRepository {
-
-        var clears = 0
-
-        override suspend fun clearAll() {
-            clears++
-        }
-    }
-
     private class FakeLanguageStore : TmdbLanguageStore {
 
         val updates = MutableStateFlow<List<Pair<String, String>>>(emptyList())
@@ -541,15 +472,6 @@ class SettingsViewModelTest {
 
     private companion object {
         const val POLL_INTERVAL_MILLIS = 50L
-        const val TEST_THEME_ID = "test-theme"
         val SESSION = CloudSession(username = "ammar", encryptionKey = "hash", syncCode = 175L)
-    }
-}
-
-private class FakeLocalDataWiper : LocalDataWiper {
-    var wipes = 0
-
-    override suspend fun wipeAllLocalData() {
-        wipes++
     }
 }

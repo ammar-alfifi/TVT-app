@@ -320,9 +320,8 @@ internal class BrowseRemoteMediator(
     }
 
     /**
-     * The one isolation predicate, in both directions: default surfaces keep non-anime only.
-     * Inside the anime scope an optional origin country narrows further — the same rule the
-     * server query applies, kept locally so the trending/windowed modes honour it too.
+     * The one isolation predicate, in both directions: default surfaces keep non-anime only,
+     * the Anime scope keeps Japanese anime only.
      */
     private fun passesAnimeScope(summary: MediaSummary?): Boolean {
         // A missing card (localization failed) has no origin to classify: it reads as non-anime.
@@ -331,26 +330,9 @@ internal class BrowseRemoteMediator(
                 genreIds = card.genreIds,
                 originCountries = card.originCountries,
                 originalLanguage = card.originalLanguage,
-                includeDonghua = filters.includeDonghuaInAnime,
             )
         } ?: false
-        val countryOk = filters.animeCountry?.let { country ->
-            // The belt is the country *or its companion language*: a card whose payload
-            // carries no origin list but `originalLanguage = ja` is still Japanese anime.
-            val companionLanguage = mapOf(
-                "JP" to "ja",
-                "CN" to "zh",
-                "KR" to "ko",
-            )[country.uppercase()]
-            summary?.let { card ->
-                val originMatches =
-                    card.originCountries.any { it.equals(country, ignoreCase = true) }
-                val languageMatches = companionLanguage != null &&
-                    card.originalLanguage.equals(companionLanguage, ignoreCase = true)
-                originMatches || languageMatches
-            } ?: false
-        } ?: true
-        return if (filters.animeOnly) anime && countryOk else !anime
+        return if (filters.animeOnly) anime else !anime
     }
 
     /**
@@ -470,18 +452,10 @@ internal class BrowseRemoteMediator(
 
     /** One discover query floored to the upcoming window. */
     private suspend fun windowed(page: Int, sortBy: String, floor: LocalDate): TmdbPagedResponse {
-        // Donghua-off anime narrowing must cover both sides of the OR predicate: a
-        // language-only query misses JP-origin non-ja works. Two queries, merged locally
-        // (the local predicate remains the judge); a chosen country stays a single query.
+        // The anime predicate is an OR over (ja language, JP origin): two queries merged
+        // locally cover both sides, and the local predicate stays the judge.
         val narrowQueries: List<Pair<String?, String?>> =
-            if (filters.animeOnly && !filters.includeDonghuaInAnime && filters.animeCountry == null) {
-                listOf("ja" to null, null to "JP")
-            } else {
-                listOf(
-                    (if (filters.animeOnly && !filters.includeDonghuaInAnime) "ja" else null) to
-                        filters.animeCountry.takeIf { filters.animeOnly },
-                )
-            }
+            if (filters.animeOnly) listOf("ja" to null, null to "JP") else listOf(null to null)
         val responses = narrowQueries.map { (language, originCountry) ->
             tmdbApi.discover(
                 kind = filters.kind.raw,
@@ -539,37 +513,12 @@ internal class BrowseRemoteMediator(
     }
 
     /**
-     * The pure-anime discover (Card 2 item 4). A chosen country is a single
-     * `with_origin_country` query. Otherwise: donghua off — one live-proven server query
-     * (`with_genres=16&with_original_language=ja`); donghua on — the three language queries for
-     * the same page, merged by the payload's own `popularity` into one global order and
-     * de-duplicated by TMDB id — the per-language pages advance together, so the merged page
-     * never repeats a title across loads.
+     * The pure-anime discover (Card 2 item 4): Japanese anime only, one live-proven query per
+     * side of the OR predicate (`with_original_language=ja`, `with_origin_country=JP`), merged
+     * by popularity and de-duplicated by TMDB id so pages never repeat a title across loads.
      */
     private suspend fun animeDiscover(page: Int): TmdbPagedResponse {
-        // A chosen country (the grid filter sheet) is one server query on its own:
-        // `with_origin_country` decides, so no language merge is needed or wanted.
-        val country = filters.animeCountry
-        val queries: List<Pair<String?, String?>> = if (country != null) {
-            listOf(null to country)
-        } else {
-            // Both sides of the classification OR: a language-only server narrowing never
-            // fetches JP-origin non-ja works (and vice versa), so the two query families
-            // union here and the local predicate stays the judge. De-duplication below
-            // absorbs the overlap.
-            val languages = if (filters.includeDonghuaInAnime) {
-                listOf("ja", "zh", "ko")
-            } else {
-                listOf("ja")
-            }
-            val countries = if (filters.includeDonghuaInAnime) {
-                listOf("JP", "CN", "KR")
-            } else {
-                listOf("JP")
-            }
-            languages.map { language -> language to null } +
-                countries.map { country -> null to country }
-        }
+        val queries = listOf<Pair<String?, String?>>("ja" to null, null to "JP")
         val responses = queries.map { (language, originCountry) ->
             tmdbApi.discover(
                 kind = filters.kind.raw,
@@ -587,12 +536,9 @@ internal class BrowseRemoteMediator(
                 withOriginCountry = originCountry,
             )
         }
-        if (responses.size == 1) return responses.single()
         val merged = mergedSorted(
             responses.flatMap { it.results }.distinctBy { it.id },
         )
-        // The longest language bounds pagination: the shortest (say zh with two pages) must not
-        // truncate the Japanese tail — its later pages simply answer empty.
         val totalPages = responses.mapNotNull { it.totalPages }.maxOrNull()
         return TmdbPagedResponse(
             page = page,

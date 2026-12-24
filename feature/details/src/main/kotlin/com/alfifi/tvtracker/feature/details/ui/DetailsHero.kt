@@ -244,7 +244,6 @@ private fun HeroInfo(
             genreIds = details.genres.map { it.id },
             originCountries = details.originCountries,
             originalLanguage = details.originalLanguage,
-            includeDonghua = state.includeDonghuaInAnime,
         )
         if (isAnime) {
             Text(

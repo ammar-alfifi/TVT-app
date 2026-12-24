@@ -44,14 +44,7 @@ class SearchViewModelTest {
     private val repository = FakeSearchRepository()
     private val preferences = FakeSearchPreferences()
 
-    private fun fakePreferences() =
-        object : com.alfifi.tvtracker.core.common.preference.AppPreferencesSource {
-            override val preferences = kotlinx.coroutines.flow.flowOf(
-                com.alfifi.tvtracker.core.common.preference.AppPreferences(),
-            )
-        }
-
-    private fun viewModel() = SearchViewModel(repository, preferences, fakePreferences())
+    private fun viewModel() = SearchViewModel(repository, preferences)
 
     @Test
     fun `a late answer never rewrites what the user has typed since`() = runTest(testDispatcher) {

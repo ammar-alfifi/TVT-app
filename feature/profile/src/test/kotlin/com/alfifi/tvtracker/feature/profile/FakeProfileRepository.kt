@@ -1,9 +1,5 @@
 package com.alfifi.tvtracker.feature.profile
 
-import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
-import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
-import com.alfifi.tvtracker.core.domain.model.BadgeStats
-import com.alfifi.tvtracker.core.domain.model.BadgeTier
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.PreparedProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
@@ -12,7 +8,6 @@ import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
 import com.alfifi.tvtracker.core.domain.model.SharedCloudProfile
-import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.domain.model.WebImportReport
 import com.alfifi.tvtracker.core.domain.repository.ProfileRepository
@@ -27,14 +22,9 @@ internal class FakeProfileRepository : ProfileRepository {
 
     val profile = MutableStateFlow(UserProfile())
     val stats = MutableStateFlow(ProfileStats())
-    val badgeStats = MutableStateFlow(BadgeStats())
-    val badges = MutableStateFlow<List<UnlockedBadge>>(emptyList())
     val dashboard = MutableStateFlow(ProfileDashboard())
 
     val saved = mutableListOf<String?>()
-    val checkCount = MutableStateFlow(0)
-    var earned: List<BadgeDefinition> = emptyList()
-    var badgeStatsFailure: Throwable? = null
     var profileFailure: Throwable? = null
     var saveFailure: Throwable? = null
     var saveGate: CompletableDeferred<Unit>? = null
@@ -42,7 +32,6 @@ internal class FakeProfileRepository : ProfileRepository {
 
     /** Set to emit the current stats once and then fail, the way a stream dying mid-collection does. */
     var statsFailureAfterEmit: Throwable? = null
-    var badgesFailure: Throwable? = null
     var dashboardFailure: Throwable? = null
     var link = "https://shownow.pages.dev/profile?data=payload"
     var sharedName = ""
@@ -71,24 +60,9 @@ internal class FakeProfileRepository : ProfileRepository {
         emitAll(stats)
     }
 
-    override fun observeBadgeStats(): Flow<BadgeStats> = flow {
-        badgeStatsFailure?.let { throw it }
-        emitAll(badgeStats)
-    }
-
-    override fun observeBadges(): Flow<List<UnlockedBadge>> = flow {
-        badgesFailure?.let { throw it }
-        emitAll(badges)
-    }
-
     override fun observeDashboard(): Flow<ProfileDashboard> = flow {
         dashboardFailure?.let { throw it }
         emitAll(dashboard)
-    }
-
-    override suspend fun checkBadges(): List<BadgeDefinition> {
-        checkCount.value += 1
-        return earned
     }
 
     override suspend fun updateProfile(imageUrl: String?) {
@@ -139,9 +113,3 @@ internal class FakeProfileRepository : ProfileRepository {
         return importReport
     }
 }
-
-internal fun unlockedBadge(badgeId: String, unlockedAt: Long = 1L) = UnlockedBadge(
-    badgeId = badgeId,
-    tier = BadgesCatalog.byId(badgeId)?.tier ?: BadgeTier.BRONZE,
-    unlockedAt = unlockedAt,
-)

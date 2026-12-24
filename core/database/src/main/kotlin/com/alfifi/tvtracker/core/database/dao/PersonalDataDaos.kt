@@ -6,7 +6,6 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
-import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
@@ -565,29 +564,6 @@ interface FavoritePersonDao {
 
     @Query("DELETE FROM favorite_people WHERE personId = :personId")
     suspend fun remove(personId: Long)
-}
-
-/** Badge unlock ledger. */
-@Dao
-interface BadgeDao {
-
-    @Query("SELECT * FROM badges ORDER BY unlockedAt DESC")
-    fun observeAll(): Flow<List<BadgeEntity>>
-
-    @Query("SELECT COUNT(*) FROM badges")
-    fun observeCount(): Flow<Int>
-
-    @Query("SELECT badgeId FROM badges")
-    fun observeIds(): Flow<List<String>>
-
-    @Upsert
-    suspend fun upsert(entity: BadgeEntity)
-
-    @Query("SELECT * FROM badges WHERE badgeId = :badgeId LIMIT 1")
-    suspend fun get(badgeId: String): BadgeEntity?
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAll(badges: List<BadgeEntity>)
 }
 
 /** The read side of [ListFolderDao]: every way the folder tree is observed or looked up. */

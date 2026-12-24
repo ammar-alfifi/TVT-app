@@ -10,11 +10,6 @@
     <string name="state_error_fallback">تأكد من اتصالك ثم أعد المحاولة</string>
     <string name="state_retry">إعادة المحاولة</string>
 
-    <!-- Badges -->
-    <string name="badge_unlocked">محققة</string>
-    <string name="badge_unlocked_on">محققة · %1$s</string>
-    <string name="badge_points">النقاط: %1$d</string>
-
     <!-- Library card state -->
     <string name="card_rating_desc">تقييمك %1$s من 10</string>
     <string name="card_long_press_actions">إجراءات إضافية</string>
@@ -86,19 +81,5 @@
     <string name="date_day_fri">ج</string>
     <string name="date_day_sat">س</string>
     <string name="date_day_sun">ح</string>
-    <!-- Rating share -->
-    <string name="rating_share_title">مشاركة التقييم</string>
-    <string name="rating_share_share">مشاركة</string>
-    <string name="rating_share_copy">نسخ النص</string>
-    <string name="rating_share_copied">نُسخ النص</string>
-    <string name="rating_share_close">إغلاق</string>
-    <string name="rating_share_my_rating">تقييمي: %1$s من 10</string>
-    <string name="rating_share_imdb">IMDb %1$s</string>
-    <string name="rating_share_episode_rating">تقييمك للحلقة: %1$s من 10</string>
-    <string name="rating_share_episode_code">الموسم %1$d · الحلقة %2$d</string>
-    <string name="rating_share_movie">فيلم</string>
-    <string name="rating_share_series">مسلسل</string>
-    <string name="rating_share_separator">" · "</string>
-    <string name="card_share_rating">مشاركة التقييم</string>
     <string name="card_review_desc">مراجعة: %1$s</string>
 </resources>

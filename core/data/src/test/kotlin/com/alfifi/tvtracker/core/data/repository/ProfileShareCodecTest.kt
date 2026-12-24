@@ -189,12 +189,10 @@ class ProfileShareCodecTest {
         val decoded = ProfileShareCodec.decode(payload)
 
         assertThat(decoded?.name).isEqualTo("أمّار")
-        // The wire claimed 150 points at «محترف»; the codec derives both from the badge list
-        // (10 + 100 + 10 + 15 + 50), so the hero can never disagree with the grid below it.
-        assertThat(decoded?.points).isEqualTo(185)
-        assertThat(decoded?.level).isEqualTo("pro")
-        assertThat(decoded?.badgeIds).hasSize(5)
-        assertThat(decoded?.stats?.badges).isEqualTo(5)
+        // Legacy points/level/badge keys on the wire are ignored; the counters still decode.
+        assertThat(decoded?.stats?.watched).isEqualTo(12)
+        assertThat(decoded?.stats?.rated).isEqualTo(7)
+        assertThat(decoded?.stats?.episodes).isEqualTo(44)
     }
 
     @OptIn(ExperimentalEncodingApi::class)
@@ -206,39 +204,21 @@ class ProfileShareCodecTest {
         val decoded = ProfileShareCodec.decode(payload)
 
         assertThat(decoded?.name).isEqualTo("A")
-        // Points are derived from the badge list, which this payload does not carry — the
-        // wire's claimed 5 is not trusted.
-        assertThat(decoded?.points).isEqualTo(0)
-        assertThat(decoded?.level).isEqualTo("beginner")
-        assertThat(decoded?.badgeIds).isEmpty()
+        assertThat(decoded?.stats).isEqualTo(ProfileStats())
     }
 
     @OptIn(ExperimentalEncodingApi::class)
     @Test
-    fun `a crafted payload cannot invent points, badges or negative counters`() {
+    fun `a crafted payload cannot carry negative counters or legacy badge fields`() {
         val json = """{"n":"X","p":999999,"l":"legend","w":-5,"r":-1,"q":-1,"k":-1,""" +
-            """"s":-1,"e":-1,"g":999,"b":["watch_100_movies","watch_100_movies"," cloud_sync ","nope",""]}"""
+            """"s":-1,"e":-1,"g":999,"b":["watch_100_movies"]}"""
         val payload = Base64.UrlSafe.encode(json.encodeToByteArray())
 
         val decoded = ProfileShareCodec.decode(payload)
 
-        assertThat(decoded?.points).isEqualTo(150)
-        assertThat(decoded?.level).isEqualTo("pro")
-        assertThat(decoded?.badgeIds).containsExactly("watch_100_movies", "cloud_sync").inOrder()
-        assertThat(decoded?.stats?.badges).isEqualTo(2)
         assertThat(decoded?.stats?.watched).isEqualTo(0)
         assertThat(decoded?.stats?.rated).isEqualTo(0)
         assertThat(decoded?.stats?.episodes).isEqualTo(0)
-    }
-
-    @Test
-    fun `encoding derives points and level instead of trusting the snapshot`() {
-        val lying = sampleShare().copy(points = 9_999, level = "legend")
-
-        val decoded = ProfileShareCodec.decode(ProfileShareCodec.encode(lying))
-
-        assertThat(decoded?.points).isEqualTo(145)
-        assertThat(decoded?.level).isEqualTo("expert")
     }
 
     @Test
@@ -295,15 +275,10 @@ class ProfileShareCodecTest {
         assertThat(decoded?.name).isEqualTo("أمّار")
     }
 
-    private fun jsonFor(name: String): String = """{"n":"$name","p":150,"l":"محترف"}"""
+    private fun jsonFor(name: String): String = """{"n":"$name","w":12}"""
 
-    // A canonical snapshot: points and level are what the badge list earns
-    // (100 + 15 + 15 + 15 = 145 → expert) and the badge counter is the list's size, so the
-    // fixture round-trips through the codec's normalization unchanged.
     private fun sampleShare() = ProfileShare(
         name = "أمّار",
-        points = 145,
-        level = "expert",
         stats = ProfileStats(
             watched = 12,
             rated = 7,
@@ -311,8 +286,6 @@ class ProfileShareCodecTest {
             liked = 5,
             lists = 2,
             episodes = 44,
-            badges = 4,
         ),
-        badgeIds = listOf("watch_100_movies", "harsh_critic", "first_list", "favorite_actor"),
     )
 }

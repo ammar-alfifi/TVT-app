@@ -257,7 +257,6 @@
     <string name="details_share_title">مشاركة العمل</string>
     <string name="details_share_image_action">مشاركة الصورة</string>
     <string name="details_share_save_image">حفظ الصورة</string>
-    <string name="details_share_text_action">مشاركة النص</string>
     <string name="details_share_copy_text">نسخ النص</string>
     <string name="details_share_copied">نُسخ النص والرابط.</string>
     <string name="details_share_saved">حُفظت الصورة في المعرض.</string>
@@ -372,6 +371,4 @@
     <string name="details_season_specials">حلقات خاصة</string>
     <string name="details_share_rating_sheet">مشاركة التقييمات</string>
     <string name="details_share_season_ratings">مشاركة تقييمات المواسم</string>
-    <string name="details_share_episode_rating_action">مشاركة التقييم</string>
-    <string name="details_share_episode_rating_desc">مشاركة تقييم الموسم %1$d · الحلقة %2$d</string>
 </resources>

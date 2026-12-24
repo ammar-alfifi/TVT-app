@@ -18,7 +18,6 @@ import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.network.TmdbLanguage
 import com.alfifi.tvtracker.core.network.api.TmdbApi
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -49,7 +48,6 @@ class SmartListCatalogSource @Inject constructor(
     private val ratingsRepository: RatingsRepository,
     private val transactionRunner: TransactionRunner,
     private val clock: Clock,
-    private val appPreferences: com.alfifi.tvtracker.core.common.preference.AppPreferencesSource,
 ) {
 
     /** One fetch at a time: two screens opening the same list must not request page 3 twice. */
@@ -71,24 +69,18 @@ class SmartListCatalogSource @Inject constructor(
         return mutex.withLock { fetchLocked(definition, sort) }
     }
 
-    /** The local «include donghua» setting the anime fetch narrowing reads (Card 7 follow-up). */
-    private suspend fun includeDonghua(): Boolean = runCatchingCancellable {
-        appPreferences.preferences.first().includeDonghuaInAnime
-    }.getOrDefault(false)
-
     @Suppress("ReturnCount") // two failure exits (network, proxy) and one result; each is clear.
     private suspend fun fetchLocked(
         definition: SmartListDefinition,
         sort: SmartListSort,
     ): SmartListCatalogResult {
-        val donghua = includeDonghua()
-        val label = labelFor(definition, sort, donghua)
+        val label = labelFor(definition, sort)
         val page = (browseDao.maxOrderIndex(label) ?: 0) + 1
         val now = clock.millis()
         val fetched = mutableListOf<FetchedKind>()
         try {
             SmartListCatalogRules.kindsOf(definition.scope).forEach { kind ->
-                val params = SmartListCatalogRules.discoverParams(definition.conditions, kind, donghua)
+                val params = SmartListCatalogRules.discoverParams(definition.conditions, kind)
                 val order = SmartListCatalogRules.order(kind, sort)
                 val response = tmdbApi.discover(
                     kind = kind.raw,
@@ -171,7 +163,7 @@ class SmartListCatalogSource @Inject constructor(
     }
 
     /**
-     * The storage label of one fetch: `smart|<hash>|v=1`, never colliding with `browse|`.
+     * The storage label of one fetch: `smart|<hash>|v=2`, never colliding with `browse|`.
      *
      * It names the **fetch**, not the definition: scope, the filters TMDB is actually asked for and
      * the order the page arrives in. A new schema version or a personal rule changes the results,
@@ -180,8 +172,7 @@ class SmartListCatalogSource @Inject constructor(
     fun labelFor(
         definition: SmartListDefinition,
         sort: SmartListSort = SmartListSort.RELEVANCE,
-        includeDonghua: Boolean = false,
-    ): String = SmartListCatalogRules.labelFor(definition, sort, includeDonghua)
+    ): String = SmartListCatalogRules.labelFor(definition, sort)
 
     /** One page of one kind, and whether TMDB has anything after it. */
     private data class FetchedKind(val summaries: List<MediaSummary>, val endReached: Boolean)
@@ -276,7 +267,6 @@ internal object SmartListCatalogRules {
     fun discoverParams(
         conditions: SmartListConditions,
         kind: MediaKind,
-        includeDonghua: Boolean = false,
     ): DiscoverParams {
         val year = conditions.singleYear()
         val floor = conditions.yearFloor()
@@ -292,12 +282,9 @@ internal object SmartListCatalogRules {
             } else {
                 conditions.genreIds.sorted().distinct().joinToString("|").takeIf { it.isNotEmpty() }
             },
-            // The anime rule narrows to Japanese only while donghua is off; with it on, the
-            // fetch must not pre-filter zh/ko away — the SQL rule decides, over genre 16.
-            // The narrowing rides origin country, not language: classification is an OR over
-            // (JP origin, ja language), and a language-only narrowing never fetches JP works
-            // in another language. The SQL rule stays the judge either way.
-            withOriginCountry = "JP".takeIf { conditions.animeOnly && !includeDonghua },
+            // The anime rule narrows to Japanese origin; the SQL rule stays the judge and the
+            // language-side query in the fetch covers JP works whose origin list is absent.
+            withOriginCountry = "JP".takeIf { conditions.animeOnly },
             releaseYear = year.takeIf { kind == MediaKind.MOVIE },
             airYear = year.takeIf { kind == MediaKind.SERIES },
             releaseDateGte = floor.takeIf { kind == MediaKind.MOVIE },
@@ -326,7 +313,6 @@ internal object SmartListCatalogRules {
     fun labelFor(
         definition: SmartListDefinition,
         sort: SmartListSort = SmartListSort.RELEVANCE,
-        includeDonghua: Boolean = false,
     ): String {
         val shape = buildString {
             append(definition.scope.raw)
@@ -335,7 +321,7 @@ internal object SmartListCatalogRules {
             append("|lang=").append(TmdbLanguage.title)
             append("|poster=").append(TmdbLanguage.poster)
             kindsOf(definition.scope).forEach { kind ->
-                val params = discoverParams(definition.conditions, kind, includeDonghua)
+                val params = discoverParams(definition.conditions, kind)
                 val order = order(kind, sort)
                 append('|').append(kind.raw)
                 // One call's filters, in a fixed order; a null and a missing value read the same.
@@ -360,7 +346,7 @@ internal object SmartListCatalogRules {
         // Version policy: bump this number whenever the digest shape above changes, so rows
         // fetched under an older shape are never served as this shape's page (owner-decided,
         // same rule as BrowseFilters.label).
-        return "smart|${digest.take(HASH_CHARS)}|v=1"
+        return "smart|${digest.take(HASH_CHARS)}|v=2"
     }
 
     /** `releaseYear`'s twin for series: TMDB's own integer year filter. */

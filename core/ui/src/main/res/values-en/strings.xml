@@ -10,11 +10,6 @@
     <string name="state_error_fallback">Check your connection and try again</string>
     <string name="state_retry">Try again</string>
 
-    <!-- Badges -->
-    <string name="badge_unlocked">Unlocked</string>
-    <string name="badge_unlocked_on">Unlocked · %1$s</string>
-    <string name="badge_points">Points: %1$d</string>
-
     <!-- Library card state -->
     <string name="card_rating_desc">Your rating %1$s out of 10</string>
     <string name="card_long_press_actions">Additional actions</string>
@@ -86,19 +81,5 @@
     <string name="date_day_fri">F</string>
     <string name="date_day_sat">S</string>
     <string name="date_day_sun">S</string>
-    <!-- Rating share -->
-    <string name="rating_share_title">Share rating</string>
-    <string name="rating_share_share">Share</string>
-    <string name="rating_share_copy">Copy text</string>
-    <string name="rating_share_copied">Text copied</string>
-    <string name="rating_share_close">Close</string>
-    <string name="rating_share_my_rating">My rating: %1$s of 10</string>
-    <string name="rating_share_imdb">IMDb %1$s</string>
-    <string name="rating_share_episode_rating">Your episode rating: %1$s of 10</string>
-    <string name="rating_share_episode_code">Season %1$d · Episode %2$d</string>
-    <string name="rating_share_movie">Movie</string>
-    <string name="rating_share_series">Series</string>
-    <string name="rating_share_separator">" · "</string>
-    <string name="card_share_rating">Share rating</string>
     <string name="card_review_desc">Review: %1$s</string>
 </resources>

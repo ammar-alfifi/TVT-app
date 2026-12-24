@@ -138,7 +138,6 @@ internal fun CustomListDetailContent(
     onSavePersonal: (ListItem, Double?, Boolean, String?) -> Unit,
     onRatingDismiss: () -> Unit,
     onShareDismiss: () -> Unit,
-    onShareItem: (ListItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -170,7 +169,6 @@ internal fun CustomListDetailContent(
         },
         onToggleCover = onToggleCover,
         onHide = onHideItem,
-        onShare = onShareItem,
     )
     val header = listHeaderData(state)
 

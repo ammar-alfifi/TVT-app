@@ -21,7 +21,7 @@ import com.alfifi.tvtracker.core.common.extension.firstCodePointOrPlaceholder
  * judged at thumbnail size in a chat: the owner's poster art runs full-bleed across the top
  * (one row on the square, a 2×2 grid on the story) and dissolves into a deep gradient, the
  * avatar straddles that dissolve, then one huge name and one human sentence built from the
- * owner's real counts — nothing else competes with them: no counters, no badges, no zeros.
+ * owner's real counts — nothing else competes with them: no counters, no zeros.
  * The brand signs the bottom in two lines, lifted clear of the story reply box. A profile
  * with nothing rated yet has no poster band; ghost poster tiles carry the same stack over
  * the gradient. This is an original implementation of

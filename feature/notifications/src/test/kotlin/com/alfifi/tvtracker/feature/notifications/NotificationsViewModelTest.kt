@@ -5,16 +5,13 @@ import com.alfifi.tvtracker.core.domain.notification.EventKey
 import com.alfifi.tvtracker.core.domain.notification.EventPayload
 import com.alfifi.tvtracker.core.domain.notification.EventTarget
 import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
-import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
 import com.alfifi.tvtracker.core.domain.notification.NotificationEvent
 import com.alfifi.tvtracker.core.domain.notification.NotificationKind
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import com.alfifi.tvtracker.core.domain.notification.NotificationRepository
 import com.alfifi.tvtracker.core.domain.notification.NotificationScanSummary
 import com.alfifi.tvtracker.core.domain.notification.PendingNotification
-import com.alfifi.tvtracker.core.domain.notification.TestNotificationResult
 import com.alfifi.tvtracker.core.notifications.NotificationSchedule
-import com.alfifi.tvtracker.core.notifications.NotificationTestSender
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +35,7 @@ class NotificationsViewModelTest {
     private val fake = FakeNotifications()
     private val schedule = FakeSchedule()
 
-    private fun viewModel() = NotificationsViewModel(fake, schedule, fake)
+    private fun viewModel() = NotificationsViewModel(fake, schedule)
 
     @Test
     fun `starts from the stored preferences`() = runTest {
@@ -68,28 +65,6 @@ class NotificationsViewModelTest {
         advanceUntilIdle()
         assertEquals(DeliveryTime.BEFORE_180, fake.preferences.value.deliveryTime)
         assertTrue(fake.preferences.value.enabled)
-    }
-
-    @Test
-    fun `the test button reports the real outcome`() = runTest {
-        val viewModel = viewModel()
-        advanceUntilIdle()
-        fake.testResult = TestNotificationResult.Posted
-        viewModel.sendTest()
-        advanceUntilIdle()
-        assertFalse(viewModel.uiState.value.busy)
-        assertEquals(1, fake.testCalls)
-    }
-
-    @Test
-    fun `a manual check while notifications are off does not call the schedule`() = runTest {
-        fake.preferences.value = NotificationPreferences(enabled = false)
-        val viewModel = viewModel()
-        advanceUntilIdle()
-        viewModel.checkNow()
-        advanceUntilIdle()
-        assertFalse(viewModel.uiState.value.busy)
-        assertEquals(0, schedule.checks)
     }
 
     @Test
@@ -195,25 +170,12 @@ class NotificationsViewModelTest {
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.exactAlarmsPermitted)
     }
-
-    @Test
-    fun `a manual check that fails is not reported as success`() = runTest {
-        val viewModel = viewModel()
-        advanceUntilIdle()
-        schedule.checkResult = NotificationCheckResult.Failed
-        viewModel.checkNow()
-        advanceUntilIdle()
-        assertFalse(viewModel.uiState.value.busy)
-        assertEquals(1, schedule.checks)
-    }
 }
 
-private class FakeNotifications : NotificationRepository, NotificationTestSender {
+private class FakeNotifications : NotificationRepository {
 
     val preferences = MutableStateFlow(NotificationPreferences())
     val follows = MutableStateFlow<List<FollowedTitle>>(emptyList())
-    var testResult: TestNotificationResult = TestNotificationResult.Posted
-    var testCalls = 0
     var pending: List<PendingNotification> = emptyList()
 
     override fun observePreferences(): Flow<NotificationPreferences> = preferences
@@ -238,22 +200,14 @@ private class FakeNotifications : NotificationRepository, NotificationTestSender
     override suspend fun scan(force: Boolean): NotificationScanSummary =
         NotificationScanSummary(0, 0, null)
 
-    override suspend fun createTestEvent(): NotificationEvent = outOfScope()
-
-    override suspend fun send(): TestNotificationResult {
-        testCalls++
-        return testResult
-    }
-
-    private fun outOfScope(): Nothing = error("not used by NotificationsViewModelTest")
+    override suspend fun createTestEvent(): NotificationEvent =
+        error("not used by NotificationsViewModelTest")
 }
 
 private class FakeSchedule : NotificationSchedule {
 
     val synced = mutableListOf<NotificationPreferences>()
     val deliveries = mutableListOf<Long>()
-    var checkResult: NotificationCheckResult = NotificationCheckResult.Success(0, 0)
-    var checks = 0
     var exactPermitted = true
 
     override fun exactAlarmsPermitted(): Boolean = exactPermitted
@@ -267,9 +221,4 @@ private class FakeSchedule : NotificationSchedule {
     }
 
     override fun cancel() = Unit
-
-    override suspend fun runCheckNow(): NotificationCheckResult {
-        checks++
-        return checkResult
-    }
 }

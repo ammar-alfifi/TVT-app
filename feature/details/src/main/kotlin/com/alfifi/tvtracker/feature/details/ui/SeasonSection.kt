@@ -109,7 +109,6 @@ fun SeasonSection(
     onUnmarkSeason: (Int) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
     modifier: Modifier = Modifier,
-    onShareRating: (EpisodeItem) -> Unit = {},
     onShareRatings: (ShareRatingsSource, Int?) -> Unit = { _, _ -> },
     seasonError: Boolean = false,
     onRetrySeason: () -> Unit = {},
@@ -297,7 +296,6 @@ fun SeasonSection(
                 onWatchUntil = onWatchUntil,
                 onEpisodeWatchDate = onEpisodeWatchDate,
                 onEditRating = onEditRating,
-                onShareRating = onShareRating,
                 spoilerProtection = spoilerProtection,
                 spoilerVisualProtection = spoilerVisualProtection,
                 revealedEpisodes = revealedEpisodes,
@@ -404,7 +402,6 @@ private fun SeasonEpisodesTab(
     onWatchUntil: (EpisodeItem) -> Unit,
     onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
-    onShareRating: (EpisodeItem) -> Unit,
     spoilerProtection: Boolean,
     spoilerVisualProtection: Boolean,
     revealedEpisodes: Set<Pair<Int, Int>>,
@@ -438,7 +435,6 @@ private fun SeasonEpisodesTab(
         onWatchUntil = onWatchUntil,
         onEpisodeWatchDate = onEpisodeWatchDate,
         onEditRating = onEditRating,
-        onShareRating = onShareRating,
         spoilerProtection = spoilerProtection,
         spoilerVisualProtection = spoilerVisualProtection,
         revealedEpisodes = revealedEpisodes,
@@ -822,7 +818,6 @@ private fun SeasonEpisodeList(
     onWatchUntil: (EpisodeItem) -> Unit,
     onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
-    onShareRating: (EpisodeItem) -> Unit,
     spoilerProtection: Boolean,
     spoilerVisualProtection: Boolean,
     revealedEpisodes: Set<Pair<Int, Int>>,
@@ -880,7 +875,6 @@ private fun SeasonEpisodeList(
         onWatchUntil = onWatchUntil,
         onEpisodeWatchDate = onEpisodeWatchDate,
         onEditRating = onEditRating,
-        onShareRating = onShareRating,
         onShowMore = {
             visibleCount = minOf(episodes.size, visibleCount + EPISODE_WINDOW_SIZE)
         },
@@ -908,7 +902,6 @@ private fun SeasonEpisodeColumn(
     onWatchUntil: (EpisodeItem) -> Unit,
     onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
-    onShareRating: (EpisodeItem) -> Unit,
     onShowMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -939,7 +932,6 @@ private fun SeasonEpisodeColumn(
                 onWatchUntil = onWatchUntil,
                 onEpisodeWatchDate = onEpisodeWatchDate,
                 onEditRating = onEditRating,
-                onShareRating = onShareRating,
             )
         }
         if (visibleCount < episodes.size) {
@@ -971,7 +963,6 @@ private fun SeasonEpisodeRowItem(
     onWatchUntil: (EpisodeItem) -> Unit,
     onEpisodeWatchDate: (EpisodeItem, Long) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
-    onShareRating: (EpisodeItem) -> Unit,
 ) {
     Column {
         val state = episodeStates[episode.seasonNumber]?.get(episode.episodeNumber)
@@ -1011,7 +1002,6 @@ private fun SeasonEpisodeRowItem(
             onWatchUntil = { onWatchUntil(episode) },
             onWatchDate = { date -> onEpisodeWatchDate(episode, date) },
             onEditRating = { onEditRating(episode) },
-            onShareRating = { onShareRating(episode) },
             modifier = if (requester != null) {
                 Modifier.bringIntoViewRequester(requester)
             } else {
@@ -1142,7 +1132,6 @@ private fun EpisodeRow(
     onWatchDate: (Long) -> Unit,
     onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
-    onShareRating: (() -> Unit)? = null,
     rich: Boolean = true,
     revealLabel: String = "",
     onReveal: () -> Unit = {},
@@ -1178,7 +1167,6 @@ private fun EpisodeRow(
             onWatchUntil = onWatchUntil,
             onWatchDate = onWatchDate,
             onEditRating = onEditRating,
-            onShareRating = onShareRating,
         )
         // Restricted rows do not compose the overview at all — absence, not transparency — so no
         // text, semantics or TalkBack pass can leak a synopsis the user chose not to see.
@@ -1214,7 +1202,6 @@ private fun EpisodeHeader(
     onWatchUntil: () -> Unit,
     onEditRating: () -> Unit,
     modifier: Modifier = Modifier,
-    onShareRating: (() -> Unit)? = null,
     rich: Boolean = true,
     revealLabel: String = "",
     onReveal: () -> Unit = {},
@@ -1333,27 +1320,6 @@ private fun EpisodeHeader(
                         onEditRating()
                     },
                 )
-                if (rating != null && onShareRating != null) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(
-                                    R.string.details_share_episode_rating_action,
-                                ),
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Share,
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onShareRating()
-                        },
-                    )
-                }
             }
         }
     }

@@ -23,8 +23,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * State holder of the account tab. It only listens to the profile surface — header, counters,
- * badge ledger and the taste dashboard — so the screen never duplicates the library's streams.
+ * State holder of the account tab. It only listens to the profile surface — header, counters
+ * and the taste dashboard — so the screen never duplicates the library's streams.
  *
  * Every stream is restarted from its source on [onRetry]: a failure becomes one state the user
  * can act on, instead of a subscription that died silently and left a skeleton on screen.
@@ -55,10 +55,6 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             reload.flatMapLatest { profiles.observeStats().catch { onStreamError(it) } }
                 .collect { value -> _uiState.update { it.copy(stats = value, hasLoadedData = true) } }
-        }
-        viewModelScope.launch {
-            reload.flatMapLatest { profiles.observeBadges().catch { onStreamError(it) } }
-                .collect { value -> _uiState.update { it.copy(badges = value, hasLoadedData = true) } }
         }
         viewModelScope.launch {
             reload.flatMapLatest { accounts.session.catch { onStreamError(it) } }

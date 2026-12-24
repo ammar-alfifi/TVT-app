@@ -110,12 +110,6 @@ internal fun WatchingSection(preferences: AppPreferences, actions: SettingsActio
             onCheckedChange = actions.onEpisodeRatingPrompt,
         )
         SwitchRow(
-            title = stringResource(R.string.settings_include_donghua),
-            subtitle = stringResource(R.string.settings_include_donghua_hint),
-            checked = preferences.includeDonghuaInAnime,
-            onCheckedChange = actions.onDonghuaIncluded,
-        )
-        SwitchRow(
             title = stringResource(R.string.settings_spoiler_protection),
             subtitle = stringResource(R.string.settings_spoiler_protection_hint),
             checked = preferences.spoilerProtection,
@@ -198,18 +192,6 @@ internal fun DataSection(actions: SettingsActions, busy: Boolean) {
             title = stringResource(R.string.settings_import),
             subtitle = stringResource(R.string.settings_import_hint),
             onClick = actions.onImport,
-            enabled = !busy,
-        )
-        NavigationRow(
-            title = stringResource(R.string.settings_clear_cache),
-            subtitle = null,
-            onClick = actions.onClearCache,
-            enabled = !busy,
-        )
-        NavigationRow(
-            title = stringResource(R.string.settings_wipe),
-            subtitle = stringResource(R.string.settings_wipe_hint),
-            onClick = actions.onRequestWipe,
             enabled = !busy,
         )
     }

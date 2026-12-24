@@ -51,7 +51,7 @@ scripts/emu.sh smoke             # تشغيل + تثبيت + إقلاع + تجا
 | `paste <نص>` | نفس مسار IME (الاسم باقٍ للتوافق؛ صورة API 35 هذه بلا `cmd clipboard`) |
 | `record start [NAME]` / `record stop` | تسجيل شاشة mp4 في `build/emu/` |
 | `frames <mp4> [عدد] [--motion]` | إطارات PNG؛ `--motion` يحتفظ فقط بما تغيّر فعلًا |
-| `notify [--timeout ث]` | يرسل إشعار التطبيق التجريبي ويقرأ `NotificationRecord` من `dumpsys` كدليل |
+| `notify [--timeout ث]` | يرسل إشعار التطبيق التجريبي عبر مستقبل التصحيح (لا زر واجهة) ويقرأ `NotificationRecord` من `dumpsys` كدليل |
 | `androidtest [وحدة…]` | `connectedDebugAndroidTest` على المحاكي (افتراضيًا: كل وحدة فيها `androidTest`) |
 
 كل أمر يتصل بالجهاز يتحقق منه أولًا ويطبع سببًا واحدًا واضحًا عند الفشل (لا «success» كاذب).
@@ -164,7 +164,7 @@ scripts/emu.sh wait "استكشف"
 ### 5ب) إثبات وصول الإشعار (لا يكفي «زر موجود»)
 
 ```bash
-scripts/emu.sh notify        # يمنح الصلاحية، يفتح إعدادات الإشعارات، يضغط «إرسال»، ثم يقرأ dumpsys
+scripts/emu.sh notify        # يمنح الصلاحية، يبثّ أمر مستقبل التصحيح، ثم يقرأ dumpsys
 ```
 
 يطبع سطر `NotificationRecord(...)` الجديد واسم القناة، ويخرج بـ0 فقط إذا ظهر سجل جديد للحزمة.
@@ -176,8 +176,8 @@ posted:
 notification OK (1 new record for com.alfifi.tvtracker.debug)
 ```
 
-للفحص الكامل (العامل الدوري الحقيقي) استخدم «فحص الآن» وهو يحتاج بيانات وشبكة، بينما `notify`
-يثبت مسار النشر والقناة والصلاحية في ثوانٍ. للحالات التي تفشل، يبقى `build/emu/notify-fail.png`.
+يعمل `notify` على نسخ التصحيح فقط عبر مستقبل `DebugNotifyReceiver` (لا وجود لزر تجربة في واجهة الإصدار)،
+ويثبت مسار النشر والقناة والصلاحية في ثوانٍ. للحالات التي تفشل، يبقى `build/emu/notify-fail.png`.
 
 ### 5ج) اختبارات الأجهزة (androidTest)
 

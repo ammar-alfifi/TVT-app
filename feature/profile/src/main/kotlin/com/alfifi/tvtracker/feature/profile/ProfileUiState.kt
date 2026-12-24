@@ -1,12 +1,8 @@
 package com.alfifi.tvtracker.feature.profile
 
-import com.alfifi.tvtracker.core.domain.badges.BadgeLevels
-import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.domain.model.DEFAULT_PROFILE_NAME
 import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
-import com.alfifi.tvtracker.core.domain.model.ProfileLevel
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
-import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 
 /**
@@ -17,7 +13,6 @@ import com.alfifi.tvtracker.core.domain.model.UserProfile
 data class ProfileUiState(
     val profile: UserProfile = UserProfile(),
     val stats: ProfileStats = ProfileStats(),
-    val badges: List<UnlockedBadge> = emptyList(),
     val dashboard: ProfileDashboard = ProfileDashboard(),
     /** True once the dashboard flow has emitted — keeps "no taste yet" from flashing on cold start. */
     val dashboardLoaded: Boolean = false,
@@ -45,39 +40,4 @@ data class ProfileUiState(
     /** One name only: the account username, or the guest fallback before signing in. */
     val displayName: String
         get() = cloudUsername?.takeIf { it.isNotBlank() } ?: DEFAULT_PROFILE_NAME
-
-    /**
-     * The badge numbers, computed once per state.
-     *
-     * These were getters: every read of `points` rebuilt a map of the unlocked ids, `level` asked
-     * for `points` again, and the achievements screen built another map per badge. A compose pass
-     * over the profile card therefore did the same work several times for an answer that had not
-     * changed since the badges did.
-     */
-    val points: Int by lazy(LazyThreadSafetyMode.NONE) {
-        BadgesCatalog.pointsOf(badges.map { it.badgeId })
-    }
-
-    val level: ProfileLevel by lazy(LazyThreadSafetyMode.NONE) { BadgeLevels.levelFor(points) }
-
-    /**
-     * The unlocks this catalog can score, once each. Rows a future catalog added (or a list
-     * that somehow repeats one) fed [points] zero but used to inflate this count — and with it
-     * the achievements progress — past the catalog total.
-     */
-    val unlockedIds: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
-        BadgesCatalog.knownIdsOf(badges.map { it.badgeId })
-    }
-
-    val unlockedCount: Int get() = unlockedIds.size
-
-    val badgeTotal: Int get() = BadgesCatalog.all.size
-
-    /** Newest unlocks first — the achievements card highlights these. */
-    val recentBadges: List<UnlockedBadge> by lazy(LazyThreadSafetyMode.NONE) {
-        badges.sortedByDescending { it.unlockedAt }.take(RECENT_BADGE_COUNT)
-    }
 }
-
-/** Enough to fill one glanceable row without turning the card into a second badge screen. */
-private const val RECENT_BADGE_COUNT = 4

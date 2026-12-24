@@ -6,17 +6,12 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import androidx.work.workDataOf
-import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import com.alfifi.tvtracker.core.domain.notification.SCAN_INTERVAL_HOURS
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -46,7 +41,6 @@ class WorkManagerNotificationSchedule @Inject constructor(
     override fun cancel() {
         WorkManager.getInstance(context).apply {
             cancelUniqueWork(DiscoveryWorker.PERIODIC_WORK)
-            cancelUniqueWork(DiscoveryWorker.CHECK_NOW_WORK)
             cancelUniqueWork(DeliveryWorker.DELIVERY_WORK)
             // The side-named delivery runs (…_now_<at>) share one tag with the base name:
             // cancelling the base unique work alone left a running delivery armed to fire
@@ -55,32 +49,6 @@ class WorkManagerNotificationSchedule @Inject constructor(
         }
         exactAlarmScheduler.cancel()
         cancelLegacyWork()
-    }
-
-    override suspend fun runCheckNow(): NotificationCheckResult {
-        val request = OneTimeWorkRequestBuilder<DiscoveryWorker>()
-            .setInputData(workDataOf(DiscoveryWorker.KEY_FORCE to true))
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-            .setConstraints(networkConstraints())
-            .build()
-        val manager = WorkManager.getInstance(context)
-        // The await below follows *this* request's id. (The unique name only serialises
-        // manual checks against each other; the periodic run uses its own name and can
-        // overlap — scans are idempotent, so the overlap wastes work but never corrupts.)
-        manager.enqueueUniqueWork(DiscoveryWorker.CHECK_NOW_WORK, ExistingWorkPolicy.REPLACE, request)
-        val finished = withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) {
-            manager.getWorkInfoByIdFlow(request.id).first { info ->
-                info != null && info.state.isFinished
-            }
-        }
-        if (finished?.state != WorkInfo.State.SUCCEEDED) return NotificationCheckResult.Failed
-        return NotificationCheckResult.Success(
-            // Discovery never posts: delivery is its own worker, scheduled by the scan.
-            // There is no honest "posted" count for this await to report.
-            posted = 0,
-            discovered = finished.outputData.getInt(DiscoveryWorker.KEY_DISCOVERED, 0),
-            failed = finished.outputData.getInt(DiscoveryWorker.KEY_FAILED, 0),
-        )
     }
 
     override fun scheduleDelivery(at: Long) {
@@ -127,7 +95,6 @@ class WorkManagerNotificationSchedule @Inject constructor(
     }
 
     private companion object {
-        const val CHECK_TIMEOUT_MILLIS = 60_000L
         val LEGACY_WORK = listOf(
             "tvt_notification_scan",
             "tvt_notification_airing",

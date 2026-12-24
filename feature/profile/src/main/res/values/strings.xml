@@ -4,20 +4,6 @@
     <string name="profile_share">مشاركة الملف الشخصي</string>
     <string name="profile_edit">تعديل الملف الشخصي</string>
     <string name="profile_avatar">صورة الملف الشخصي</string>
-    <plurals name="profile_level_points">
-        <item quantity="other">%1$s · نقاطك %2$d</item>
-    </plurals>
-    <plurals name="profile_badges_progress">
-        <item quantity="other">شارات %1$d من %2$d</item>
-    </plurals>
-    <plurals name="profile_badge_points">
-        <item quantity="zero">نقاطك %1$d</item>
-        <item quantity="one">نقاطك %1$d</item>
-        <item quantity="two">نقاطك %1$d</item>
-        <item quantity="few">نقاطك %1$d</item>
-        <item quantity="many">نقاطك %1$d</item>
-        <item quantity="other">نقاطك %1$d</item>
-    </plurals>
 
     <!-- Load failure -->
     <string name="profile_failed">تعذّر تحميل الملف الشخصي</string>
@@ -62,13 +48,17 @@
 
     <!-- Activity -->
     <string name="profile_activity_title">النشاط</string>
+    <string name="profile_activity_back">رجوع</string>
+    <string name="profile_activity_filter_all">الكل</string>
     <string name="profile_activity_films">الأفلام</string>
     <string name="profile_activity_series">المسلسلات</string>
     <string name="profile_activity_episodes">الحلقات</string>
     <string name="profile_activity_reviews">مراجعاتي</string>
-    <string name="profile_empty_ratings">لا تقييمات بعد.</string>
-    <string name="profile_empty_episode_ratings">لا تقييمات حلقات بعد.</string>
-    <string name="profile_empty_reviews">لا مراجعات بعد.</string>
+    <string name="profile_activity_empty_title">لا نشاط بعد</string>
+    <string name="profile_activity_empty_desc">قيّم عملاً أو اكتب مراجعة ليظهر هنا.</string>
+    <string name="profile_activity_empty_section">لا نشاط بعد. قيّم عملاً أو اكتب مراجعة ليظهر هنا.</string>
+    <string name="profile_activity_filter_empty_title">لا عناصر في هذا التصنيف</string>
+    <string name="profile_activity_filter_empty_desc">غيّر التصنيف أو اعرض كل النشاط.</string>
     <string name="profile_review_expand">اقرأ المراجعة كاملة</string>
     <string name="profile_episode_fallback">حلقة</string>
     <string name="profile_review_collapse">اطوِ المراجعة</string>
@@ -98,12 +88,6 @@
     <string name="profile_stat_rated">التقييمات</string>
     <string name="profile_stat_watchlist">قائمة الانتظار</string>
     <string name="profile_stat_liked">أعجبني</string>
-    <string name="profile_stat_badges">شارات</string>
-
-    <!-- Achievements -->
-    <string name="profile_achievements_title">شاراتي</string>
-    <string name="profile_achievements_open">عرض الكل</string>
-    <string name="profile_no_badges">لم تفتح أي شارة بعد. شاهد أو قيّم لتبدأ.</string>
 
     <!-- Editor -->
     <string name="profile_edit_title">تعديل الملف الشخصي</string>
@@ -123,30 +107,6 @@
     <string name="profile_edit_cloud_local">ستُحفظ الصورة على هذا الجهاز.</string>
     <string name="profile_save_success">حُفظت صورة الملف الشخصي.</string>
     <string name="profile_save_cloud_failed">حُفظت الصورة على جهازك، وتعذّر رفعها إلى الحساب. حاول حفظها لاحقاً.</string>
-
-    <!-- Badges -->
-    <string name="badges_failed">تعذّر تحميل الشارات.</string>
-    <string name="badges_title">الشارات</string>
-    <string name="badges_back">رجوع</string>
-    <plurals name="badges_points_label">
-        <item quantity="one">نقطة</item>
-        <item quantity="two">نقطتان</item>
-        <item quantity="few">نقاط</item>
-        <item quantity="many">نقطة</item>
-        <item quantity="other">نقطة</item>
-    </plurals>
-    <string name="badges_unlocked_label">شارة محققة</string>
-    <string name="badges_progress_count">%1$d من %2$d</string>
-    <string name="badges_category_all">الكل</string>
-    <string name="badges_category_watching">المشاهدة</string>
-    <string name="badges_category_rating">التقييم</string>
-    <string name="badges_category_liking">أعجبني</string>
-    <string name="badges_category_lists">القوائم</string>
-    <string name="badges_category_special">خاص</string>
-    <string name="badges_unlocked_message">فُتحت شارة جديدة: %1$s</string>
-    <plurals name="badges_unlocked_many_message">
-        <item quantity="other">فُتحت %1$d شارات جديدة، أحدثها: %2$s</item>
-    </plurals>
 
     <!-- Share -->
     <string name="share_title">مشاركة الملف الشخصي</string>
@@ -234,7 +194,6 @@
         <item quantity="many">%1$d موسماً</item>
         <item quantity="other">%1$d موسم</item>
     </plurals>
-    <string name="public_profile_badges_title">الشارات المفتوحة</string>
     <string name="public_profile_highlights">عناوين مختارة</string>
     <string name="public_profile_snapshot_note">لقطة أُنشئت في %1$s ولا تتحدث بنفسها.</string>
     <string name="public_profile_snapshot_note_undated">لقطة قديمة بلا تاريخ إنشاء.</string>
@@ -247,11 +206,6 @@
     <string name="profile_cloud_linked">مرتبطة باسم %1$s</string>
     <string name="profile_cloud_unlinked">غير مرتبطة. احفظ نسخة على تيليغرام</string>
     <string name="profile_settings">الإعدادات</string>
-    <string name="profile_level_legend">أسطوري</string>
-    <string name="profile_level_pro">محترف</string>
-    <string name="profile_level_expert">خبير</string>
-    <string name="profile_level_amateur">هاوي</string>
-    <string name="profile_level_beginner">مبتدئ</string>
     <string name="profile_guest">زائر</string>
 
     <!-- Watch log -->

@@ -44,8 +44,6 @@
     <string name="settings_watching">المشاهدة</string>
     <string name="settings_episode_prompt">تذكيرني بتقييم الحلقة</string>
     <string name="settings_episode_prompt_hint">سؤال التقييم يظهر بعد تعليم أي حلقة كمشاهدة، في جميع المسلسلات.</string>
-    <string name="settings_include_donghua">تضمين الدونغهوا (الصيني/الكوري) في الأنمي</string>
-    <string name="settings_include_donghua_hint">افتراضياً الأنمي ياباني فقط. عند التفعيل تدخل الأعمال الصينية والكورية المتحركة في تبويب «الأنمي» ومرشحاته. هذا الاختيار يبقى على هذا الجهاز فقط.</string>
     <string name="settings_spoiler_protection">الحماية من الحرق</string>
     <string name="settings_spoiler_protection_hint">للحلقات غير المشاهدة في المسلسلات التي بدأتَها: تُخفى اللقطات والملخصات ودرجات IMDb، ويبقى العنوان والتاريخ والعدد ظاهرين. يمكنك تجاوز ذلك لكل مسلسل من «إجراءات أخرى».</string>
 
@@ -78,12 +76,6 @@
     <string name="settings_imported">اكتمل الاستيراد: القوائم %1$d، العناصر %2$d، التقييمات %3$d.</string>
     <string name="settings_import_invalid">الملف ليس نسخة صالحة.</string>
     <string name="settings_import_unreadable">تعذّرت قراءة الملف.</string>
-    <string name="settings_clear_cache">مسح البيانات المؤقتة</string>
-    <string name="settings_wipe">مسح كل البيانات</string>
-    <string name="settings_wipe_hint">القوائم والتقييمات وسجل المشاهدة والإعجابات والملف الشخصي والحساب. لا يمكن التراجع.</string>
-    <string name="settings_wipe_confirm_title">تأكيد المسح</string>
-    <string name="settings_wipe_confirm_body">ستُحذف القوائم والتقييمات والسجل والحساب المرتبط من هذا الجهاز نهائياً. تبقى نسختك في تيليغرام كما هي.</string>
-    <string name="settings_wipe_confirm_action">امسح نهائياً</string>
     <string name="settings_cancel">إلغاء</string>
 
     <!-- About -->
@@ -95,7 +87,5 @@
     <string name="settings_export_empty">لا بيانات لتصديرها.</string>
     <string name="settings_backed_up">حُفظت النسخة الاحتياطية.</string>
     <string name="settings_restored">اكتملت الاستعادة: القوائم %1$d، العناصر %2$d.</string>
-    <string name="settings_cache_cleared">مُسحت البيانات المؤقتة.</string>
-    <string name="settings_wiped">مُسحت كل البيانات.</string>
     <string name="settings_failed">تعذّر إتمام الإجراء. أعد المحاولة.</string>
 </resources>

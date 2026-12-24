@@ -32,11 +32,6 @@
 
     <string name="filter_title">Filter results</string>
     <string name="filter_genres">Genres</string>
-    <string name="filter_anime_country">Anime country</string>
-    <string name="anime_country_all">All</string>
-    <string name="anime_country_japan">Japan</string>
-    <string name="anime_country_china">China</string>
-    <string name="anime_country_korea">Korea</string>
     <string name="filter_year">Release year</string>
     <string name="filter_all_years">All years</string>
     <string name="filter_sort_by">Sort by</string>

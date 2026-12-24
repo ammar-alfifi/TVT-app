@@ -67,7 +67,7 @@ class ExploreViewModel @Inject constructor(
                 restarts++
                 try {
                     appPreferences.preferences
-                        .map { Triple(it.titleLanguage, it.posterLanguage, it.includeDonghuaInAnime) }
+                        .map { it.titleLanguage to it.posterLanguage }
                         .distinctUntilChanged()
                         .drop(1)
                         .catch { throwable ->
@@ -79,9 +79,9 @@ class ExploreViewModel @Inject constructor(
                             // transient errors spread over the process's life must not kill
                             // language following for good.
                             restarts = 0
-                            // A donghua flip changes what counts as anime on every segment;
-                            // the session caches are keyed by segment alone, so drop them or
-                            // the old classification would survive the toggle indefinitely.
+                            // A language change reshapes every segment and poster; the
+                            // session caches are keyed by segment alone, so drop them instead
+                            // of serving old-language rows until the TTL expires.
                             feedCache.clear()
                             recommendationCache.clear()
                             load(_uiState.value.kind, _uiState.value.animeOnly)

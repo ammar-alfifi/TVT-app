@@ -77,7 +77,6 @@ object RecommendationRanker {
         limit: Int,
         nowMillis: Long,
         includeAnime: Boolean = false,
-        includeDonghua: Boolean = false,
     ): RecommendationFeed {
         val profile = TasteProfile.from(signals, nowMillis)
         if (limit <= 0) return RecommendationFeed(profile.personalized, emptyList(), profile.confidence)
@@ -87,9 +86,8 @@ object RecommendationRanker {
             .filter { it.media.key !in tracked }
             .filterNot { it.media.isAdult }
             .filter { candidate ->
-                // Default surfaces drop effective anime; the Anime tab keeps effective anime
-                // only (donghua included/excluded per the setting, exactly like the predicate).
-                candidate.media.isAnime(includeDonghua) == includeAnime
+                // Default surfaces drop Japanese anime; the Anime tab keeps it only.
+                candidate.media.isAnime() == includeAnime
             }
             .sortedWith(
                 compareBy<RecommendationCandidate> { sourcePriority(it.source) }

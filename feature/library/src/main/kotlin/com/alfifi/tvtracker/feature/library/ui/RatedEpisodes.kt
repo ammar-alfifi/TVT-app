@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -72,7 +71,6 @@ internal fun RatedEpisodesList(
     onMediaClick: (MediaSummary) -> Unit,
     onEdit: (RatedEpisode) -> Unit,
     onRemove: (RatedEpisode) -> Unit,
-    onShare: (RatedEpisode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (episodes.isEmpty()) {
@@ -99,7 +97,6 @@ internal fun RatedEpisodesList(
                 onOpen = { onMediaClick(episode.toSummary()) },
                 onEdit = { onEdit(episode) },
                 onRemove = { onRemove(episode) },
-                onShare = { onShare(episode) },
             )
         }
     }
@@ -112,7 +109,6 @@ private fun RatedEpisodeRow(
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
-    onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val showTitle = episode.showTitle.ifBlank {
@@ -159,10 +155,8 @@ private fun RatedEpisodeRow(
                     season = episode.season,
                     episodeNumber = episode.episode,
                     rating = episode.rating,
-                    canShare = episode.rating != null || !episode.review.isNullOrBlank(),
                     onEdit = onEdit,
                     onRemove = onRemove,
-                    onShare = onShare,
                 )
             }
         }
@@ -333,10 +327,8 @@ private fun EpisodeMenu(
     season: Int,
     episodeNumber: Int,
     rating: Double?,
-    canShare: Boolean,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
-    onShare: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -373,7 +365,6 @@ private fun EpisodeMenu(
                     onEdit()
                 },
             )
-            if (canShare) EpisodeShareMenuItem(onShare = onShare, onDismiss = { open = false })
             DropdownMenuItem(
                 text = {
                     Text(
@@ -395,24 +386,6 @@ private fun EpisodeMenu(
             )
         }
     }
-}
-
-/** The rating share entry of an episode row menu. */
-@Composable
-private fun EpisodeShareMenuItem(onShare: () -> Unit, onDismiss: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(text = stringResource(R.string.library_item_share_rating)) },
-        leadingIcon = {
-            Icon(
-                imageVector = Icons.Filled.Share,
-                contentDescription = null,
-            )
-        },
-        onClick = {
-            onDismiss()
-            onShare()
-        },
-    )
 }
 
 /** A category's one control row: how many ratings it holds, and the shared sort menu. */

@@ -1,8 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
 import com.alfifi.tvtracker.core.domain.AppLinks
-import com.alfifi.tvtracker.core.domain.badges.BadgeLevels
-import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileStats
 import com.alfifi.tvtracker.core.domain.model.SharePayloadDecoding
@@ -83,16 +81,12 @@ object ProfileShareCodec {
     @Serializable
     private data class ProfileSharePayload(
         val n: String,
-        val p: Int,
-        val l: String,
         val w: Int = 0,
         val r: Int = 0,
         val q: Int = 0,
         val k: Int = 0,
         val s: Int = 0,
         val e: Int = 0,
-        val g: Int = 0,
-        val b: List<String> = emptyList(),
         val v: Int = 1,
         val t: Long = 0L,
         val a: String? = null,
@@ -124,16 +118,12 @@ object ProfileShareCodec {
 
     private fun ProfileShare.toPayload() = ProfileSharePayload(
         n = name,
-        p = points,
-        l = level,
         w = stats.watched,
         r = stats.rated,
         q = stats.watchlist,
         k = stats.liked,
         s = stats.lists,
         e = stats.episodes,
-        g = stats.badges,
-        b = badgeIds,
         v = SNAPSHOT_VERSION,
         t = createdAtMillis,
         a = imageUrl,
@@ -158,37 +148,26 @@ object ProfileShareCodec {
     )
 
     /**
-     * The one canonical form of a snapshot, applied at both codec boundaries. Points and level
-     * are derived from the badge list — never trusted from the wire (`p`/`l` are still written
-     * for readers that expect them, but a payload that inflated them, duplicated its badge ids
-     * or carried negative counters decodes to the same numbers its own badges earn, clamped to
-     * what this catalog can award) — and the badge counter is the sanitized list's size, so the
-     * hero, the stats row and the badge grid can never disagree on a decoded card.
+     * The one canonical form of a snapshot, applied at both codec boundaries: every counter is
+     * clamped to zero or above, the avatar and highlight titles pass their sanitizers, and the
+     * date is never negative.
      */
-    private fun ProfileShare.normalized(): ProfileShare {
-        val badgeIds = BadgesCatalog.knownIdsOf(badgeIds)
-        val points = BadgesCatalog.pointsOf(badgeIds)
-        return copy(
-            points = points,
-            level = BadgeLevels.levelFor(points).id,
-            stats = ProfileStats(
-                watched = stats.watched.coerceAtLeast(0),
-                movies = stats.movies.coerceAtLeast(0),
-                series = stats.series.coerceAtLeast(0),
-                rated = stats.rated.coerceAtLeast(0),
-                ratedEpisodes = stats.ratedEpisodes.coerceAtLeast(0),
-                watchlist = stats.watchlist.coerceAtLeast(0),
-                liked = stats.liked.coerceAtLeast(0),
-                lists = stats.lists.coerceAtLeast(0),
-                episodes = stats.episodes.coerceAtLeast(0),
-                badges = badgeIds.size,
-            ),
-            badgeIds = badgeIds.toList(),
-            createdAtMillis = createdAtMillis.coerceAtLeast(0),
-            imageUrl = sanitizedShareAvatar(imageUrl),
-            highlights = normalizedHighlights(highlights),
-        )
-    }
+    private fun ProfileShare.normalized(): ProfileShare = copy(
+        stats = ProfileStats(
+            watched = stats.watched.coerceAtLeast(0),
+            movies = stats.movies.coerceAtLeast(0),
+            series = stats.series.coerceAtLeast(0),
+            rated = stats.rated.coerceAtLeast(0),
+            ratedEpisodes = stats.ratedEpisodes.coerceAtLeast(0),
+            watchlist = stats.watchlist.coerceAtLeast(0),
+            liked = stats.liked.coerceAtLeast(0),
+            lists = stats.lists.coerceAtLeast(0),
+            episodes = stats.episodes.coerceAtLeast(0),
+        ),
+        createdAtMillis = createdAtMillis.coerceAtLeast(0),
+        imageUrl = sanitizedShareAvatar(imageUrl),
+        highlights = normalizedHighlights(highlights),
+    )
 
     /**
      * Highlight titles the recipient may open, held to the same grammar the importer uses:
@@ -222,8 +201,6 @@ object ProfileShareCodec {
 
     private fun ProfileSharePayload.toDomain() = ProfileShare(
         name = n,
-        points = p,
-        level = l,
         stats = ProfileStats(
             watched = w,
             rated = r,
@@ -231,9 +208,7 @@ object ProfileShareCodec {
             liked = k,
             lists = s,
             episodes = e,
-            badges = g,
         ),
-        badgeIds = b,
         createdAtMillis = t,
         imageUrl = a,
         highlights = i.map { item ->

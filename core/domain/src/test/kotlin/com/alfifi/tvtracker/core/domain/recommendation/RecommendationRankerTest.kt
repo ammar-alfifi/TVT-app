@@ -99,7 +99,7 @@ class RecommendationRankerTest {
     }
 
     @Test
-    fun `the anime tab lifts the isolation and donghua follows the setting`() {
+    fun `the anime tab lifts the isolation for Japanese anime only`() {
         val anime = candidate(
             2,
             RecommendationSource.TRENDING,
@@ -107,7 +107,7 @@ class RecommendationRankerTest {
             countries = listOf("JP"),
             language = "ja",
         )
-        val donghua = candidate(
+        val chinese = candidate(
             5,
             RecommendationSource.TRENDING,
             genres = listOf(16),
@@ -118,24 +118,14 @@ class RecommendationRankerTest {
 
         val tabFeed = RecommendationRanker.rank(
             signals,
-            listOf(anime, donghua),
+            listOf(anime, chinese),
             limit = 10,
             nowMillis = NOW,
             includeAnime = true,
         )
-        // Donghua still out with the setting off, even inside the tab (D1).
+        // Non-Japanese animation stays out even inside the tab.
         assertThat(tabFeed.items.map { it.media.mediaId }).containsExactly(2L)
-
-        val donghuaFeed = RecommendationRanker.rank(
-            signals,
-            listOf(anime, donghua),
-            limit = 10,
-            nowMillis = NOW,
-            includeAnime = true,
-            includeDonghua = true,
-        )
-        assertThat(donghuaFeed.items.map { it.media.mediaId })
-            .containsExactly(2L, 5L)
+        assertThat(tabFeed.items.map { it.media.mediaId }).doesNotContain(5L)
     }
 
     @Test

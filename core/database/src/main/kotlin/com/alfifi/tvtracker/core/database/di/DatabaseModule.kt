@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.room.Room
 import com.alfifi.tvtracker.core.database.TvDatabase
 import com.alfifi.tvtracker.core.database.dao.ApiCacheDao
-import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.BrowseDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
@@ -44,6 +43,7 @@ import com.alfifi.tvtracker.core.database.migration.MIGRATION_31_32
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_32_33
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_33_34
 import com.alfifi.tvtracker.core.database.migration.MIGRATION_34_35
+import com.alfifi.tvtracker.core.database.migration.MIGRATION_35_36
 import com.alfifi.tvtracker.core.database.migration.SmartListDerivedSchema
 import dagger.Module
 import dagger.Provides
@@ -92,6 +92,7 @@ object DatabaseModule {
         MIGRATION_32_33,
         MIGRATION_33_34,
         MIGRATION_34_35,
+        MIGRATION_35_36,
     ).addCallback(SmartListDerivedSchema.callback).build()
 
     @Provides
@@ -147,10 +148,6 @@ object DatabaseModule {
     @Singleton
     fun notificationCursorDao(db: TvDatabase): NotificationCursorDao =
         db.notificationCursorDao()
-
-    @Provides
-    @Singleton
-    fun badgeDao(db: TvDatabase): BadgeDao = db.badgeDao()
 
     @Provides
     @Singleton

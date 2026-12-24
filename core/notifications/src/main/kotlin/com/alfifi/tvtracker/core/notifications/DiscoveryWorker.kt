@@ -67,6 +67,5 @@ class DiscoveryWorker @AssistedInject constructor(
         const val KEY_DISCOVERED = "discovered"
         const val KEY_FAILED = "failed"
         const val PERIODIC_WORK = "tvt_discovery_periodic"
-        const val CHECK_NOW_WORK = "tvt_discovery_check_now"
     }
 }

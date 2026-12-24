@@ -3,7 +3,6 @@ package com.alfifi.tvtracker.feature.browse.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
-import com.alfifi.tvtracker.core.common.preference.AppPreferencesSource
 import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.feature.browse.data.BrowsePreferences
@@ -18,7 +17,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -28,8 +26,6 @@ data class SearchUiState(
     val query: String = "",
     /** The Anime tab's own search scope (Card 5) — set once by the route that opened search. */
     val animeOnly: Boolean = false,
-    /** The local «include donghua» setting, for the anime badge on result cards. */
-    val includeDonghua: Boolean = false,
     val loading: Boolean = false,
     val searched: Boolean = false,
     val results: List<SearchResult> = emptyList(),
@@ -42,7 +38,6 @@ data class SearchUiState(
 class SearchViewModel @Inject constructor(
     private val repository: BrowseRepository,
     private val preferences: BrowsePreferences,
-    private val appPreferences: AppPreferencesSource,
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(SearchUiState())
@@ -57,21 +52,6 @@ class SearchViewModel @Inject constructor(
     private val retryToken = MutableStateFlow(0)
 
     init {
-        viewModelScope.launch {
-            try {
-                appPreferences.preferences
-                    .map { it.includeDonghuaInAnime }
-                    .distinctUntilChanged()
-                    .collect { donghua ->
-                        mutableState.update { it.copy(includeDonghua = donghua) }
-                    }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                // A broken preference stream leaves the badge at its last (or default) value;
-                // the search itself re-reads the setting below and never dies with the collector.
-            }
-        }
         // Guarded: a corrupt/unreadable history store must not escape viewModelScope and
         // crash the screen; history simply stays at its default (empty) value.
         viewModelScope.launch {
@@ -156,12 +136,7 @@ class SearchViewModel @Inject constructor(
         mutableState.update { it.copy(loading = true, searched = true) }
         val results = try {
             if (mutableState.value.animeOnly) {
-                // Fresh read, not the collector's last value: the scope must honour the setting
-                // even when the badge collector has not emitted yet.
-                val donghua = runCatchingCancellable {
-                    appPreferences.preferences.first().includeDonghuaInAnime
-                }.getOrDefault(mutableState.value.includeDonghua)
-                repository.searchAnime(query, donghua)
+                repository.searchAnime(query)
             } else {
                 repository.search(query)
             }

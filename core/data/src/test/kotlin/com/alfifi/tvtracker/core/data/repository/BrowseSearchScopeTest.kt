@@ -61,10 +61,10 @@ class BrowseSearchScopeTest {
         originalLanguage = "en",
     )
 
-    /** Chinese animation: anime only while donghua is included. */
-    private val donghuaSeries = TmdbMediaDto(
+    /** Chinese animation: never anime. */
+    private val chineseSeries = TmdbMediaDto(
         id = 888,
-        name = "Donghua",
+        name = "Chinese Animation",
         mediaType = "tv",
         genreIds = listOf(16),
         originCountry = listOf("CN"),
@@ -80,7 +80,7 @@ class BrowseSearchScopeTest {
     fun `default search drops anime media but keeps people and live action`() = runTest {
         val results = repository().search("One Piece")
 
-        // The western cartoon and (donghua off) the CN/zh series are not effective anime,
+        // The western cartoon and the CN/zh series are not Japanese anime,
         // so the default search keeps both; the people stay too.
         assertThat(results.filterIsInstance<SearchResult.Media>().map { it.summary.mediaId })
             .containsExactly(111110L, 777L, 888L).inOrder()
@@ -90,22 +90,12 @@ class BrowseSearchScopeTest {
 
     @Test
     fun `anime search keeps only anime media`() = runTest {
-        val results = repository().searchAnime("One Piece", includeDonghua = false)
+        val results = repository().searchAnime("One Piece")
 
         assertThat(results.filterIsInstance<SearchResult.Media>().map { it.summary.mediaId })
             .containsExactly(241709L, 900667L).inOrder()
         assertThat(results.filterIsInstance<SearchResult.Person>()).isEmpty()
     }
-
-    @Test
-    fun `anime search with donghua keeps chinese animation and still drops the western cartoon`() =
-        runTest {
-            val results = repository().searchAnime("One Piece", includeDonghua = true)
-
-            assertThat(results.filterIsInstance<SearchResult.Media>().map { it.summary.mediaId })
-                .containsExactly(241709L, 900667L, 888L).inOrder()
-            assertThat(results.filterIsInstance<SearchResult.Person>()).isEmpty()
-        }
 
     private fun repository(): BrowseRepositoryImpl = BrowseRepositoryImpl(
         tmdbApi = tmdbApi(),
@@ -119,11 +109,6 @@ class BrowseSearchScopeTest {
         rankRepository = unused(RankRepository::class.java),
         titleArt = TitleArtLocalizer(unused(TmdbApi::class.java)),
         clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
-        appPreferences = object : com.alfifi.tvtracker.core.common.preference.AppPreferencesSource {
-            override val preferences = kotlinx.coroutines.flow.flowOf(
-                com.alfifi.tvtracker.core.common.preference.AppPreferences(),
-            )
-        },
     )
 
     private fun tmdbApi(): TmdbApi = Proxy.newProxyInstance(
@@ -137,7 +122,7 @@ class BrowseSearchScopeTest {
                     animeMovie,
                     liveAction,
                     westernCartoon,
-                    donghuaSeries,
+                    chineseSeries,
                     person,
                 ),
             )

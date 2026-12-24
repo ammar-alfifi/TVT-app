@@ -752,7 +752,7 @@ class DetailsViewModel @Inject constructor(
                 preferencesSource.preferences.collect { prefs ->
                     spoilerGlobal = prefs.spoilerProtection
                     spoilerGlobalArrived = true
-                    updateState { it.copy(includeDonghuaInAnime = prefs.includeDonghuaInAnime) }
+                    updateState { it }
                     resolveInitialSeasonIfNeeded()
                 }
             }

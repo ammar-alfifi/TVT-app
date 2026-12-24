@@ -7,24 +7,19 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
-import com.alfifi.tvtracker.core.ui.share.RatingShare
-import com.alfifi.tvtracker.core.ui.share.RatingShareDialog
 import com.alfifi.tvtracker.feature.library.PinnedListDetailViewModel
 import com.alfifi.tvtracker.feature.library.PinnedListFeedback
 import com.alfifi.tvtracker.feature.library.PinnedListKind
 import com.alfifi.tvtracker.feature.library.PinnedListWriteEvent
 import com.alfifi.tvtracker.feature.library.R
 import com.alfifi.tvtracker.feature.library.RatedCategory
-import com.alfifi.tvtracker.feature.library.toRatingShare
 import kotlinx.coroutines.flow.SharedFlow
 
 /**
@@ -50,8 +45,6 @@ fun PinnedListDetailRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
-    var ratingShare by remember { mutableStateOf<RatingShare?>(null) }
-    val episodeFallback = stringResource(R.string.library_rated_episode_show_fallback)
 
     LaunchedEffect(state.feedback) {
         val feedback = state.feedback ?: return@LaunchedEffect
@@ -81,7 +74,6 @@ fun PinnedListDetailRoute(
             onLongPress = {},
             onToggleCover = {},
             onHide = {},
-            onShare = { item -> ratingShare = item.toRatingShare() },
         )
     }
 
@@ -109,13 +101,8 @@ fun PinnedListDetailRoute(
         onRetry = viewModel::onRetry,
         onMediaClick = onMediaClick,
         onExplore = onExplore,
-        onEpisodeShare = { episode -> ratingShare = episode.toRatingShare(episodeFallback) },
-        onEntryShare = { entry -> ratingShare = entry.toRatingShare() },
         modifier = modifier,
     )
-    ratingShare?.let { share ->
-        RatingShareDialog(share = share, onDismiss = { ratingShare = null })
-    }
 }
 
 /**

@@ -72,17 +72,6 @@ data class BrowseFilters(
      * This is a presentation scope over the binary [kind], never a third kind (D3).
      */
     val animeOnly: Boolean = false,
-    /**
-     * Snapshot of the local «include donghua» setting (D1) taken when the query is built, so the
-     * mediator and its cache label see one consistent classification. Local only (D6).
-     */
-    val includeDonghuaInAnime: Boolean = false,
-    /**
-     * Origin country inside the pure-anime scope (ISO code, e.g. `"JP"`); null means all
-     * countries. It lives on the grid's filter sheet (the Explore chips were removed), is
-     * narrowed server-side via `with_origin_country`, and is ignored outside [animeOnly].
-     */
-    val animeCountry: String? = null,
     val year: Int? = null,
     val sort: SortOption = SortOption.POPULARITY,
     /**
@@ -117,14 +106,9 @@ data class BrowseFilters(
             append("|reg=").append(region)
             append("|lang=").append(language)
             append("|anime=").append(if (animeOnly) 1 else 0)
-            append("|donghua=").append(if (includeDonghuaInAnime) 1 else 0)
-            // Outside the anime scope the country is ignored (documented on the field), so it
-            // must not fragment the cache label for a query that cannot differ.
-            append("|acountry=").append(if (animeOnly) animeCountry ?: "all" else "all")
-            // v4: the IMDb modes now honour the sheet's genre/year/vote filters locally
-            // (they used to ignore them), so a grid cached by an older build under the same
-            // label would serve unfiltered rows for a filtered query. Supersedes v3.
-            append("|v=").append(4)
+            // v5: the anime scope is Japanese-only with no country choice; the label no
+            // longer carries a country or settings dimension. Supersedes v4.
+            append("|v=").append(5)
         }
 
     val hasActiveFilters: Boolean

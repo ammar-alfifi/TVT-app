@@ -11,7 +11,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,9 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -39,7 +35,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LinkOff
@@ -85,19 +80,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.common.extension.firstCodePointOrPlaceholder
-import com.alfifi.tvtracker.core.domain.badges.BadgesCatalog
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
-import com.alfifi.tvtracker.core.domain.model.BadgeDefinition
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SharedCloudList
 import com.alfifi.tvtracker.core.domain.model.SharedContentItem
-import com.alfifi.tvtracker.core.domain.model.UnlockedBadge
 import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.core.domain.model.personId
 import com.alfifi.tvtracker.core.domain.model.toSummary
 import com.alfifi.tvtracker.core.ui.component.ShimmerBox
-import com.alfifi.tvtracker.core.ui.component.TvBadgeCard
 import com.alfifi.tvtracker.core.ui.component.TvCard
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
@@ -477,10 +468,6 @@ private fun overviewListHeadingIndices(
                 if (selectedTab == null) index++
                 index += section.items.size
             }
-            is PublicProfileSection.Badges -> {
-                if (selectedTab == null) index++
-                index++
-            }
             is PublicProfileSection.Lists -> {
                 if (selectedTab == null) index++
                 section.lists.forEach { list ->
@@ -517,21 +504,6 @@ private fun LazyListScope.publicSectionItems(
             }
             items(section.items, key = { item -> "${section.key}:${item.key}" }) { item ->
                 PublicWideRow(item = item, pending = pending, onOpenItem = onOpenItem)
-            }
-        }
-
-        is PublicProfileSection.Badges -> {
-            if (showHeading) {
-                stickyHeader(key = "heading:badges") {
-                    PublicSectionHeading(
-                        title = stringResource(R.string.public_profile_badges_title),
-                        count = section.badgeIds.size,
-                        onOpen = { onOpenSection(SECTION_KEY_BADGES) },
-                    )
-                }
-            }
-            item(key = "badges") {
-                PublicBadgesRail(badgeIds = section.badgeIds)
             }
         }
 
@@ -805,22 +777,6 @@ private fun PublicIdentityHeader(profile: PublicProfileView) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val levelId = profile.levelId
-            if (levelId != null) {
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.profile_level_points,
-                        profile.points,
-                        levelLabel(levelId),
-                        profile.points,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
         PublicProvenanceLine(provenance = profile.provenance)
     }
@@ -915,7 +871,6 @@ private fun statIcon(labelRes: Int): androidx.compose.ui.graphics.vector.ImageVe
     R.string.profile_stat_rated -> Icons.Filled.Star
     R.string.profile_stat_liked -> Icons.Filled.Favorite
     R.string.profile_stat_watchlist -> Icons.Filled.Bookmark
-    R.string.profile_stat_badges -> Icons.Filled.EmojiEvents
     R.string.public_profile_lists -> Icons.AutoMirrored.Filled.List
     else -> Icons.Filled.Star
 }
@@ -976,27 +931,6 @@ private fun PublicStatCell(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-/** The snapshot's unlocked badges as the achievements rail draws them: compact tiles in a row. */
-@Composable
-private fun PublicBadgesRail(badgeIds: List<String>) {
-    val unlocked = remember(badgeIds) { unlockedBadges(badgeIds) }
-    if (unlocked.isEmpty()) return
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-    ) {
-        items(unlocked, key = { badge -> badge.id }) { badge ->
-            BadgeRailTile(
-                unlocked = UnlockedBadge(
-                    badgeId = badge.id,
-                    tier = badge.tier,
-                    unlockedAt = 0L,
-                ),
-            )
-        }
     }
 }
 
@@ -1197,12 +1131,6 @@ private fun openPublicItem(
     }
 }
 
-/** The catalog entries a snapshot had unlocked, in catalog order. */
-internal fun unlockedBadges(badgeIds: List<String>): List<BadgeDefinition> {
-    val ids = badgeIds.toSet()
-    return BadgesCatalog.all.filter { badge -> badge.id in ids }
-}
-
 /**
  * The shelf a section key names — the same key a stat carries and a heading opens — or null
  * when this profile has no such shelf (a snapshot without highlights, a token hiding lists).
@@ -1214,7 +1142,6 @@ internal fun findPublicSection(
 
 private fun sectionKeyOf(section: PublicProfileSection): String = when (section) {
     is PublicProfileSection.Titles -> section.key
-    is PublicProfileSection.Badges -> SECTION_KEY_BADGES
     is PublicProfileSection.Lists -> SECTION_KEY_LISTS
     PublicProfileSection.ListsHidden -> SECTION_KEY_LISTS
 }
@@ -1294,7 +1221,6 @@ internal fun PublicProfileSectionScreen(
 @Composable
 private fun PublicProfileSection.sectionTitle(): String = when (this) {
     is PublicProfileSection.Titles -> stringResource(headingRes)
-    is PublicProfileSection.Badges -> stringResource(R.string.public_profile_badges_title)
     is PublicProfileSection.Lists -> stringResource(R.string.public_profile_lists)
     PublicProfileSection.ListsHidden -> stringResource(R.string.public_profile_lists)
 }
@@ -1399,7 +1325,7 @@ private fun PublicSectionSwitcher(
 private fun listHeadingIndex(lists: List<SharedCloudList>, targetIndex: Int): Int =
     lists.take(targetIndex).sumOf { list -> 1 + list.items.size }
 
-/** The shelf itself: wide rows, the badges grid, or the owner's lists under their names. */
+/** The shelf itself: wide rows or the owner's lists under their names. */
 @Composable
 private fun PublicSectionContent(
     section: PublicProfileSection,
@@ -1418,20 +1344,6 @@ private fun PublicSectionContent(
         ) {
             items(section.items, key = { item -> item.key }) { item ->
                 PublicWideRow(item = item, pending = pending, onOpenItem = onOpenItem)
-            }
-        }
-
-        is PublicProfileSection.Badges -> BoxWithConstraints(modifier = modifier) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(badgeColumnsFor(maxWidth)),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(TvSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-                horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-            ) {
-                items(unlockedBadges(section.badgeIds), key = { badge -> badge.id }) { badge ->
-                    TvBadgeCard(badge = badge, unlockedAt = null, unlocked = true)
-                }
             }
         }
 
@@ -1532,13 +1444,6 @@ private fun PublicSectionSkeleton(modifier: Modifier = Modifier) {
     }
 }
 
-/** Badges per row at the badges screen's breakpoints. */
-private fun badgeColumnsFor(width: androidx.compose.ui.unit.Dp): Int = when {
-    width < BADGE_MEDIUM_WIDTH -> BADGE_COLUMNS_COMPACT
-    width < BADGE_EXPANDED_WIDTH -> BADGE_COLUMNS_MEDIUM
-    else -> BADGE_COLUMNS_EXPANDED
-}
-
 private val PublicContentPadding = PaddingValues(
     start = TvSpacing.md,
     top = TvSpacing.xs,
@@ -1552,11 +1457,6 @@ private val STAT_DIVIDER_HEIGHT = 44.dp
 private const val ROW_META_SEPARATOR = " · "
 
 private val SECTION_HEADER_AVATAR_SIZE = 56.dp
-private val BADGE_MEDIUM_WIDTH = 600.dp
-private val BADGE_EXPANDED_WIDTH = 840.dp
-private const val BADGE_COLUMNS_COMPACT = 2
-private const val BADGE_COLUMNS_MEDIUM = 3
-private const val BADGE_COLUMNS_EXPANDED = 4
 
 private val AVATAR_SIZE = 88.dp
 private val AVATAR_RING = 2.dp
@@ -1571,7 +1471,6 @@ private val SKELETON_TAB_WIDTH = 72.dp
 private val SKELETON_TAB_HEIGHT = 32.dp
 private const val SKELETON_TAB_COUNT = 3
 
-private const val SECTION_KEY_BADGES = "badges"
 private const val SECTION_KEY_LISTS = "lists"
 private const val FOUR_STATS = 4
 private const val TWO_PER_ROW = 2

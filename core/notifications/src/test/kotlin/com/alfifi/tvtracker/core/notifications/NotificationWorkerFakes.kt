@@ -14,7 +14,6 @@ import com.alfifi.tvtracker.core.domain.notification.EventPayload
 import com.alfifi.tvtracker.core.domain.notification.EventStatus
 import com.alfifi.tvtracker.core.domain.notification.EventTarget
 import com.alfifi.tvtracker.core.domain.notification.FollowedTitle
-import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
 import com.alfifi.tvtracker.core.domain.notification.NotificationCopy
 import com.alfifi.tvtracker.core.domain.notification.NotificationEvent
 import com.alfifi.tvtracker.core.domain.notification.NotificationKind
@@ -112,9 +111,6 @@ class RecordingNotificationSchedule : NotificationSchedule {
     override fun cancel() {
         cancelled = true
     }
-
-    override suspend fun runCheckNow(): NotificationCheckResult =
-        NotificationCheckResult.Success(posted = 0, discovered = 0, failed = 0)
 
     override fun scheduleDelivery(at: Long) {
         deliveries += at

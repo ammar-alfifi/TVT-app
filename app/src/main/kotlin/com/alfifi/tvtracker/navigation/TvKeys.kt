@@ -49,7 +49,11 @@ data class PinnedList(val kind: String, val category: String? = null) : TvKey
 @Serializable
 data object WatchLog : TvKey
 
-/** Profile is the third and last top-level tab (account header, stats, badges, share). */
+/** The full activity list (ratings and reviews), opened from the account tab. */
+@Serializable
+data object Activity : TvKey
+
+/** Profile is the third and last top-level tab (account header, stats, share). */
 @Serializable
 data object Profile : TvKey
 
@@ -89,10 +93,6 @@ data object Settings : TvKey
 /** The cloud account: sign in, register, backup and restore. */
 @Serializable
 data object CloudAccount : TvKey
-
-/** The achievements screen. */
-@Serializable
-data object Badges : TvKey
 
 /** A public profile («ملف عامّ») decoded from the frozen snapshot in `…/profile?data=…`. */
 @Serializable

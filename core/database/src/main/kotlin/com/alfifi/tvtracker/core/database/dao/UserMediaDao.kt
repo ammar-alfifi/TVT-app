@@ -294,8 +294,7 @@ interface UserMediaDao {
 
     /**
      * Watched series, counted with the same definition the profile chip uses: the show's own
-     * watched flag **or** any watched episode. The badges next to that chip must agree with it —
-     * counting only the flag evaluated «مسلسلات» badges at a number the screen never showed.
+     * watched flag **or** any watched episode, so the chip and the series counter agree.
      */
     @Query("SELECT COUNT(*) FROM ($WATCHED_SERIES_IDS)")
     fun observeWatchedSeriesCount(): Flow<Int>
@@ -335,7 +334,7 @@ interface UserMediaDao {
     )
     fun observeLowRatingCount(): Flow<Int>
 
-    /** Watched movies released before [before] (`yyyy-MM-dd`), for the classics badge. */
+    /** Watched movies released before [before] (`yyyy-MM-dd`). */
     @Query(
         """
         SELECT COUNT(*) FROM user_media
@@ -360,7 +359,7 @@ interface UserMediaDao {
     companion object {
         /**
          * The single definition of «a watched series» — its own watched flag or any watched
-         * episode. Both counters above read it, so the chip and the badge can never disagree.
+         * episode. Both counters above read it, so the chip and the summary can never disagree.
          */
         const val WATCHED_SERIES_IDS: String =
             "SELECT mediaId AS id FROM user_media WHERE isWatched = 1 AND mediaType = 'tv' " +

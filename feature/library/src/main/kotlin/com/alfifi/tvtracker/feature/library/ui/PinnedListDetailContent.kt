@@ -38,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
@@ -76,8 +75,6 @@ internal fun PinnedListDetailContent(
     onOpenRatedCategory: (RatedCategory) -> Unit,
     onEpisodeEdit: (RatedEpisode) -> Unit,
     onEpisodeRemove: (RatedEpisode) -> Unit,
-    onEpisodeShare: (RatedEpisode) -> Unit,
-    onEntryShare: (LibraryEntry) -> Unit,
     onRatingDismiss: () -> Unit,
     onSavePersonal: (Double?, Boolean, String?) -> Unit,
     onEpisodeRatingDismiss: () -> Unit,
@@ -155,7 +152,6 @@ internal fun PinnedListDetailContent(
                             onMediaClick = onMediaClick,
                             onEdit = onEpisodeEdit,
                             onRemove = onEpisodeRemove,
-                            onShare = onEpisodeShare,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -175,7 +171,6 @@ internal fun PinnedListDetailContent(
                         state = state,
                         callbacks = callbacks,
                         onMediaClick = onMediaClick,
-                        onEntryShare = onEntryShare,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -199,7 +194,6 @@ internal fun PinnedListDetailContent(
                             onClearFilter = {},
                             onMediaClick = onMediaClick,
                             onExplore = onExplore,
-                            onEntryShare = onEntryShare,
                         )
                     }
                 }
@@ -224,7 +218,6 @@ internal fun PinnedListDetailContent(
                         },
                         onMediaClick = onMediaClick,
                         onExplore = onExplore,
-                        onEntryShare = onEntryShare,
                     )
                 }
             }
@@ -412,7 +405,6 @@ private fun RatedTitlesBody(
     state: PinnedListDetailUiState,
     callbacks: ItemCallbacks,
     onMediaClick: (MediaSummary) -> Unit,
-    onEntryShare: (LibraryEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (state.visible.isEmpty()) {
@@ -427,7 +419,6 @@ private fun RatedTitlesBody(
         PinnedListViewMode.GRID -> PinnedListGrid(
             state = state,
             onMediaClick = onMediaClick,
-            onEntryShare = onEntryShare,
             modifier = modifier,
         )
 
@@ -452,7 +443,6 @@ private fun PinnedListBody(
     onClearFilter: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onExplore: () -> Unit,
-    onEntryShare: (LibraryEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when {
@@ -465,7 +455,6 @@ private fun PinnedListBody(
         state.viewMode == PinnedListViewMode.GRID -> PinnedListGrid(
             state = state,
             onMediaClick = onMediaClick,
-            onEntryShare = onEntryShare,
             modifier = modifier,
         )
 
@@ -496,7 +485,6 @@ private val PinnedListKind.dateLabelRes: Int?
 private fun PinnedListGrid(
     state: PinnedListDetailUiState,
     onMediaClick: (MediaSummary) -> Unit,
-    onEntryShare: (LibraryEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val gridState = rememberLazyGridState()
@@ -514,15 +502,9 @@ private fun PinnedListGrid(
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
     ) {
         items(state.visible, key = { entry -> entry.key }) { entry ->
-            val shareable = entry.userRating != null || !entry.review.isNullOrBlank()
             TvLibraryCard(
                 entry = entry,
                 onClick = { onMediaClick(entry.toSummary()) },
-                onShare = if (shareable) {
-                    { onEntryShare(entry) }
-                } else {
-                    null
-                },
             )
         }
     }

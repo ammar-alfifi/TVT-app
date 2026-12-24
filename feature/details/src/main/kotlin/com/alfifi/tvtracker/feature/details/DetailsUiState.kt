@@ -66,8 +66,6 @@ data class DetailsUiState(
     val blocked: Boolean = false,
     /** Custom artwork for this title, or null while it uses its TMDB poster. */
     val customPosterUrl: String? = null,
-    /** The local «include donghua» setting, for the anime classification on this screen. */
-    val includeDonghuaInAnime: Boolean = false,
     /** TMDB posters offered by the artwork picker. */
     val posterChoices: List<ImageChoice> = emptyList(),
     val posterChoicesLoading: Boolean = false,

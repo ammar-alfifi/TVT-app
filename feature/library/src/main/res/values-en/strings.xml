@@ -544,7 +544,6 @@
     <string name="smart_list_name_anime">Anime</string>
     <string name="library_smart_section_anime">Anime</string>
     <string name="library_smart_anime_only">Anime only</string>
-    <string name="library_smart_anime_only_hint">Includes Chinese and Korean works when enabled in settings.</string>
     <string name="library_smart_anime_error">The anime rule does not apply to an episodes scope</string>
     <string name="library_anime_only">Anime only</string>
     <string name="library_list_share">Share</string>
@@ -558,5 +557,4 @@
     <string name="library_share_link_revoke_failed">Couldn\'t revoke the link. Check your connection and try again.</string>
     <string name="library_share_revoke_confirm_title">Revoke the live link?</string>
     <string name="library_share_revoke_confirm_body">The link will no longer open this list. You can create a new link later.</string>
-    <string name="library_item_share_rating">Share rating</string>
 </resources>

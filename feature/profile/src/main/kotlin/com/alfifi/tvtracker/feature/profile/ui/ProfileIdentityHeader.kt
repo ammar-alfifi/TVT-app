@@ -27,13 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.common.extension.firstCodePointOrPlaceholder
-import com.alfifi.tvtracker.core.domain.model.ProfileLevel
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.ui.component.TvCard
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
@@ -90,8 +88,6 @@ internal fun CloudAccountCard(
 internal fun ProfileTopBar(
     profile: UserProfile,
     displayName: String,
-    level: ProfileLevel,
-    points: Int,
     onEdit: () -> Unit,
     onShare: () -> Unit,
     onSettings: () -> Unit,
@@ -110,13 +106,6 @@ internal fun ProfileTopBar(
                 text = profileName(displayName),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = pluralStringResource(R.plurals.profile_level_points, points, levelLabel(level), points),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

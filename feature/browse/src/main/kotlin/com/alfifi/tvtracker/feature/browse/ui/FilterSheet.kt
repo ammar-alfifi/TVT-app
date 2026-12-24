@@ -95,7 +95,6 @@ internal fun TvFilterSheet(
                 onRetry = onRetryMetadata,
                 onToggle = { genre -> draft = draft.toggleGenre(genre.id) },
             )
-            AnimeCountryFilterSection(draft = draft, onDraftChange = { draft = it })
             YearSection(
                 year = draft.year,
                 onYearSelect = { year -> draft = draft.copy(year = year) },
@@ -222,58 +221,6 @@ private fun <T> ChipOptionsSection(
 }
 
 private const val PROVIDER_SEARCH_THRESHOLD = 8
-
-/** The country section, present only inside the anime scope. */
-@Composable
-private fun AnimeCountryFilterSection(
-    draft: BrowseFilters,
-    onDraftChange: (BrowseFilters) -> Unit,
-) {
-    if (draft.animeOnly) {
-        AnimeCountrySection(
-            selected = draft.animeCountry,
-            includeDonghua = draft.includeDonghuaInAnime,
-            onSelect = { country -> onDraftChange(draft.copy(animeCountry = country)) },
-        )
-    }
-}
-
-/**
- * The anime scope's origin country (moved here from the Explore chips): inside the expanded
- * grid it is one filter among the others. China/Korea appear only with «include donghua».
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AnimeCountrySection(
-    selected: String?,
-    includeDonghua: Boolean,
-    onSelect: (String?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val options: List<Pair<String?, Int>> = buildList {
-        add(null to R.string.anime_country_all)
-        add("JP" to R.string.anime_country_japan)
-        if (includeDonghua) {
-            add("CN" to R.string.anime_country_china)
-            add("KR" to R.string.anime_country_korea)
-        }
-    }
-    Column(modifier = modifier.fillMaxWidth()) {
-        SectionLabel(text = stringResource(R.string.filter_anime_country))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-        ) {
-            options.forEach { (country, labelRes) ->
-                FilterChip(
-                    selected = selected == country,
-                    onClick = { onSelect(country) },
-                    label = { Text(text = stringResource(labelRes), maxLines = 1) },
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun YearSection(
@@ -412,7 +359,6 @@ private fun BrowseMode.isImdbRanking(): Boolean =
 private fun BrowseFilters.resetForSheet(): BrowseFilters = copy(
     includedGenres = emptySet(),
     excludedGenres = emptySet(),
-    animeCountry = null,
     year = null,
     sort = SortOption.POPULARITY,
     minImdbVotes = BrowseFilters.DEFAULT_MIN_IMDB_VOTES,

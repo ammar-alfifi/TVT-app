@@ -23,8 +23,6 @@ import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.PreparedProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.alfifi.tvtracker.core.domain.model.ProfileTokenInfo
-import com.alfifi.tvtracker.core.ui.share.RatingShare
-import com.alfifi.tvtracker.core.ui.share.RatingShareDialog
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.ProfileSectionsViewModel
 import com.alfifi.tvtracker.feature.profile.ProfileViewModel
@@ -39,10 +37,10 @@ import kotlinx.coroutines.launch
 @Suppress("LongMethod") // the route owns lifecycle, one-shot save acknowledgement and both dialogs.
 fun ProfileRoute(
     onMediaClick: (MediaSummary) -> Unit,
-    onBadges: () -> Unit,
     onOpenLibrary: (ProfileLibrarySection) -> Unit,
     onOpenLibraryRoot: () -> Unit,
     onOpenWatchLog: () -> Unit,
+    onOpenActivity: () -> Unit,
     onOpenCloud: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -76,7 +74,6 @@ fun ProfileRoute(
     var shareLoading by remember { mutableStateOf(false) }
     var shareRevoked by remember { mutableStateOf(false) }
     var shareBusy by remember { mutableStateOf(false) }
-    var ratingShare by remember { mutableStateOf<RatingShare?>(null) }
     var tokenStatus by remember { mutableStateOf<List<ProfileTokenInfo>>(emptyList()) }
 
     val copiedMessage = stringResource(R.string.share_copied)
@@ -125,12 +122,11 @@ fun ProfileRoute(
             pendingAvatar = null
             editOpen = true
         },
-        onBadges = onBadges,
         onShare = { shareOpen = true },
-        onShareRating = { ratingShare = it },
         onOpenLibrary = onOpenLibrary,
         onOpenLibraryRoot = onOpenLibraryRoot,
         onOpenWatchLog = onOpenWatchLog,
+        onOpenActivity = onOpenActivity,
         onOpenCloud = onOpenCloud,
         onOpenSettings = onOpenSettings,
         onRetry = viewModel::onRetry,
@@ -200,12 +196,6 @@ fun ProfileRoute(
             onShareFailure = { scope.launch { snackbarHostState.showSnackbar(failedMessage) } },
         )
     }
-    RatingShareDialogHost(share = ratingShare, onDismiss = { ratingShare = null })
-}
-
-@Composable
-private fun RatingShareDialogHost(share: RatingShare?, onDismiss: () -> Unit) {
-    share?.let { RatingShareDialog(share = it, onDismiss = onDismiss) }
 }
 
 /** Renews the cloud token for [scope] and adopts the fresh link; false when the cloud refused. */

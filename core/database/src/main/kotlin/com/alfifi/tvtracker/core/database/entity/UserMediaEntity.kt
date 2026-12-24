@@ -47,7 +47,7 @@ data class UserMediaEntity(
     val runtimeMinutes: Int? = null,
     /**
      * Raw origin countries, comma-separated (`JP,CN`) — the anime classification input, stored
-     * raw so the effective predicate follows the current «include donghua» setting (D1/D6).
+     * raw so the one anime predicate classifies every row from the stored input.
      */
     val originCountries: String? = null,
     /** Raw TMDB original language (`ja`/`zh`/`ko`/…); null means unknown. */

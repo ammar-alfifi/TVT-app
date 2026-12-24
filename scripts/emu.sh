@@ -974,27 +974,10 @@ cmd_notify() {
     adb_s shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
     local before after
     before="$(notif_records)"
-    cmd_launch "tvt://notifications" >/dev/null || exit 1
-    # A first-run tour (or the permission dialog) can sit on top of the deep link.
-    _clear_first_run || true
-    local point
-    # The notifications tab *is* the settings screen (Trakt's shape): one switch, one delivery
-    # time, and the test button. A fresh install can land on another tab after the tour, so fall
-    # back to tapping the bottom tab before giving up on the screen.
-    if ! _wait_any 6 "الإشعارات" "Notifications" >/dev/null; then
-        point="$(_wait_any 10 "الإشعارات" "Notifications")" \
-            || die "notification tab not found (screen did not open?)"
-        adb_s shell input tap $(_parse_point "$point") >/dev/null
-    fi
-    _wait_any 10 "وقت الإشعار" "Notification Time" >/dev/null \
-        || die "notification settings screen did not open"
-    if ! _wait_any 15 "إرسال" "Send" >/dev/null; then
-        adb_s shell input swipe 540 1800 540 600 400 >/dev/null
-        point="$(_wait_any 6 "إرسال" "Send")" \
-            || die "could not scroll to the test-notification button"
-    fi
-    point="$(_wait_any 5 "إرسال" "Send")" || die "test button disappeared"
-    adb_s shell input tap $(_parse_point "$point") >/dev/null
+    # Debug builds expose a broadcast-only trigger (no user-facing test button): it runs the
+    # same NotificationTester/renderer/channel path the release app uses for releases.
+    adb_s shell am broadcast -a com.alfifi.tvtracker.DEBUG_NOTIFY -p "$PKG" >/dev/null 2>&1 \
+        || die "could not trigger the debug notification receiver"
     local deadline=$((SECONDS + timeout))
     while (( SECONDS < deadline )); do
         after="$(notif_records)"

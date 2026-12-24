@@ -18,7 +18,6 @@ import com.alfifi.tvtracker.core.data.repository.DetailsRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.DetailsTitleSnapshotSource
 import com.alfifi.tvtracker.core.data.repository.ExploreRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ImageChoicesRepositoryImpl
-import com.alfifi.tvtracker.core.data.repository.LibraryMaintenanceRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.LibraryRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.ListEnrichmentRepositoryImpl
 import com.alfifi.tvtracker.core.data.repository.LocalizationRefresher
@@ -47,7 +46,6 @@ import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.ExploreRepository
 import com.alfifi.tvtracker.core.domain.repository.ImageChoicesRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryChangeTracker
-import com.alfifi.tvtracker.core.domain.repository.LibraryMaintenanceRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.LibrarySnapshotStore
 import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
@@ -174,12 +172,6 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindLibraryChangeTracker(impl: RoomLibraryChangeTracker): LibraryChangeTracker
-
-    @Binds
-    @Singleton
-    abstract fun bindLibraryMaintenanceRepository(
-        impl: LibraryMaintenanceRepositoryImpl,
-    ): LibraryMaintenanceRepository
 
     @Binds
     @Singleton

@@ -72,7 +72,6 @@ fun DetailsRatingsSheet(
     onRetryEpisodeRatings: (() -> Unit)? = null,
     revealedEpisodes: Set<Pair<Int, Int>> = emptySet(),
     onShare: (() -> Unit)? = null,
-    onShareEpisode: ((season: Int, episode: Int) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // Under spoiler protection the distribution and the season curve are built from watched (or
@@ -158,7 +157,6 @@ fun DetailsRatingsSheet(
                         episodeNumber = episode.episodeNumber,
                         rating = episode.userRating ?: 0.0,
                         onOpen = onOpenEpisodeRating,
-                        onShare = onShareEpisode,
                     )
                 }
             }
@@ -234,14 +232,13 @@ private fun RatingsSheetHeader(onShare: (() -> Unit)?, onDismiss: () -> Unit) {
     }
 }
 
-/** One of the owner's scored episodes, with its own text-share exit beside the tap-to-edit row. */
+/** One of the owner's scored episodes, opening the tap-to-edit row. */
 @Composable
 private fun MyRatedEpisodeRow(
     season: Int,
     episodeNumber: Int,
     rating: Double,
     onOpen: ((Int, Int) -> Unit)?,
-    onShare: ((Int, Int) -> Unit)?,
 ) {
     Row(
         modifier = Modifier
@@ -266,18 +263,6 @@ private fun MyRatedEpisodeRow(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
         )
-        if (onShare != null) {
-            IconButton(onClick = { onShare(season, episodeNumber) }) {
-                Icon(
-                    imageVector = Icons.Filled.Share,
-                    contentDescription = stringResource(
-                        R.string.details_share_episode_rating_desc,
-                        season,
-                        episodeNumber,
-                    ),
-                )
-            }
-        }
     }
 }
 

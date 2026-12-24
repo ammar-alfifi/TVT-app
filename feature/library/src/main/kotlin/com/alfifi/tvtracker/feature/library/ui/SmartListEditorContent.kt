@@ -318,11 +318,6 @@ private fun SmartAnimeRule(
             selected = state.animeOnly,
             onSelect = onAnimeOnlyChange,
         )
-        Text(
-            text = stringResource(R.string.library_smart_anime_only_hint),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         state.fieldErrors[SmartListField.ANIME]?.let { messageRes ->
             SmartErrorText(text = stringResource(messageRes))
         }

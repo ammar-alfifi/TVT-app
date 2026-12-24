@@ -112,9 +112,6 @@ sealed interface PublicProfileSection {
         val items: List<SharedContentItem>,
     ) : PublicProfileSection
 
-    /** The badges the snapshot had unlocked, drawn as the achievements rail draws them. */
-    data class Badges(val badgeIds: List<String>) : PublicProfileSection
-
     /** The owner's own lists, each under its name with its titles. */
     data class Lists(val lists: List<SharedCloudList>) : PublicProfileSection
 
@@ -124,14 +121,11 @@ sealed interface PublicProfileSection {
 
 /**
  * The display form of a public profile: identity, provenance, counters and shelves, already
- * in the order the screen shows them. [levelId]/[points] are the snapshot's own subtitle
- * data (points derived from its badges at decode time); a live profile carries neither.
+ * in the order the screen shows them.
  */
 data class PublicProfileView(
     val name: String,
     val imageUrl: String?,
-    val levelId: String?,
-    val points: Int,
     val provenance: PublicProfileProvenance,
     val stats: List<PublicProfileStat>,
     val sections: List<PublicProfileSection>,
@@ -551,8 +545,6 @@ private fun enrichmentTargets(profile: SharedCloudProfile): List<Pair<String, Lo
 private fun ProfileShare.toPublicView(): PublicProfileView = PublicProfileView(
     name = name,
     imageUrl = imageUrl,
-    levelId = level,
-    points = points,
     provenance = PublicProfileProvenance.Snapshot(createdAtMillis),
     stats = listOf(
         PublicProfileStat(R.string.profile_stat_watched, stats.watched),
@@ -567,11 +559,6 @@ private fun ProfileShare.toPublicView(): PublicProfileView = PublicProfileView(
             stats.liked,
             SECTION_HIGHLIGHTS.takeIf { highlights.isNotEmpty() },
         ),
-        PublicProfileStat(
-            R.string.profile_stat_badges,
-            stats.badges,
-            SECTION_BADGES.takeIf { badgeIds.isNotEmpty() },
-        ),
     ),
     sections = buildList {
         if (highlights.isNotEmpty()) {
@@ -582,9 +569,6 @@ private fun ProfileShare.toPublicView(): PublicProfileView = PublicProfileView(
                     items = highlights,
                 ),
             )
-        }
-        if (badgeIds.isNotEmpty()) {
-            add(PublicProfileSection.Badges(badgeIds))
         }
     },
 )
@@ -597,8 +581,6 @@ private fun SharedCloudProfile.toPublicView(
     return PublicProfileView(
         name = username,
         imageUrl = imageUrl,
-        levelId = null,
-        points = 0,
         provenance = PublicProfileProvenance.Live,
         pendingEnrichment = pendingEnrichment,
         stats = LiveProfileProjection.stats(this, sections),
@@ -690,7 +672,6 @@ private object LiveProfileProjection {
 
     fun sectionKeyOf(section: PublicProfileSection): String = when (section) {
         is PublicProfileSection.Titles -> section.key
-        is PublicProfileSection.Badges -> SECTION_BADGES
         is PublicProfileSection.Lists -> SECTION_LISTS
         PublicProfileSection.ListsHidden -> SECTION_LISTS
     }
@@ -707,7 +688,6 @@ private val RETRYABLE_FAILURES = setOf(
 )
 
 private const val SECTION_HIGHLIGHTS = "highlights"
-private const val SECTION_BADGES = "badges"
 private const val SECTION_LISTS = "lists"
 private const val SECTION_LIKED = "liked"
 private const val SECTION_RATED = "rated"

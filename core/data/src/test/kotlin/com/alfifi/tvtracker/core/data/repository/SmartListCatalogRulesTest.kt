@@ -122,7 +122,7 @@ class SmartListCatalogRulesTest {
         )
         assertThat(first).isNotEqualTo(second)
         // Distinct definitions never share stored rows.
-        assertThat(first).matches("smart\\|[0-9a-f]{16}\\|v=1")
+        assertThat(first).matches("smart\\|[0-9a-f]{16}\\|v=2")
     }
 
     @Test
@@ -238,14 +238,6 @@ class SmartListCatalogRulesTest {
         assertThat(japaneseOnly.withGenres).isEqualTo("16")
         assertThat(japaneseOnly.withOriginCountry).isEqualTo("JP")
         assertThat(japaneseOnly.withOriginalLanguage).isNull()
-
-        val withDonghua = SmartListCatalogRules.discoverParams(
-            conditions,
-            MediaKind.SERIES,
-            includeDonghua = true,
-        )
-        assertThat(withDonghua.withGenres).isEqualTo("16")
-        assertThat(withDonghua.withOriginCountry).isNull()
     }
 
     @Test

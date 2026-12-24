@@ -1,6 +1,5 @@
 package com.alfifi.tvtracker.core.notifications
 
-import com.alfifi.tvtracker.core.domain.notification.NotificationCheckResult
 import com.alfifi.tvtracker.core.domain.notification.NotificationPreferences
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,8 +9,6 @@ private class MinimalSchedule : NotificationSchedule {
     override fun sync(preferences: NotificationPreferences) = Unit
 
     override fun cancel() = Unit
-
-    override suspend fun runCheckNow(): NotificationCheckResult = NotificationCheckResult.Failed
 }
 
 /**

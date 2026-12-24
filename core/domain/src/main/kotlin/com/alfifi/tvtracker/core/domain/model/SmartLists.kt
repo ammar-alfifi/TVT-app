@@ -126,8 +126,8 @@ data class SmartListConditions(
     /** «حلقات مسلسل بعينه»: the show's id, for an episode scope only. */
     val showId: Long? = null,
     /**
-     * «أنمي فقط»: only effective anime (the one classification predicate over the row's stored
-     * raw origin, under the current «include donghua» setting). Spans both work kinds.
+     * «أنمي فقط»: only Japanese anime (the one classification predicate over the row's stored
+     * raw origin). Spans both work kinds.
      */
     val animeOnly: Boolean = false,
 ) {
@@ -370,7 +370,7 @@ sealed interface SmartListNamePart {
     data class AddedWithin(val days: Int) : SmartListNamePart
     data class RatedWithin(val days: Int) : SmartListNamePart
 
-    /** «أنمي فقط» — effective anime under the current donghua setting. */
+    /** «أنمي فقط» — Japanese anime. */
     data object Anime : SmartListNamePart
 }
 

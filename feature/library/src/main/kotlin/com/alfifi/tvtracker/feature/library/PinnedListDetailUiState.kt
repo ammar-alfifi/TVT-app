@@ -23,8 +23,6 @@ data class PinnedListDetailUiState(
     val kindFilter: MediaKind? = null,
     /** «أنمي فقط»: effective anime over each entry's stored raw origin (Card 7), offline. */
     val animeOnly: Boolean = false,
-    /** The local «include donghua» setting the anime filter reads (D1). */
-    val includeDonghuaInAnime: Boolean = false,
     val sort: PinnedSort = PinnedSort.RECENT,
     val loading: Boolean = true,
     val loadError: Boolean = false,
@@ -97,7 +95,6 @@ data class PinnedListDetailUiState(
                     genreIds = entry.genreIds,
                     originCountries = entry.originCountries,
                     originalLanguage = entry.originalLanguage,
-                    includeDonghua = includeDonghuaInAnime,
                 )
             }
         } else {
@@ -122,7 +119,6 @@ data class PinnedListDetailUiState(
                     genreIds = episode.showGenreIds,
                     originCountries = episode.showOriginCountries,
                     originalLanguage = episode.showOriginalLanguage,
-                    includeDonghua = includeDonghuaInAnime,
                 )
             }
         } else {

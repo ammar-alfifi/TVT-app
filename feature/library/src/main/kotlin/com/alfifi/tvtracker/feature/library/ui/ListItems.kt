@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhotoAlbum
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Checkbox
@@ -112,8 +111,6 @@ internal class ItemCallbacks(
     val onToggleCover: (ListItem) -> Unit,
     /** Pushes a work out of the smart list being shown; the row's only action there. */
     val onHide: (ListItem) -> Unit,
-    /** Shares one row's personal rating when there is a score or review to carry. */
-    val onShare: (ListItem) -> Unit = {},
 )
 
 /**
@@ -131,8 +128,6 @@ internal class ItemActions(
     val isCover: Boolean,
     /** Null for a plain list: hiding is a smart list's own answer to an unwanted work. */
     val onHide: (() -> Unit)? = null,
-    /** Shares this row's personal rating, present only when the row has one to share. */
-    val onShare: (() -> Unit)? = null,
 )
 
 /**
@@ -168,11 +163,6 @@ internal fun itemActions(
         // Hiding is the smart list's answer to an unwanted row, for works and for single episodes:
         // an episode key hides that episode, never its show or its siblings.
         onHide = if (modes.smart) ({ callbacks.onHide(item) }) else null,
-        onShare = if (item.personalRating != null || !item.review.isNullOrBlank()) {
-            { callbacks.onShare(item) }
-        } else {
-            null
-        },
     )
 }
 
@@ -216,7 +206,6 @@ internal fun ItemMenuButton(
     onToggleCover: (() -> Unit)? = null,
     isCover: Boolean = false,
     onHide: (() -> Unit)? = null,
-    onShare: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val rating = item.personalRating?.takeIf { it > 0.0 }
@@ -233,9 +222,6 @@ internal fun ItemMenuButton(
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             MenuRateItem(rating = rating, onRate = onRate, onDismiss = { menuOpen = false })
-            if (onShare != null) {
-                MenuShareItem(onShare = onShare, onDismiss = { menuOpen = false })
-            }
             MenuLikeItem(item = item, onLike = onLike, onDismiss = { menuOpen = false })
             if (onEditImages != null) {
                 MenuImagesItem(onEditImages = onEditImages, onDismiss = { menuOpen = false })
@@ -271,19 +257,6 @@ internal fun ItemMenuButton(
             }
         }
     }
-}
-
-/** The entry that shares the row's saved personal rating as text. */
-@Composable
-private fun MenuShareItem(onShare: () -> Unit, onDismiss: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(text = stringResource(R.string.library_item_share_rating)) },
-        leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
-        onClick = {
-            onDismiss()
-            onShare()
-        },
-    )
 }
 
 /** The entry that opens the item's own images. */

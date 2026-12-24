@@ -6,28 +6,21 @@ import com.alfifi.tvtracker.core.data.webimport.WebBackupWriter
 import com.alfifi.tvtracker.core.data.webimport.WebItemRow
 import com.alfifi.tvtracker.core.data.webimport.WebListRow
 import com.alfifi.tvtracker.core.data.webimport.WebTitleRow
-import com.alfifi.tvtracker.core.database.dao.BadgeDao
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.DetailCacheDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeDao
 import com.alfifi.tvtracker.core.database.dao.EpisodeTasteProjection
-import com.alfifi.tvtracker.core.database.dao.FavoritePersonDao
 import com.alfifi.tvtracker.core.database.dao.LibraryShowRow
-import com.alfifi.tvtracker.core.database.dao.NotificationFollowDao
 import com.alfifi.tvtracker.core.database.dao.PersonalTitleRow
 import com.alfifi.tvtracker.core.database.dao.ProfileCounts
 import com.alfifi.tvtracker.core.database.dao.RecommendationSignalRow
 import com.alfifi.tvtracker.core.database.dao.SpineCompletionRow
 import com.alfifi.tvtracker.core.database.dao.UserMediaDao
-import com.alfifi.tvtracker.core.database.dao.WatchedFollowRow
-import com.alfifi.tvtracker.core.database.entity.BadgeEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListSummary
 import com.alfifi.tvtracker.core.database.entity.DetailCacheEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
-import com.alfifi.tvtracker.core.database.entity.FavoritePersonEntity
-import com.alfifi.tvtracker.core.database.entity.NotificationFollowEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.BackupReceipt
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
@@ -72,9 +65,6 @@ class ProfileRepositoryImplTest {
     private val userMediaDao = ProfileUserMediaDao()
     private val episodeDao = ProfileEpisodeDao()
     private val customListDao = ProfileCustomListDao()
-    private val favoritePersonDao = ProfileFavoritePersonDao()
-    private val subscriptionDao = ProfileSubscriptionDao()
-    private val badgeDao = ProfileBadgeDao()
     private val detailCacheDao = ProfileDetailCacheDao()
     private val headerStore = ProfileHeaderStoreStub()
     private val sessionStore = ProfileSessionStub()
@@ -86,20 +76,12 @@ class ProfileRepositoryImplTest {
         userMediaDao = userMediaDao,
         episodeDao = episodeDao,
         customListDao = customListDao,
-        favoritePersonDao = favoritePersonDao,
-        subscriptionDao = subscriptionDao,
-        badgeDao = badgeDao,
         detailCacheDao = detailCacheDao,
         profileStore = headerStore,
         sessions = sessionStore,
         cloudBackup = cloudBackup,
         webImport = webImport,
         json = Json { ignoreUnknownKeys = true },
-        appPreferences = object : com.alfifi.tvtracker.core.common.preference.AppPreferencesSource {
-            override val preferences = kotlinx.coroutines.flow.flowOf(
-                com.alfifi.tvtracker.core.common.preference.AppPreferences(),
-            )
-        },
     )
 
     @Test
@@ -125,82 +107,6 @@ class ProfileRepositoryImplTest {
         assertThat(stats.liked).isEqualTo(1)
         assertThat(stats.lists).isEqualTo(2)
         assertThat(stats.episodes).isEqualTo(7)
-        assertThat(stats.badges).isEqualTo(0)
-    }
-
-    @Test
-    fun `badge stats map the web projection`() = runTest {
-        userMediaDao.moviesWatched.value = 100
-        userMediaDao.seriesWatched.value = 4
-        userMediaDao.classicMovies.value = 6
-        userMediaDao.lowRatings.value = 1
-        userMediaDao.perfectRatings.value = 3
-        customListDao.maxItemsInList.value = 25
-        favoritePersonDao.count.value = 1
-        subscriptionDao.count.value = 1
-        sessionStore.sessionFlow.value = cloudSession("ammar")
-
-        val stats = repository.observeBadgeStats().first()
-
-        assertThat(stats.moviesWatched).isEqualTo(100)
-        assertThat(stats.seriesWatched).isEqualTo(4)
-        assertThat(stats.watchedTotal).isEqualTo(104)
-        assertThat(stats.classicMoviesCount).isEqualTo(6)
-        assertThat(stats.perfectRatings).isEqualTo(3)
-        assertThat(stats.hasLowRating).isTrue()
-        assertThat(stats.maxItemsInList).isEqualTo(25)
-        assertThat(stats.hasFavoritePerson).isTrue()
-        assertThat(stats.hasNotificationSub).isTrue()
-        assertThat(stats.hasCloud).isTrue()
-    }
-
-    @Test
-    fun `cloud flag stays false without a username`() = runTest {
-        sessionStore.sessionFlow.value = null
-        assertThat(repository.observeBadgeStats().first().hasCloud).isFalse()
-
-        sessionStore.sessionFlow.value = cloudSession("   ")
-        assertThat(repository.observeBadgeStats().first().hasCloud).isFalse()
-    }
-
-    @Test
-    fun `checkBadges persists the earned badges with their tier`() = runTest {
-        userMediaDao.moviesWatched.value = 10
-
-        val earned = repository.checkBadges()
-
-        assertThat(earned.map { it.id })
-            .containsExactly("watch_first_movie", "watch_10_movies").inOrder()
-        assertThat(badgeDao.rows.map { it.badgeId })
-            .containsExactly("watch_first_movie", "watch_10_movies").inOrder()
-        assertThat(badgeDao.rows.map { it.tier }).containsExactly("bronze", "silver").inOrder()
-    }
-
-    @Test
-    fun `checkBadges is idempotent`() = runTest {
-        userMediaDao.moviesWatched.value = 1
-        repository.checkBadges()
-
-        assertThat(repository.checkBadges()).isEmpty()
-        assertThat(badgeDao.rows).hasSize(1)
-    }
-
-    @Test
-    fun `checkBadges returns nothing when no criteria are met`() = runTest {
-        assertThat(repository.checkBadges()).isEmpty()
-        assertThat(badgeDao.rows).isEmpty()
-    }
-
-    @Test
-    fun `badges stream exposes the ledger`() = runTest {
-        badgeDao.rows.add(BadgeEntity(badgeId = "first_list", tier = "bronze", unlockedAt = 10L))
-        badgeDao.rows.add(BadgeEntity(badgeId = "cloud_sync", tier = "gold", unlockedAt = 20L))
-
-        val badges = repository.observeBadges().first()
-
-        assertThat(badges.map { it.badgeId }).containsExactly("first_list", "cloud_sync").inOrder()
-        assertThat(badges.map { it.unlockedAt }).containsExactly(10L, 20L).inOrder()
-        assertThat(badges.first().tier.raw).isEqualTo("bronze")
     }
 
     @Test
@@ -218,7 +124,6 @@ class ProfileRepositoryImplTest {
     @Test
     fun `a signed-out account gets the dated snapshot card, marked as not cloud`() = runTest {
         userMediaDao.moviesWatched.value = 2
-        badgeDao.rows.add(BadgeEntity(badgeId = "first_list", tier = "bronze", unlockedAt = 1L))
 
         val prepared = repository.prepareShare("أمّار", ProfileShareScope.FULL)
         val decoded = repository.decodeShareLink(prepared.link)
@@ -226,9 +131,7 @@ class ProfileRepositoryImplTest {
         assertThat(prepared.isCloud).isFalse()
         assertThat(prepared.link).startsWith("https://shownow.pages.dev/profile?data=")
         assertThat(decoded?.name).isEqualTo("أمّار")
-        assertThat(decoded?.points).isEqualTo(15)
         assertThat(decoded?.stats?.watched).isEqualTo(2)
-        assertThat(decoded?.badgeIds).containsExactly("first_list")
         assertThat(decoded?.createdAtMillis).isGreaterThan(0L)
     }
 
@@ -941,64 +844,6 @@ private class ProfileCustomListDao : CustomListDao {
 
     override suspend fun undrawnItems(listId: Long, limit: Int): List<CustomListItemEntity> = unused()
     override fun observeUndrawnCount(listId: Long): Flow<Int> = unused()
-}
-
-private class ProfileFavoritePersonDao : FavoritePersonDao {
-
-    val count = MutableStateFlow(0)
-
-    override fun observeCount(): Flow<Int> = count
-
-    override fun observeAll(): Flow<List<FavoritePersonEntity>> = unused()
-    override fun observe(personId: Long): Flow<FavoritePersonEntity?> = unused()
-    override suspend fun all(): List<FavoritePersonEntity> = unused()
-    override suspend fun setCheckedWorks(personId: Long, workIds: String) = unused()
-    override suspend fun upsert(entity: FavoritePersonEntity) = unused()
-    override suspend fun remove(personId: Long) = unused()
-}
-
-private class ProfileSubscriptionDao : NotificationFollowDao {
-
-    val count = MutableStateFlow(0)
-
-    override fun observeCount(): Flow<Int> = count
-
-    override fun observeAll(): Flow<List<NotificationFollowEntity>> = unused()
-    override suspend fun all(): List<NotificationFollowEntity> = unused()
-    override suspend fun get(
-        mediaId: Long,
-        mediaType: String,
-    ): NotificationFollowEntity? = unused()
-    override fun observeForMedia(
-        mediaId: Long,
-        mediaType: String,
-    ): Flow<NotificationFollowEntity?> = unused()
-    override suspend fun upsert(entity: NotificationFollowEntity) = unused()
-    override suspend fun remove(mediaId: Long, mediaType: String) = unused()
-    override fun observeWatchedFollows(): Flow<List<WatchedFollowRow>> = unused()
-    override suspend fun watchedFollows(): List<WatchedFollowRow> = unused()
-}
-
-private class ProfileBadgeDao : BadgeDao {
-
-    val rows = mutableListOf<BadgeEntity>()
-
-    override fun observeAll(): Flow<List<BadgeEntity>> = MutableStateFlow(rows.toList())
-
-    override fun observeCount(): Flow<Int> = MutableStateFlow(rows.size)
-
-    override fun observeIds(): Flow<List<String>> = MutableStateFlow(rows.map { it.badgeId })
-
-    override suspend fun insertAll(badges: List<BadgeEntity>) {
-        rows += badges
-    }
-
-    override suspend fun upsert(entity: BadgeEntity) {
-        rows.removeAll { it.badgeId == entity.badgeId }
-        rows += entity
-    }
-
-    override suspend fun get(badgeId: String): BadgeEntity? = rows.firstOrNull { it.badgeId == badgeId }
 }
 
 private fun unused(): Nothing = error("not used by ProfileRepositoryImpl")

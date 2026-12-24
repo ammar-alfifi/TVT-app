@@ -43,10 +43,7 @@ import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
-import com.alfifi.tvtracker.core.ui.share.RatingShare
-import com.alfifi.tvtracker.core.ui.share.RatingShareDialog
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
-import com.alfifi.tvtracker.feature.details.DetailsRatingShares
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.DetailsViewModel
 import com.alfifi.tvtracker.feature.details.R
@@ -79,7 +76,6 @@ fun DetailsRoute(
     var shareOpen by rememberSaveable { mutableStateOf(false) }
     var shareSource by remember { mutableStateOf<ShareRatingsSource?>(null) }
     var shareSeasons by remember { mutableStateOf<Set<Int>?>(null) }
-    var ratingShare by remember { mutableStateOf<RatingShare?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val posterSavedMessage = stringResource(R.string.details_poster_saved)
@@ -279,20 +275,10 @@ fun DetailsRoute(
                 shareSeasons = null
                 shareOpen = true
             },
-            onShareEpisodeFromRatingsSheet = { season, episode ->
-                state.details?.let { details ->
-                    ratingShare = DetailsRatingShares.episode(details, state, season, episode)
-                }
-            },
             onShareSeasonRatings = { source, season ->
                 shareSource = source
                 shareSeasons = season?.let(::setOf)
                 shareOpen = true
-            },
-            onShareEpisodeRating = { episode ->
-                state.details?.let { details ->
-                    ratingShare = DetailsRatingShares.episode(details, state, episode)
-                }
             },
             onChangePoster = {
                 posterOpen = true
@@ -366,9 +352,6 @@ fun DetailsRoute(
                 )
             }
         }
-        ratingShare?.let { share ->
-            RatingShareDialog(share = share, onDismiss = { ratingShare = null })
-        }
         if (state.titleRatingOpen) {
             state.details?.let { details ->
                 RatingFeedbackSheet(
@@ -435,9 +418,7 @@ private fun DetailsBody(
     onClearSpoilerOverride: () -> Unit,
     onOpenEpisodeRating: (EpisodeItem) -> Unit,
     onShareRatings: () -> Unit,
-    onShareEpisodeFromRatingsSheet: (Int, Int) -> Unit,
     onShareSeasonRatings: (ShareRatingsSource, Int?) -> Unit,
-    onShareEpisodeRating: (EpisodeItem) -> Unit,
     onChangePoster: () -> Unit,
     onRetry: () -> Unit,
     onRetryEpisodeRatings: () -> Unit,
@@ -486,9 +467,7 @@ private fun DetailsBody(
                     onClearSpoilerOverride = onClearSpoilerOverride,
                     onOpenEpisodeRating = onOpenEpisodeRating,
                     onShareRatings = onShareRatings,
-                    onShareEpisodeFromRatingsSheet = onShareEpisodeFromRatingsSheet,
                     onShareSeasonRatings = onShareSeasonRatings,
-                    onShareEpisodeRating = onShareEpisodeRating,
                     onChangePoster = onChangePoster,
                     onRetryEpisodeRatings = onRetryEpisodeRatings,
                     modifier = Modifier

@@ -1,121 +1,5 @@
 package com.alfifi.tvtracker.core.domain.model
 
-import com.alfifi.tvtracker.core.domain.R
-
-/**
- * Achievement tier — mirrors the web's `TIER_COLORS` keys.
- *
- * [titleRes] is the tier's own name, the one a sentence can use («شارة فضّية»). The raw key is
- * wire/DB data and must never reach a sentence: the achievement notification used to print it, so
- * an Arabic body read «فتحت شارة عاشق السينما (silver)».
- */
-enum class BadgeTier(val raw: String, val titleRes: Int) {
-    BRONZE("bronze", R.string.badge_tier_bronze),
-    SILVER("silver", R.string.badge_tier_silver),
-    GOLD("gold", R.string.badge_tier_gold),
-    PLATINUM("platinum", R.string.badge_tier_platinum),
-    ;
-
-    companion object {
-        fun fromRaw(raw: String): BadgeTier = fromRawOrNull(raw) ?: BRONZE
-
-        /** The tier [raw] names, or `null` for a value this build does not know. */
-        fun fromRawOrNull(raw: String): BadgeTier? = entries.firstOrNull { it.raw == raw }
-    }
-}
-
-/** Catalog grouping — mirrors the web's `CATEGORY_NAMES`. */
-enum class BadgeCategory(val raw: String) {
-    WATCHING("watching"),
-    RATING("rating"),
-    LIKING("liking"),
-    LISTS("lists"),
-    SPECIAL("special"),
-}
-
-/** Icon slot of a badge; `core:ui` maps each to a Material icon. */
-enum class BadgeIcon {
-    FILM,
-    VIDEO,
-    TICKET,
-    TV,
-    COUCH,
-    STAR,
-    STAR_HALF,
-    MEGAPHONE,
-    PEPPER,
-    HEART,
-    HEARTBEAT,
-    LIST,
-    LAYERS,
-    CLOUD,
-    BELL,
-}
-
-/**
- * One catalog entry: identity, presentation and its unlock criterion.
- *
- * [criteria] is a lambda over [BadgeStats] so the catalog reads exactly like the web's
- * `BADGES_CATALOG` (same ids, tiers, points and thresholds).
- */
-data class BadgeDefinition(
-    val id: String,
-    val category: BadgeCategory,
-    /** `R.string.badge_<id>_title`; the catalog is the only place the text lives. */
-    val titleRes: Int,
-    /** `R.string.badge_<id>_description`. */
-    val descriptionRes: Int,
-    val icon: BadgeIcon,
-    val tier: BadgeTier,
-    val points: Int,
-    val criteria: (BadgeStats) -> Boolean,
-)
-
-/** A badge the user has already unlocked. */
-data class UnlockedBadge(
-    val badgeId: String,
-    val tier: BadgeTier,
-    val unlockedAt: Long,
-)
-
-/**
- * The projection the badge criteria are evaluated against — a 1:1 port of the web's
- * `BadgeManager.gatherStats()`.
- *
- * Web parity notes (all offline here, unlike the web's async classic-movie scan):
- * - `moviesWatched`/`seriesWatched` ← `user_media.isWatched` split by kind.
- * - `totalRatings`/`totalLikes` ← rated/liked rows (the web counts raw keys).
- * - `perfectRatings` ← ratings at the top of the personal scale.
- * - `hasLowRating` ← any rating in `(0, 1]`.
- * - `classicMoviesCount` ← watched movies with `releaseDate < 1990-01-01`.
- * - `hasCloud` ← a cloud session exists (the live session's username is non-blank).
- */
-data class BadgeStats(
-    val moviesWatched: Int = 0,
-    val seriesWatched: Int = 0,
-    val totalRatings: Int = 0,
-    val perfectRatings: Int = 0,
-    val totalLikes: Int = 0,
-    val customLists: Int = 0,
-    val maxItemsInList: Int = 0,
-    val hasCloud: Boolean = false,
-    val hasFavoritePerson: Boolean = false,
-    val hasNotificationSub: Boolean = false,
-    val hasLowRating: Boolean = false,
-    val classicMoviesCount: Int = 0,
-) {
-
-    val watchedTotal: Int get() = moviesWatched + seriesWatched
-}
-
-/** Level derived from badge points — mirrors the web's `getLevelInfo()`. */
-data class ProfileLevel(
-    /** Stable key the UI resolves to a localized name; the shared payload carries it too. */
-    val id: String = "",
-    val next: Int?,
-    val progress: Float,
-)
-
 /** Local profile artwork. The display name comes from the cloud session, not from this model. */
 data class UserProfile(
     val imageUrl: String? = null,
@@ -134,7 +18,6 @@ data class ProfileStats(
     val liked: Int = 0,
     val lists: Int = 0,
     val episodes: Int = 0,
-    val badges: Int = 0,
 )
 
 /**
@@ -253,10 +136,7 @@ fun SharedContentItem.personId(): Long? = when (val ref = parseListItemKey(key))
 /** Compact snapshot embedded in a self-contained share link. */
 data class ProfileShare(
     val name: String,
-    val points: Int,
-    val level: String,
     val stats: ProfileStats,
-    val badgeIds: List<String>,
     /**
      * When this snapshot was taken, in epoch milliseconds. A snapshot is frozen by design, so
      * the recipient must be able to see its age instead of mistaking it for the live profile.
@@ -397,9 +277,9 @@ data class ProfileDashboard(
      */
     val coverLogos: Map<String, String> = emptyMap(),
     /**
-     * Watched-or-rated effective anime (ANIME_SUPPORT Card 7): an independent taste category
-     * beside the genre map, classified from each row's stored raw origin under the current
-     * «include donghua» setting. Watch hours already include these titles via their runtimes.
+     * Watched-or-rated Japanese anime: an independent taste category beside the genre map,
+     * classified from each row's stored raw origin. Watch hours already include these titles
+     * via their runtimes.
      */
     val animeCount: Int = 0,
 ) {

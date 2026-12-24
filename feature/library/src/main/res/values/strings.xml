@@ -600,7 +600,6 @@
     <string name="smart_list_name_anime">أنمي</string>
     <string name="library_smart_section_anime">الأنمي</string>
     <string name="library_smart_anime_only">أنمي فقط</string>
-    <string name="library_smart_anime_only_hint">يشمل الأعمال الصينية والكورية عند تفعيل الخيار من الإعدادات.</string>
     <string name="library_smart_anime_error">قاعدة الأنمي لا تعمل في نطاق الحلقات</string>
     <string name="library_anime_only">أنمي فقط</string>
     <string name="library_list_share">مشاركة</string>
@@ -614,5 +613,4 @@
     <string name="library_share_link_revoke_failed">تعذّر إيقاف الرابط. تحقق من اتصالك ثم أعد المحاولة.</string>
     <string name="library_share_revoke_confirm_title">إيقاف الرابط الحي؟</string>
     <string name="library_share_revoke_confirm_body">لن يفتح الرابط القائمة بعد الآن. يمكنك إنشاء رابط جديد لاحقاً.</string>
-    <string name="library_item_share_rating">مشاركة التقييم</string>
 </resources>

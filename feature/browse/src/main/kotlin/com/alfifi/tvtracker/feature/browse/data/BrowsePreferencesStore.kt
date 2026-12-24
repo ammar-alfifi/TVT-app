@@ -70,13 +70,6 @@ class DataStoreBrowsePreferences @Inject constructor(
             prefs[Keys.MIN_VOTES] = filters.minImdbVotes
             prefs[Keys.PROVIDERS] = filters.providerIds.joinToString(SEPARATOR)
             prefs[Keys.ANIME_ONLY] = filters.animeOnly
-            prefs[Keys.DONGHUA] = filters.includeDonghuaInAnime
-            val country = filters.animeCountry
-            if (country != null) {
-                prefs[Keys.ANIME_COUNTRY] = country
-            } else {
-                prefs.remove(Keys.ANIME_COUNTRY)
-            }
         }
     }
 
@@ -114,8 +107,6 @@ internal fun toFilters(prefs: Preferences): BrowseFilters {
         // filter it was saved as — full animation exclusion stays possible by hand.
         excludedGenres = prefs[Keys.EXCLUDED]?.toIntSet() ?: emptySet(),
         animeOnly = prefs[Keys.ANIME_ONLY] ?: false,
-        includeDonghuaInAnime = prefs[Keys.DONGHUA] ?: false,
-        animeCountry = prefs[Keys.ANIME_COUNTRY]?.takeIf { it.isNotBlank() },
         year = year.takeIf { it > 0 },
         sort = SortOption.entries.firstOrNull { it.name == prefs[Keys.SORT] }
             ?: SortOption.POPULARITY,
@@ -132,11 +123,9 @@ private object Keys {
     val YEAR = intPreferencesKey("year")
     val SORT = stringPreferencesKey("sort")
     val MIN_VOTES = intPreferencesKey("min_votes")
-    val DONGHUA = booleanPreferencesKey("donghua")
     val PROVIDERS = stringPreferencesKey("providers")
     val SEARCH_HISTORY = stringPreferencesKey("search_history")
     val ANIME_ONLY = booleanPreferencesKey("anime_only")
-    val ANIME_COUNTRY = stringPreferencesKey("anime_country")
 }
 
 private const val SEPARATOR = ","

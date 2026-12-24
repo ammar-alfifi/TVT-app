@@ -24,8 +24,8 @@ data class MediaSummary(
     val runtimeMinutes: Int? = null,
     /**
      * Raw TMDB origin countries (`origin_country`, e.g. `JP`) — the stored input of the anime
-     * classification (ANIME_SUPPORT §2), never the derived flag: toggling «include donghua»
-     * reclassifies from this raw value with no re-enrichment. Empty means unknown.
+     * classification (ANIME_SUPPORT §2), never the derived flag, so the one anime predicate
+     * classifies every row from the stored input.
      */
     val originCountries: List<String> = emptyList(),
     /** Raw TMDB original language (`ja`/`zh`/`ko`/…); null means unknown. */

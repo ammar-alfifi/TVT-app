@@ -338,7 +338,7 @@ class SmartListQueryPlanTest {
     }
 
     @Test
-    fun `anime only without donghua binds JP and ja, and an episode scope rejects it`() {
+    fun `anime only binds JP and ja, and an episode scope rejects it`() {
         val plan = SmartListQuery.pagePlan(
             SmartListQuery.Params(scope = SmartListScope.MOVIES, animeOnly = true),
         )
@@ -364,18 +364,6 @@ class SmartListQueryPlanTest {
                 SmartListQuery.page(SmartListQuery.Params(scope = SmartListScope.EPISODES, animeOnly = true))
             }.exceptionOrNull(),
         ).isInstanceOf(IllegalArgumentException::class.java)
-    }
-
-    @Test
-    fun `anime only with donghua widens the origin rule to JP CN KR and their languages`() {
-        val plan = SmartListQuery.pagePlan(
-            SmartListQuery.Params(scope = SmartListScope.MOVIES, animeOnly = true, includeDonghua = true),
-        )
-
-        assertThat(plan.sql.split("m.originalLanguage = ?").size - 1).isEqualTo(3)
-        assertThat(plan.args).containsExactly(
-            "movie", "movie", "movie", "movie", "JP", "CN", "KR", "ja", "zh", "ko", 200L, 0L,
-        ).inOrder()
     }
 
     @Test

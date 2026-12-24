@@ -92,27 +92,14 @@ class BrowseViewModel @Inject constructor(
     /** True once the persisted query has been restored; the paging flow waits on it. */
     private val restored = MutableStateFlow(false)
 
-    /**
-     * The local «include donghua» setting; part of the query identity through the label.
-     * retryWithDefault, not a terminal catch: this source feeds long-lived combines, and a
-     * catch that completes would freeze the setting at false for the VM's whole life.
-     */
-    private val includeDonghua = appPreferences.preferences
-        .map { it.includeDonghuaInAnime }
-        .retryWithDefault(default = false)
-        .distinctUntilChanged()
-
     val uiState: StateFlow<BrowseUiState> = combine(
         tab,
         filters,
         metadata,
-        includeDonghua,
-    ) { currentTab, currentFilters, meta, donghua ->
+    ) { currentTab, currentFilters, meta ->
         BrowseUiState(
             tab = currentTab,
-            // The sheet reads the live setting (CN/KR chips), not the snapshot in the
-            // persisted query: both uiState and the paging query sanitize through one helper.
-            filters = currentFilters.withLiveDonghua(donghua),
+            filters = currentFilters,
             genres = meta.genres,
             providers = meta.providers,
             genresFailed = meta.genresFailed,
@@ -136,21 +123,8 @@ class BrowseViewModel @Inject constructor(
         .combine(filters) { _, current -> current }
         .combine(refreshToken) { current, _ -> current }
         .combine(titleLanguage) { current, language -> current.copy(language = language) }
-        .combine(includeDonghua) { current, donghua -> current.withLiveDonghua(donghua) }
         .flatMapLatest { current -> repository.browsePaging(current) }
         .cachedIn(viewModelScope)
-
-    /**
-     * Overlays the live «include donghua» setting on a stored query snapshot. A CN/KR country
-     * with donghua off can never match the (Japanese-only) predicate: clear it instead of
-     * showing an eternally empty grid with no visible cause.
-     */
-    private fun BrowseFilters.withLiveDonghua(donghua: Boolean): BrowseFilters {
-        val liveCountry = animeCountry?.takeIf {
-            donghua || it.uppercase() !in DONGHUA_BLOCKED_COUNTRIES
-        }
-        return copy(includeDonghuaInAnime = donghua, animeCountry = liveCountry)
-    }
 
     init {
         viewModelScope.launch {
@@ -182,18 +156,15 @@ class BrowseViewModel @Inject constructor(
                 kind = MediaKind.MOVIE,
                 mode = BrowseMode.DISCOVER,
                 animeOnly = false,
-                animeCountry = null,
             )
             BrowseTab.SERIES -> filters.value.copy(
                 kind = MediaKind.SERIES,
                 mode = BrowseMode.DISCOVER,
                 animeOnly = false,
-                animeCountry = null,
             )
             BrowseTab.TRENDING -> filters.value.copy(
                 mode = BrowseMode.TRENDING,
                 animeOnly = false,
-                animeCountry = null,
             )
         }
         applyFilters(updated, persist = false)
@@ -227,7 +198,6 @@ class BrowseViewModel @Inject constructor(
             kind = kind,
             mode = if (animeOnly) BrowseMode.DISCOVER else filters.value.mode,
             animeOnly = animeOnly,
-            animeCountry = if (animeOnly) filters.value.animeCountry else null,
         )
         applyFilters(updated, persist = false)
         // The selected tab must describe the grid actually drawn: a deep link to `?type=tv` or
@@ -267,9 +237,7 @@ class BrowseViewModel @Inject constructor(
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             try {
-                // The overlaid (live-donghua) filters the pager actually runs: refreshing
-                // with the raw snapshot cleared a donghua=0 label and never rebuilt ours.
-                val current = uiState.value.filters
+                val current = filters.value
                 repository.refresh(current)
                 refreshRanking(current)
             } catch (error: kotlinx.coroutines.CancellationException) {
@@ -369,8 +337,5 @@ class BrowseViewModel @Inject constructor(
 
     private companion object {
         const val SUBSCRIPTION_TIMEOUT_MILLIS = 5_000L
-
-        /** Countries the Japanese-only anime predicate can never match while donghua is off. */
-        val DONGHUA_BLOCKED_COUNTRIES = setOf("CN", "KR")
     }
 }

@@ -50,7 +50,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -128,7 +127,6 @@ import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.share.ShareImageWriter
 import com.alfifi.tvtracker.core.ui.share.copyToClipboard
 import com.alfifi.tvtracker.core.ui.share.shareImage
-import com.alfifi.tvtracker.core.ui.share.shareText
 import com.alfifi.tvtracker.core.ui.theme.ExportTheme
 import com.alfifi.tvtracker.core.ui.theme.PlexArabic
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -147,7 +145,7 @@ import kotlinx.coroutines.launch
  *
  * The owner customises the export with the source's settings (format, poster layout, chart
  * style, ratings source, seasons, theme, and the advanced averages and rating size — see
- * [ShareSettingsSection]). Every exit carries the same text payload (see
+ * [ShareSettingsSection]). The copy exit and the image exits carry the same text payload (see
  * [ShareInsights.shareText]); the image exits add the rendered card, and the gallery exit
  * saves that card as a PNG. Failures toast here: a snackbar in the host scaffold sits
  * behind this sheet's window and would never be seen.
@@ -512,36 +510,18 @@ fun MediaShareSheet(
                 Spacer(modifier = Modifier.width(TvSpacing.xs))
                 Text(text = stringResource(R.string.details_share_image_action))
             }
-            Row(
+            OutlinedButton(
+                onClick = { saveCard() },
+                enabled = imagesReady && !busy,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             ) {
-                OutlinedButton(
-                    onClick = { saveCard() },
-                    enabled = imagesReady && !busy,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(imageVector = Icons.Filled.Download, contentDescription = null)
-                    Spacer(modifier = Modifier.width(TvSpacing.xs))
-                    Text(
-                        text = stringResource(R.string.details_share_save_image),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                OutlinedButton(
-                    onClick = { shareText(context, textPayload) },
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(imageVector = Icons.Filled.Share, contentDescription = null)
-                    Spacer(modifier = Modifier.width(TvSpacing.xs))
-                    Text(
-                        text = stringResource(R.string.details_share_text_action),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Icon(imageVector = Icons.Filled.Download, contentDescription = null)
+                Spacer(modifier = Modifier.width(TvSpacing.xs))
+                Text(
+                    text = stringResource(R.string.details_share_save_image),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             TextButton(
                 onClick = {

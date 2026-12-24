@@ -101,11 +101,6 @@ data class NotificationScanSummary(
     val nextAirAt: Long?,
 )
 
-sealed interface NotificationCheckResult {
-    data class Success(val posted: Int, val discovered: Int, val failed: Int = 0) : NotificationCheckResult
-    data object Failed : NotificationCheckResult
-}
-
 sealed interface TestNotificationResult {
     data object Posted : TestNotificationResult
     data object NotAllowed : TestNotificationResult

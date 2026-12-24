@@ -13,13 +13,6 @@
     <string name="notifications_time_before_180">قبل 3 ساعات</string>
     <string name="notifications_rationale">فعّل الإشعارات لتصلك إصدارات الحلقات والأفلام الجديدة.</string>
     <string name="notifications_get_notified">السماح بالإشعارات</string>
-    <string name="notifications_send_test">إرسال إشعار تجريبي</string>
-    <string name="notifications_check_now">فحص الآن</string>
-    <string name="notifications_test_posted">أُرسل الإشعار التجريبي</string>
-    <string name="notifications_test_denied">الإشعارات غير مسموحة لهذا التطبيق</string>
-    <string name="notifications_test_failed">تعذّر إرسال الإشعار التجريبي</string>
-    <string name="notifications_check_done">انتهى الفحص</string>
-    <string name="notifications_check_failed">تعذّر إكمال الفحص</string>
     <string name="notifications_prefs_failed">تعذّر حفظ الإعدادات.</string>
     <string name="notifications_exact_alarm_rationale">التوصيل الدقيق غير مفعّل؛ قد تصل الإشعارات متأخرة عن وقتها المختار.</string>
     <string name="notifications_exact_alarm_action">السماح بالتوصيل الدقيق</string>

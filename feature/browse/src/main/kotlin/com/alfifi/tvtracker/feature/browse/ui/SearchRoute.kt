@@ -201,7 +201,6 @@ private fun SearchBody(
 
                         is SearchResult.Media -> SearchMediaRow(
                             summary = result.summary,
-                            includeDonghua = state.includeDonghua,
                             onClick = { onMediaClick(result.summary) },
                         )
                     }
@@ -271,7 +270,6 @@ private fun HistorySection(
 @Composable
 private fun SearchMediaRow(
     summary: MediaSummary,
-    includeDonghua: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -302,7 +300,7 @@ private fun SearchMediaRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            SearchMediaMeta(summary = summary, includeDonghua = includeDonghua)
+            SearchMediaMeta(summary = summary)
         }
     }
 }
@@ -311,7 +309,6 @@ private fun SearchMediaRow(
 @Composable
 private fun SearchMediaMeta(
     summary: MediaSummary,
-    includeDonghua: Boolean,
 ) {
     Column {
         // The romaji/original name as a secondary line when the localized title carries nothing
@@ -342,7 +339,7 @@ private fun SearchMediaMeta(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (summary.isAnime(includeDonghua)) {
+            if (summary.isAnime()) {
                 Text(
                     text = stringResource(R.string.anime_badge),
                     style = MaterialTheme.typography.labelMedium,

@@ -808,9 +808,9 @@ val MIGRATION_33_34 = object : Migration(33, 34) {
  *
  * `browse_items` (the browse grid / smart-list catalog) and `user_media` (the library, the
  * profile taste map) each gain `originCountries` (comma-separated codes, like `genreIds`) and
- * `originalLanguage`. What is stored is the RAW origin, never the derived anime flag: toggling
- * «include donghua» must reclassify every row from the stored input with no re-enrichment
- * (ANIME_SUPPORT §2, D1). Existing rows start NULL — unknown origin classifies as not-anime —
+ * `originalLanguage`. What is stored is the RAW origin, never the derived anime flag, so the
+ * one classification predicate can classify every row from the stored input (ANIME_SUPPORT §2).
+ * Existing rows start NULL — unknown origin classifies as not-anime —
  * and the ordinary enrichment that already refills titles on open fills these in gradually; no
  * mass rewrite at migration time, no user row touched.
  */
@@ -820,5 +820,15 @@ val MIGRATION_34_35 = object : Migration(34, 35) {
         db.execSQL("ALTER TABLE `browse_items` ADD COLUMN `originalLanguage` TEXT")
         db.execSQL("ALTER TABLE `user_media` ADD COLUMN `originCountries` TEXT")
         db.execSQL("ALTER TABLE `user_media` ADD COLUMN `originalLanguage` TEXT")
+    }
+}
+
+/**
+ * Room 35 → 36: the achievement-badges feature is removed, so its ledger table goes with it.
+ * No user content row is touched; the badge rows only describe the deleted feature.
+ */
+val MIGRATION_35_36 = object : Migration(35, 36) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP TABLE IF EXISTS `badges`")
     }
 }

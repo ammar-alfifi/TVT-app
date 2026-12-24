@@ -38,10 +38,9 @@ class ProfileViewModelTest {
     private fun viewModel() = ProfileViewModel(profiles = profiles, accounts = accounts, backups = backups)
 
     @Test
-    fun `loads the header, counters, badges and dashboard`() = runTest(testDispatcher) {
+    fun `loads the header, counters and dashboard`() = runTest(testDispatcher) {
         profiles.profile.value = UserProfile(imageUrl = "https://i")
-        profiles.stats.value = ProfileStats(watched = 5, rated = 3, badges = 2)
-        profiles.badges.value = listOf(unlockedBadge("watch_first_movie"))
+        profiles.stats.value = ProfileStats(watched = 5, rated = 3)
         profiles.dashboard.value = ProfileDashboard(watchMinutes = 150)
 
         val state = viewModel().uiState.value
@@ -49,7 +48,6 @@ class ProfileViewModelTest {
         assertThat(state.profile.imageUrl).isEqualTo("https://i")
         assertThat(state.displayName).isEqualTo("زائر")
         assertThat(state.stats.watched).isEqualTo(5)
-        assertThat(state.unlockedIds).containsExactly("watch_first_movie")
         assertThat(state.dashboard.watchHours).isEqualTo(2.5)
         assertThat(state.dashboardLoaded).isTrue()
     }
@@ -76,52 +74,6 @@ class ProfileViewModelTest {
         )
 
         assertThat(viewModel.uiState.value.cloudProfileImage).isEqualTo("data:image/png;base64,AA")
-    }
-
-    @Test
-    fun `points and level derive from the unlocked badges`() = runTest(testDispatcher) {
-        profiles.badges.value = listOf(
-            unlockedBadge("watch_first_movie"),
-            unlockedBadge("cloud_sync"),
-        )
-
-        val state = viewModel().uiState.value
-
-        assertThat(state.points).isEqualTo(60)
-        assertThat(state.level.id).isEqualTo("amateur")
-    }
-
-    @Test
-    fun `duplicate and unknown unlocks score and count once`() = runTest(testDispatcher) {
-        profiles.badges.value = listOf(
-            unlockedBadge("watch_first_movie"),
-            unlockedBadge("watch_first_movie"),
-            unlockedBadge("badge_from_a_newer_catalog"),
-            unlockedBadge("cloud_sync"),
-        )
-
-        val state = viewModel().uiState.value
-
-        assertThat(state.points).isEqualTo(60)
-        assertThat(state.level.id).isEqualTo("amateur")
-        assertThat(state.unlockedCount).isEqualTo(2)
-        assertThat(state.unlockedIds).containsExactly("watch_first_movie", "cloud_sync")
-    }
-
-    @Test
-    fun `recent badges are newest first and capped`() = runTest(testDispatcher) {
-        profiles.badges.value = listOf(
-            unlockedBadge("watch_first_movie", unlockedAt = 10L),
-            unlockedBadge("cloud_sync", unlockedAt = 40L),
-            unlockedBadge("first_rating", unlockedAt = 30L),
-            unlockedBadge("rating_25", unlockedAt = 20L),
-            unlockedBadge("first_list", unlockedAt = 50L),
-        )
-
-        val recent = viewModel().uiState.value.recentBadges
-
-        assertThat(recent.map { it.badgeId })
-            .containsExactly("first_list", "cloud_sync", "first_rating", "rating_25").inOrder()
     }
 
     @Test
@@ -259,8 +211,7 @@ class ProfileViewModelTest {
         runTest(testDispatcher) {
             accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
             profiles.profile.value = UserProfile(imageUrl = "https://i")
-            profiles.stats.value = ProfileStats(watched = 5, rated = 3, badges = 2)
-            profiles.badges.value = listOf(unlockedBadge("watch_first_movie"))
+            profiles.stats.value = ProfileStats(watched = 5, rated = 3)
             profiles.dashboard.value = ProfileDashboard(watchMinutes = 150)
             profiles.statsFailureAfterEmit = IllegalStateException("stats read failed mid-stream")
             val viewModel = viewModel()
@@ -269,7 +220,6 @@ class ProfileViewModelTest {
             // The loaded tab is retained: only the dead stats section freezes at its last value.
             assertThat(state.profile.imageUrl).isEqualTo("https://i")
             assertThat(state.stats.watched).isEqualTo(5)
-            assertThat(state.unlockedIds).containsExactly("watch_first_movie")
             assertThat(state.dashboard.watchHours).isEqualTo(2.5)
             assertThat(state.displayName).isEqualTo("أمّار")
             assertThat(state.hasLoadedData).isTrue()
@@ -279,7 +229,7 @@ class ProfileViewModelTest {
 
             // Retry re-subscribes the dead stream and picks the value it now emits.
             profiles.statsFailureAfterEmit = null
-            profiles.stats.value = ProfileStats(watched = 7, rated = 3, badges = 2)
+            profiles.stats.value = ProfileStats(watched = 7, rated = 3)
             viewModel.onRetry()
 
             val retried = viewModel.uiState.value
@@ -293,7 +243,6 @@ class ProfileViewModelTest {
         runTest(testDispatcher) {
             profiles.profileFailure = IllegalStateException("profile read failed")
             profiles.statsFailure = IllegalStateException("stats read failed")
-            profiles.badgesFailure = IllegalStateException("badges read failed")
             profiles.dashboardFailure = IllegalStateException("dashboard read failed")
             accounts.sessionFailure = IllegalStateException("session read failed")
 

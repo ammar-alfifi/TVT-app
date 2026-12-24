@@ -24,7 +24,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -63,10 +62,9 @@ import com.alfifi.tvtracker.feature.library.ui.ListEditorRoute
 import com.alfifi.tvtracker.feature.library.ui.PinnedListDetailRoute
 import com.alfifi.tvtracker.feature.library.ui.SmartListEditorRoute
 import com.alfifi.tvtracker.feature.notifications.ui.NotificationsRoute
-import com.alfifi.tvtracker.feature.profile.BadgeWatcherViewModel
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
 import com.alfifi.tvtracker.feature.profile.PublicProfileViewModel
-import com.alfifi.tvtracker.feature.profile.ui.BadgesRoute
+import com.alfifi.tvtracker.feature.profile.ui.ActivityRoute
 import com.alfifi.tvtracker.feature.profile.ui.ProfileRoute
 import com.alfifi.tvtracker.feature.profile.ui.WatchLogRoute
 import com.alfifi.tvtracker.feature.settings.SettingsRoute
@@ -90,9 +88,6 @@ fun AppNavigation(
     modifier: Modifier = Modifier,
     deepLinkRequest: DeepLinkRequest? = null,
     tourViewModel: FirstRunTourViewModel = hiltViewModel(),
-    // Created at the activity root, above every tab: the watcher checks badges after every
-    // stats change for the life of the process, whichever screen the user is on.
-    badgeWatcher: BadgeWatcherViewModel = hiltViewModel(),
     // One instance for the public profile and all its section screens: opening a section and
     // coming back must reuse the loaded profile (and its enrichment), never refetch it.
     publicProfileViewModel: PublicProfileViewModel = hiltViewModel(),
@@ -170,11 +165,6 @@ fun AppNavigation(
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val detailsOwnsSnackbar = activeStack.lastOrNull() is Details
-    val suppressBadgeSnackbar by rememberUpdatedState(detailsOwnsSnackbar)
-    LaunchedEffect(badgeWatcher) {
-        badgeWatcher.announceUnlocked(snackbarHostState, context) { suppressBadgeSnackbar }
-    }
     var addToListTarget by remember { mutableStateOf<MediaSummary?>(null) }
 
     val openUrl: (String) -> Unit = remember(context) {
@@ -446,7 +436,6 @@ internal class NavActions(
     val openList: (Long) -> Unit,
     val openListEditor: (Long?) -> Unit,
     val openSmartListEditor: (Long?) -> Unit,
-    val openBadges: () -> Unit,
     val openCloud: () -> Unit,
     val openSettings: () -> Unit,
     val replayTour: () -> Unit,
@@ -456,6 +445,7 @@ internal class NavActions(
     val openPinnedList: (PinnedListKind) -> Unit,
     val openRatedCategory: (RatedCategory) -> Unit,
     val openWatchLog: () -> Unit,
+    val openActivity: () -> Unit,
     val openGrid: (ExploreSectionType?, MediaKind, Boolean, Boolean) -> Unit,
     val openLibraryTab: () -> Unit,
     val openExploreTab: () -> Unit,
@@ -482,7 +472,6 @@ private fun rememberNavActions(
         openList = { listId -> push(CustomListDetail(listId)) },
         openListEditor = { listId -> push(CustomListEditor(listId)) },
         openSmartListEditor = { listId -> push(SmartListEditor(listId)) },
-        openBadges = { push(Badges) },
         openCloud = { push(CloudAccount) },
         openSettings = { push(Settings) },
         replayTour = onReplayTour,
@@ -494,6 +483,7 @@ private fun rememberNavActions(
             push(PinnedList(PinnedListKind.RATED.key, category.key))
         },
         openWatchLog = { push(WatchLog) },
+        openActivity = { push(Activity) },
         openGrid = { section, kind, openSearch, animeOnly ->
             push(BrowseGrid(section, kind, openSearch, animeOnly))
         },
@@ -552,10 +542,10 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
     entry<Profile> {
         ProfileRoute(
             onMediaClick = actions.openMedia,
-            onBadges = actions.openBadges,
             onOpenLibrary = actions.openLibrary,
             onOpenLibraryRoot = actions.openLibraryTab,
             onOpenWatchLog = actions.openWatchLog,
+            onOpenActivity = actions.openActivity,
             onOpenCloud = actions.openCloud,
             onOpenSettings = actions.openSettings,
         )
@@ -565,16 +555,13 @@ private fun EntryProviderScope<NavKey>.topLevelEntries(
     }
 }
 
-/** Everything reachable on top of a root: badges, shared profiles, lists, people and details. */
+/** Everything reachable on top of a root: shared profiles, lists, people and details. */
 private fun EntryProviderScope<NavKey>.pushedEntries(
     actions: NavActions,
     openUrl: (String) -> Unit,
     onAddToList: (MediaSummary) -> Unit,
     publicProfileViewModel: PublicProfileViewModel,
 ) {
-    entry<Badges> {
-        BadgesRoute(onBack = actions.onBack)
-    }
     entry<BrowseGrid> { key ->
         BrowseRoute(
             onPersonClick = actions.openPerson,
@@ -640,6 +627,12 @@ private fun EntryProviderScope<NavKey>.pinnedEntries(actions: NavActions) {
     }
     entry<WatchLog> {
         WatchLogRoute(
+            onBack = actions.onBack,
+            onMediaClick = actions.openMedia,
+        )
+    }
+    entry<Activity> {
+        ActivityRoute(
             onBack = actions.onBack,
             onMediaClick = actions.openMedia,
         )

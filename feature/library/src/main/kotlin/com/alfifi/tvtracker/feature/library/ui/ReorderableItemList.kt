@@ -387,7 +387,6 @@ private fun ListItemTrailing(
             onToggleCover = actions.onToggleCover,
             isCover = actions.isCover,
             onHide = actions.onHide,
-            onShare = actions.onShare,
         )
         modes.reorderMode -> DragHandle(
             dragState = dragState,
@@ -406,7 +405,6 @@ private fun ListItemTrailing(
             onMoveDown = onMoveDown,
             onToggleCover = actions.onToggleCover,
             isCover = actions.isCover,
-            onShare = actions.onShare,
         )
     }
 }

@@ -59,16 +59,11 @@ class CloudSectionRestoreConfirmTest {
             onPosterLanguage = {},
             onEpisodeRatingPrompt = {},
             onSpoilerProtection = {},
-            onDonghuaIncluded = {},
             onBackup = { backupCalls++ },
             onRestore = { restoreCalls++ },
             onSignOut = {},
             onExport = {},
             onImport = {},
-            onClearCache = {},
-            onRequestWipe = {},
-            onCancelWipe = {},
-            onConfirmWipe = {},
             onDismissMessage = {},
         )
     }

@@ -14,7 +14,6 @@ class PublicProfileSectionFinderTest {
             headingRes = 0,
             items = listOf(SharedContentItem(key = "movie:603")),
         ),
-        PublicProfileSection.Badges(badgeIds = listOf("first_like")),
         PublicProfileSection.Lists(
             lists = listOf(SharedCloudList(name = "قائمتي", itemCount = 1)),
         ),
@@ -28,9 +27,8 @@ class PublicProfileSectionFinderTest {
     }
 
     @Test
-    fun `the badges and lists shelves answer to their stat keys`() {
-        assertThat(findPublicSection(sections, "badges")).isEqualTo(sections[1])
-        assertThat(findPublicSection(sections, "lists")).isEqualTo(sections[2])
+    fun `the lists shelf answers to its stat key`() {
+        assertThat(findPublicSection(sections, "lists")).isEqualTo(sections[1])
     }
 
     @Test
@@ -43,14 +41,5 @@ class PublicProfileSectionFinderTest {
     @Test
     fun `a shelf this profile does not have is absent`() {
         assertThat(findPublicSection(sections, "watchlist")).isNull()
-    }
-
-    @Test
-    fun `unlocked badges keep catalog order and skip unknown ids`() {
-        val badges = unlockedBadges(listOf("first_like", "nope", "first_rating"))
-
-        assertThat(badges.map { badge -> badge.id })
-            .containsExactly("first_rating", "first_like")
-            .inOrder()
     }
 }
