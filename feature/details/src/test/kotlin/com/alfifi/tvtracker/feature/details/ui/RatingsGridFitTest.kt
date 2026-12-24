@@ -271,4 +271,74 @@ class RatingsGridFitTest {
         assertThat(top.cardWidth).isEqualTo(400.dp)
         assertThat(background.cardWidth).isEqualTo(640.dp)
     }
+
+    @Test
+    fun `fill metrics stretch grid cells and gaps to the whole fixed canvas`() {
+        val metrics = shareFillGridMetrics(
+            availableWidth = 500.dp,
+            availableHeight = 1000.dp,
+            horizontalCount = 8,
+            verticalCount = 10,
+            hasAverageRow = true,
+        )
+
+        // Height: header + average row + ten cells + eleven gaps land exactly on the canvas.
+        val totalHeight = 20.dp + 29.dp + metrics.cellHeight * 10f + metrics.rowGap * 11f
+        assertThat(totalHeight.value).isWithin(0.5f).of(1000f)
+        // Width: label + eight cells + nine gaps use the full chart column.
+        val totalWidth = 36.dp + metrics.cellWidth * 8f + metrics.columnGap * 9f
+        assertThat(totalWidth.value).isWithin(0.5f).of(500f)
+        assertThat(metrics.cellHeight).isEqualTo(64.dp)
+        assertThat(metrics.cellWidth).isAtLeast(52.dp)
+        assertThat(metrics.cellWidth).isAtMost(72.dp)
+        assertThat(metrics.textScale).isGreaterThan(1f)
+    }
+
+    @Test
+    fun `fill metrics cap wide cells and spread the rest into column gaps`() {
+        val metrics = shareFillGridMetrics(
+            availableWidth = 500.dp,
+            availableHeight = 600.dp,
+            horizontalCount = 5,
+            verticalCount = 8,
+        )
+
+        assertThat(metrics.cellWidth).isEqualTo(72.dp)
+        val totalWidth = 36.dp + metrics.cellWidth * 5f + metrics.columnGap * 6f
+        assertThat(totalWidth.value).isWithin(0.5f).of(500f)
+        assertThat(metrics.columnGap).isGreaterThan(4.dp)
+    }
+
+    @Test
+    fun `fill metrics keep the inverted average column inside the canvas`() {
+        val metrics = shareFillGridMetrics(
+            availableWidth = 1000.dp,
+            availableHeight = 700.dp,
+            horizontalCount = 12,
+            verticalCount = 5,
+            averageColumnWidth = 106.dp,
+        )
+
+        val totalWidth = 36.dp + metrics.cellWidth * 12f + 106.dp + metrics.columnGap * 14f
+        assertThat(totalWidth.value).isWithin(0.5f).of(1000f)
+        assertThat(metrics.cellWidth).isAtMost(72.dp)
+        assertThat(metrics.cellWidth).isAtLeast(52.dp)
+    }
+
+    @Test
+    fun `fill metrics never shrink a cell below the source geometry`() {
+        val metrics = shareFillGridMetrics(
+            availableWidth = 300.dp,
+            availableHeight = 200.dp,
+            horizontalCount = 12,
+            verticalCount = 10,
+            hasAverageRow = true,
+        )
+
+        assertThat(metrics.cellWidth).isEqualTo(52.dp)
+        assertThat(metrics.cellHeight).isEqualTo(32.dp)
+        assertThat(metrics.columnGap).isEqualTo(4.dp)
+        assertThat(metrics.rowGap).isEqualTo(6.dp)
+        assertThat(metrics.textScale).isEqualTo(1f)
+    }
 }

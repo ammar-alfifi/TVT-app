@@ -6,11 +6,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,6 +60,7 @@ import com.alfifi.tvtracker.core.ui.theme.PlexArabic
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
+import kotlin.math.roundToInt
 
 /** Where the artwork sits on the card — the source's Layout → Poster choice. */
 internal enum class SharePosterLayout {
@@ -78,14 +81,17 @@ internal enum class ShareImageTheme {
     DARK,
 }
 
-/** The size of the number inside a cell; the cell itself never changes, as at the source. */
+/** The size of the number inside a cell; the cell itself never shrinks, as at the source. */
 internal enum class ShareRatingSize(val cellTextSize: Int) {
     SMALL(SMALL_CELL_TEXT_SIZE),
     DEFAULT(DEFAULT_CELL_TEXT_SIZE),
     LARGE(LARGE_CELL_TEXT_SIZE),
 }
 
-/** The exported canvas shape; ORIGINAL sizes to the chart, the others fix the aspect. */
+/**
+ * The exported canvas shape: ORIGINAL sizes to the card, the fixed shapes enforce an aspect
+ * and stretch the card's layout into any leftover height so it fills the frame.
+ */
 internal enum class ShareFormat(val aspectRatio: Float?) {
     ORIGINAL(null),
     PORTRAIT(PORTRAIT_ASPECT),
@@ -96,6 +102,16 @@ internal enum class ShareFormat(val aspectRatio: Float?) {
 private const val PORTRAIT_ASPECT = 4f / 5f
 private const val STORY_ASPECT = 9f / 16f
 private const val SQUARE_ASPECT = 1f
+
+/**
+ * A fixed format's canvas when the natural card is shorter than it: the card is laid out
+ * at the full canvas height instead of being letterboxed onto it. [extra] is the height
+ * left over after the natural card, so layouts can grow their own hero/spacing with it.
+ */
+internal data class ShareCardFill(
+    val height: Dp,
+    val extra: Dp,
+)
 
 /** Which ratings the chart draws: the public ones or the owner's own episode ratings. */
 enum class ShareRatingsSource {
@@ -158,10 +174,12 @@ internal fun shareCardPalette(): ShareCardPalette {
  * season averages on or off, three rating sizes, both themes. The sheet grows for long
  * runs instead of shrinking cells; only past [MAX_SHARE_COLUMNS] seasons or
  * [MAX_SHARE_ROWS] episodes does it cut, and the sheet says so with the counts shown.
- * Unrated episodes draw nothing, as the source draws them.
+ * Unrated episodes draw nothing, as the source draws them. A fixed [ShareFormat] hands the
+ * card a [ShareCardFill] so cells, gaps and the hero use the whole canvas instead of
+ * letterboxing the natural card onto it.
  */
 @OptIn(ExperimentalLayoutApi::class)
-@Suppress("LongMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun ShareChartCard(
     details: MediaDetails,
@@ -176,6 +194,7 @@ internal fun ShareChartCard(
     options: ShareChartOptions,
     palette: ShareCardPalette,
     modifier: Modifier = Modifier,
+    fill: ShareCardFill? = null,
 ) {
     val columns = points.take(layout.shownColumns)
     if (columns.isEmpty() || layout.shownRows <= 0) return
@@ -185,15 +204,19 @@ internal fun ShareChartCard(
         // a blank export — for every series nobody had sealed yet.
         details.seasons.associate { it.seasonNumber to it.effectiveNumbers }
     }
+    val fillHeightModifier = if (fill != null) Modifier.height(fill.height) else Modifier
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = modifier
                 .width(layout.cardWidth)
+                .then(fillHeightModifier)
                 .background(palette.surface),
         ) {
             when (options.posterLayout) {
                 SharePosterLayout.LEFT -> Row(
-                    modifier = Modifier.padding(SHARE_CARD_PADDING),
+                    modifier = Modifier
+                        .padding(SHARE_CARD_PADDING)
+                        .then(if (fill != null) Modifier.fillMaxHeight() else Modifier),
                     horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP),
                 ) {
                     ShareSeriesLeftColumn(
@@ -202,8 +225,13 @@ internal fun ShareChartCard(
                         showPoster = showPoster,
                         score = score,
                         palette = palette,
+                        fill = fill,
                     )
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(if (fill != null) Modifier.fillMaxHeight() else Modifier),
+                    ) {
                         ShareLegend(palette)
                         Spacer(modifier = Modifier.height(LEGEND_CHART_GAP))
                         ChartBody(
@@ -213,39 +241,68 @@ internal fun ShareChartCard(
                             episodeNumbers = episodeNumbers,
                             options = options,
                             palette = palette,
+                            modifier = if (fill != null) Modifier.weight(1f).fillMaxWidth() else Modifier,
+                            fill = fill != null,
                         )
                     }
                 }
-                SharePosterLayout.TOP -> Column {
-                    ShareTopHeader(
-                        details = details,
-                        posterPainter = posterPainter,
-                        backdropPainter = backdropPainter,
-                        showPoster = showPoster,
-                        score = score,
-                        palette = palette,
-                        fadeBanner = true,
+                SharePosterLayout.TOP -> {
+                    val header = filledTopHeaderSizes(
+                        fill = fill,
+                        baseBannerHeight = TOP_BANNER_HEIGHT,
+                        basePosterWidth = TOP_POSTER_WIDTH,
+                        basePosterHeight = TOP_POSTER_HEIGHT,
                     )
-                    Column(modifier = Modifier.padding(SHARE_CARD_PADDING)) {
-                        ShareLegend(palette)
-                        Spacer(modifier = Modifier.height(LEGEND_CHART_GAP))
-                        ChartBody(
-                            columns = columns,
-                            layout = layout,
-                            ratings = ratings,
-                            episodeNumbers = episodeNumbers,
-                            options = options,
+                    Column(modifier = if (fill != null) Modifier.fillMaxHeight() else Modifier) {
+                        ShareTopHeader(
+                            details = details,
+                            posterPainter = posterPainter,
+                            backdropPainter = backdropPainter,
+                            showPoster = showPoster,
+                            score = score,
                             palette = palette,
+                            fadeBanner = true,
+                            bannerHeight = header.bannerHeight,
+                            posterWidth = header.posterWidth,
+                            posterHeight = header.posterHeight,
                         )
-                        Spacer(modifier = Modifier.height(TvSpacing.md))
-                        ShareBrandBlock(palette)
-                        Spacer(modifier = Modifier.height(TvSpacing.sm))
+                        Column(
+                            modifier = Modifier
+                                .padding(SHARE_CARD_PADDING)
+                                .then(
+                                    if (fill != null) {
+                                        Modifier.weight(1f).fillMaxWidth()
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
+                            ShareLegend(palette)
+                            Spacer(modifier = Modifier.height(LEGEND_CHART_GAP))
+                            ChartBody(
+                                columns = columns,
+                                layout = layout,
+                                ratings = ratings,
+                                episodeNumbers = episodeNumbers,
+                                options = options,
+                                palette = palette,
+                                modifier = if (fill != null) Modifier.weight(1f).fillMaxWidth() else Modifier,
+                                fill = fill != null,
+                            )
+                            Spacer(modifier = Modifier.height(TvSpacing.md))
+                            ShareBrandBlock(palette)
+                            if (fill == null) {
+                                Spacer(modifier = Modifier.height(TvSpacing.sm))
+                            }
+                        }
                     }
                 }
                 SharePosterLayout.BACKGROUND -> {
                     // The capture measures the card unbounded, where fillMaxSize falls
                     // back to the image's intrinsic height. Measuring the content first
-                    // and fixing the photo to that exact size keeps it full-bleed.
+                    // and fixing the photo to that exact size keeps it full-bleed. A fixed
+                    // format supplies the exact height, so the photo and the chart can both
+                    // fill the whole canvas.
                     Layout(
                         content = {
                             if (backdropPainter != null) {
@@ -257,7 +314,11 @@ internal fun ShareChartCard(
                                 )
                             }
                             Box(modifier = Modifier.fillMaxSize().background(shareScrim()))
-                            Column(modifier = Modifier.padding(SHARE_CARD_PADDING)) {
+                            Column(
+                                modifier = Modifier
+                                    .padding(SHARE_CARD_PADDING)
+                                    .then(if (fill != null) Modifier.fillMaxSize() else Modifier),
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End,
@@ -316,16 +377,24 @@ internal fun ShareChartCard(
                                     episodeNumbers = episodeNumbers,
                                     options = options,
                                     palette = palette,
+                                    modifier = if (fill != null) Modifier.weight(1f).fillMaxWidth() else Modifier,
+                                    fill = fill != null,
                                 )
                             }
                         },
                         measurePolicy = { measurables, constraints ->
                             val width = constraints.maxWidth
                             val contentIndex = measurables.lastIndex
+                            val targetHeight = fill?.height?.roundToPx()
                             val content = measurables[contentIndex].measure(
-                                Constraints(maxWidth = width, maxHeight = Int.MAX_VALUE),
+                                if (targetHeight != null) {
+                                    Constraints.fixed(width, targetHeight)
+                                } else {
+                                    Constraints(maxWidth = width, maxHeight = Int.MAX_VALUE)
+                                },
                             )
-                            val height = maxOf(content.height, BACKGROUND_MIN_HEIGHT.roundToPx())
+                            val height = targetHeight
+                                ?: maxOf(content.height, BACKGROUND_MIN_HEIGHT.roundToPx())
                             val layers = (0 until contentIndex).map { index ->
                                 measurables[index].measure(Constraints.fixed(width, height))
                             }
@@ -339,6 +408,27 @@ internal fun ShareChartCard(
             }
         }
     }
+}
+
+/** The TOP banner and poster, grown by a bounded share of the leftover fill height. */
+internal data class TopHeaderSizes(
+    val bannerHeight: Dp,
+    val posterWidth: Dp,
+    val posterHeight: Dp,
+)
+
+internal fun filledTopHeaderSizes(
+    fill: ShareCardFill?,
+    baseBannerHeight: Dp,
+    basePosterWidth: Dp,
+    basePosterHeight: Dp,
+): TopHeaderSizes {
+    if (fill == null) return TopHeaderSizes(baseBannerHeight, basePosterWidth, basePosterHeight)
+    val extra = maxOf(0.dp, fill.extra)
+    val bannerExtra = (extra * TOP_FILL_HEADER_SHARE).coerceAtMost(TOP_FILL_HEADER_MAX_EXTRA)
+    val banner = baseBannerHeight + bannerExtra
+    val scale = (banner.value / baseBannerHeight.value).coerceAtMost(TOP_FILL_POSTER_MAX_SCALE)
+    return TopHeaderSizes(banner, basePosterWidth * scale, basePosterHeight * scale)
 }
 
 internal fun shareScrim(
@@ -360,6 +450,8 @@ private fun ChartBody(
     episodeNumbers: Map<Int, List<Int>>,
     options: ShareChartOptions,
     palette: ShareCardPalette,
+    modifier: Modifier = Modifier,
+    fill: Boolean = false,
 ) {
     if (options.chartStyle == ShareChartStyle.WRAPPED) {
         WrappedChart(
@@ -371,6 +463,8 @@ private fun ChartBody(
             palette = palette,
             ratingSize = options.ratingSize,
             showAverages = options.showAverages,
+            modifier = modifier,
+            fill = fill,
         )
     } else {
         ChartGrid(
@@ -382,6 +476,8 @@ private fun ChartBody(
             cellTextSize = options.ratingSize.cellTextSize,
             showAverages = options.showAverages,
             inverted = options.invert,
+            modifier = modifier,
+            fill = fill,
         )
     }
 }
@@ -540,8 +636,19 @@ internal fun ShareSeriesLeftColumn(
     score: ShareCardScore?,
     palette: ShareCardPalette,
     modifier: Modifier = Modifier,
+    fill: ShareCardFill? = null,
 ) {
-    Column(modifier = modifier.width(LEFT_COLUMN_WIDTH)) {
+    val posterHeight = if (fill == null) {
+        POSTER_HEIGHT
+    } else {
+        POSTER_HEIGHT +
+            (maxOf(0.dp, fill.extra) * LEFT_POSTER_FILL_SHARE).coerceAtMost(LEFT_POSTER_FILL_MAX_EXTRA)
+    }
+    Column(
+        modifier = modifier
+            .width(LEFT_COLUMN_WIDTH)
+            .then(if (fill != null) Modifier.fillMaxHeight() else Modifier),
+    ) {
         if (showPoster) {
             Image(
                 painter = posterPainter,
@@ -549,7 +656,7 @@ internal fun ShareSeriesLeftColumn(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(POSTER_HEIGHT)
+                    .height(posterHeight)
                     .clip(MaterialTheme.shapes.small)
                     .background(Color.White.copy(alpha = POSTER_PLACEHOLDER_ALPHA)),
             )
@@ -583,7 +690,11 @@ internal fun ShareSeriesLeftColumn(
                 )
             }
         }
-        Spacer(modifier = Modifier.height(TvSpacing.md))
+        if (fill != null) {
+            Spacer(modifier = Modifier.weight(1f))
+        } else {
+            Spacer(modifier = Modifier.height(TvSpacing.md))
+        }
         ShareBrandBlock(palette)
         Spacer(modifier = Modifier.height(TvSpacing.sm))
     }
@@ -699,6 +810,76 @@ private fun shareYears(details: MediaDetails): String {
     return listOfNotNull(startYear, endYear).joinToString(YEAR_SEPARATOR)
 }
 
+/** Grid sizes chosen for a fixed-format canvas so the rows and columns reach its edges. */
+internal data class ShareFillGridMetrics(
+    val cellWidth: Dp,
+    val cellHeight: Dp,
+    val columnGap: Dp,
+    val rowGap: Dp,
+    val textScale: Float,
+)
+
+/**
+ * Fits a grid into the canvas left for it without shrinking a cell below the source's
+ * 52×32: cells grow up to [FILL_MAX_CELL_WIDTH]/[FILL_MAX_CELL_HEIGHT], and once they hit
+ * that cap the leftover width and height spread into the gaps, so the grid fills the area
+ * evenly instead of leaving a blank band. The arithmetic is pure so the tests can assert
+ * that the result exactly spans the available box.
+ */
+internal fun shareFillGridMetrics(
+    availableWidth: Dp,
+    availableHeight: Dp,
+    horizontalCount: Int,
+    verticalCount: Int,
+    averageColumnWidth: Dp = 0.dp,
+    hasAverageRow: Boolean = false,
+): ShareFillGridMetrics {
+    if (horizontalCount <= 0 || verticalCount <= 0) {
+        return ShareFillGridMetrics(
+            cellWidth = CHART_CELL_WIDTH,
+            cellHeight = CHART_CELL_HEIGHT,
+            columnGap = CHART_CELL_GAP_X,
+            rowGap = CHART_ROW_GAP,
+            textScale = 1f,
+        )
+    }
+    val hasAverageColumn = averageColumnWidth > 0.dp
+    val horizontalGaps = horizontalCount + (if (hasAverageColumn) 2 else 1)
+    val rawCellWidth = (
+        availableWidth - EPISODE_LABEL_WIDTH - averageColumnWidth -
+            CHART_CELL_GAP_X * horizontalGaps.toFloat()
+        ) / horizontalCount.toFloat()
+    val cellWidth = rawCellWidth.coerceIn(CHART_CELL_WIDTH, FILL_MAX_CELL_WIDTH)
+    val columnGap = (
+        (availableWidth - EPISODE_LABEL_WIDTH - averageColumnWidth - cellWidth * horizontalCount.toFloat()) /
+            horizontalGaps.toFloat()
+        ).coerceAtLeast(CHART_CELL_GAP_X)
+    val averageRowHeight = if (hasAverageRow) AVG_ROW_HEIGHT else 0.dp
+    val verticalGaps = verticalCount + (if (hasAverageRow) 1 else 0)
+    val rawCellHeight = (
+        availableHeight - HEADER_ROW_HEIGHT - averageRowHeight -
+            CHART_ROW_GAP * verticalGaps.toFloat()
+        ) / verticalCount.toFloat()
+    val cellHeight = rawCellHeight.coerceIn(CHART_CELL_HEIGHT, FILL_MAX_CELL_HEIGHT)
+    val rowGap = (
+        (availableHeight - HEADER_ROW_HEIGHT - averageRowHeight - cellHeight * verticalCount.toFloat()) /
+            verticalGaps.toFloat()
+        ).coerceAtLeast(CHART_ROW_GAP)
+    val textScale = minOf(
+        cellWidth.value / CHART_CELL_WIDTH.value,
+        cellHeight.value / CHART_CELL_HEIGHT.value,
+    ).coerceIn(1f, FILL_TEXT_MAX_SCALE)
+    return ShareFillGridMetrics(cellWidth, cellHeight, columnGap, rowGap, textScale)
+}
+
+private fun naturalGridMetrics(): ShareFillGridMetrics = ShareFillGridMetrics(
+    cellWidth = CHART_CELL_WIDTH,
+    cellHeight = CHART_CELL_HEIGHT,
+    columnGap = CHART_CELL_GAP_X,
+    rowGap = CHART_ROW_GAP,
+    textScale = 1f,
+)
+
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 private fun ChartGrid(
@@ -710,6 +891,8 @@ private fun ChartGrid(
     cellTextSize: Int,
     showAverages: Boolean,
     inverted: Boolean,
+    modifier: Modifier = Modifier,
+    fill: Boolean = false,
 ) {
     if (inverted) {
         InvertedChartGrid(
@@ -720,19 +903,71 @@ private fun ChartGrid(
             palette = palette,
             cellTextSize = cellTextSize,
             showAverages = showAverages,
+            modifier = modifier,
+            fill = fill,
         )
         return
     }
-    Column(verticalArrangement = Arrangement.spacedBy(CHART_ROW_GAP)) {
+    if (fill) {
+        BoxWithConstraints(modifier = modifier) {
+            val metrics = shareFillGridMetrics(
+                availableWidth = maxWidth,
+                availableHeight = maxHeight,
+                horizontalCount = columns.size,
+                verticalCount = rows,
+                hasAverageRow = showAverages,
+            )
+            StandardChartGrid(
+                columns = columns,
+                rows = rows,
+                ratings = ratings,
+                episodeNumbers = episodeNumbers,
+                palette = palette,
+                cellTextSize = cellTextSize,
+                showAverages = showAverages,
+                metrics = metrics,
+                fill = true,
+            )
+        }
+    } else {
+        StandardChartGrid(
+            columns = columns,
+            rows = rows,
+            ratings = ratings,
+            episodeNumbers = episodeNumbers,
+            palette = palette,
+            cellTextSize = cellTextSize,
+            showAverages = showAverages,
+            metrics = naturalGridMetrics(),
+            fill = false,
+        )
+    }
+}
+
+@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Composable
+private fun StandardChartGrid(
+    columns: List<SeasonRatingPoint>,
+    rows: Int,
+    ratings: Map<Int, Map<Int, Double>>,
+    episodeNumbers: Map<Int, List<Int>>,
+    palette: ShareCardPalette,
+    cellTextSize: Int,
+    showAverages: Boolean,
+    metrics: ShareFillGridMetrics,
+    fill: Boolean,
+) {
+    val textSize = (cellTextSize * metrics.textScale).roundToInt()
+    Column(verticalArrangement = Arrangement.spacedBy(metrics.rowGap)) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(CHART_CELL_GAP_X),
+            horizontalArrangement = Arrangement.spacedBy(metrics.columnGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Spacer(modifier = Modifier.width(EPISODE_LABEL_WIDTH + CHART_CELL_GAP_X))
+            Spacer(modifier = Modifier.width(EPISODE_LABEL_WIDTH + metrics.columnGap))
             columns.forEach { point ->
                 Box(
                     modifier = Modifier
-                        .width(CHART_CELL_WIDTH)
+                        .width(metrics.cellWidth)
                         .height(HEADER_ROW_HEIGHT),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -756,13 +991,13 @@ private fun ChartGrid(
             val episode = episodeNumbers[columns.firstOrNull()?.seasonNumber]
                 ?.getOrNull(row) ?: (row + 1)
             Row(
-                horizontalArrangement = Arrangement.spacedBy(CHART_CELL_GAP_X),
+                horizontalArrangement = Arrangement.spacedBy(metrics.columnGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
                         .width(EPISODE_LABEL_WIDTH)
-                        .height(CHART_CELL_HEIGHT),
+                        .height(metrics.cellHeight),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -787,14 +1022,16 @@ private fun ChartGrid(
                         RatingCell(
                             value = value ?: 0.0,
                             band = band,
-                            textSize = cellTextSize,
+                            textSize = textSize,
+                            width = metrics.cellWidth,
+                            height = metrics.cellHeight,
                         )
                     } else {
                         // Unrated or beyond this season's spine: the source draws no cell.
                         Spacer(
                             modifier = Modifier
-                                .width(CHART_CELL_WIDTH)
-                                .height(CHART_CELL_HEIGHT),
+                                .width(metrics.cellWidth)
+                                .height(metrics.cellHeight),
                         )
                     }
                 }
@@ -803,9 +1040,11 @@ private fun ChartGrid(
         if (showAverages) {
             // The source closes the grid with each season's average: the number in bold over a
             // 4dp bar in that average's own band colour, 18 below the last row, 6 to the end.
-            Spacer(modifier = Modifier.height(AVG_TOP_GAP))
+            if (!fill) {
+                Spacer(modifier = Modifier.height(AVG_TOP_GAP))
+            }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(CHART_CELL_GAP_X),
+                horizontalArrangement = Arrangement.spacedBy(metrics.columnGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -828,21 +1067,23 @@ private fun ChartGrid(
                 }
                 columns.forEach { point ->
                     Column(
-                        modifier = Modifier.width(CHART_CELL_WIDTH),
+                        modifier = Modifier.width(metrics.cellWidth),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         AverageValue(point.average, palette)
                         Spacer(modifier = Modifier.height(TvSpacing.xxs))
                         Box(
                             modifier = Modifier
-                                .width(CHART_CELL_WIDTH)
+                                .width(metrics.cellWidth)
                                 .height(AVG_BAR_HEIGHT)
                                 .background(siteBandFor(point.average)?.fill ?: Color.Transparent),
                         )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(AVG_BOTTOM_GAP))
+            if (!fill) {
+                Spacer(modifier = Modifier.height(AVG_BOTTOM_GAP))
+            }
         }
     }
 }
@@ -858,19 +1099,68 @@ private fun InvertedChartGrid(
     palette: ShareCardPalette,
     cellTextSize: Int,
     showAverages: Boolean,
+    modifier: Modifier = Modifier,
+    fill: Boolean = false,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(CHART_ROW_GAP)) {
+    if (fill) {
+        BoxWithConstraints(modifier = modifier) {
+            val metrics = shareFillGridMetrics(
+                availableWidth = maxWidth,
+                availableHeight = maxHeight,
+                horizontalCount = rows,
+                verticalCount = columns.size,
+                averageColumnWidth = if (showAverages) AVG_COLUMN_WIDTH else 0.dp,
+            )
+            InvertedGridContent(
+                columns = columns,
+                rows = rows,
+                ratings = ratings,
+                episodeNumbers = episodeNumbers,
+                palette = palette,
+                cellTextSize = cellTextSize,
+                showAverages = showAverages,
+                metrics = metrics,
+            )
+        }
+    } else {
+        InvertedGridContent(
+            columns = columns,
+            rows = rows,
+            ratings = ratings,
+            episodeNumbers = episodeNumbers,
+            palette = palette,
+            cellTextSize = cellTextSize,
+            showAverages = showAverages,
+            metrics = naturalGridMetrics(),
+        )
+    }
+}
+
+@Suppress("LongMethod")
+@Composable
+private fun InvertedGridContent(
+    columns: List<SeasonRatingPoint>,
+    rows: Int,
+    ratings: Map<Int, Map<Int, Double>>,
+    episodeNumbers: Map<Int, List<Int>>,
+    palette: ShareCardPalette,
+    cellTextSize: Int,
+    showAverages: Boolean,
+    metrics: ShareFillGridMetrics,
+) {
+    val textSize = (cellTextSize * metrics.textScale).roundToInt()
+    Column(verticalArrangement = Arrangement.spacedBy(metrics.rowGap)) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(CHART_CELL_GAP_X),
+            horizontalArrangement = Arrangement.spacedBy(metrics.columnGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Spacer(modifier = Modifier.width(EPISODE_LABEL_WIDTH + CHART_CELL_GAP_X))
+            Spacer(modifier = Modifier.width(EPISODE_LABEL_WIDTH + metrics.columnGap))
             for (col in 0 until rows) {
                 val episode = episodeNumbers[columns.firstOrNull()?.seasonNumber]
                     ?.getOrNull(col) ?: (col + 1)
                 Box(
                     modifier = Modifier
-                        .width(CHART_CELL_WIDTH)
+                        .width(metrics.cellWidth)
                         .height(HEADER_ROW_HEIGHT),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -911,13 +1201,13 @@ private fun InvertedChartGrid(
         columns.forEach { point ->
             val numbers = episodeNumbers[point.seasonNumber].orEmpty()
             Row(
-                horizontalArrangement = Arrangement.spacedBy(CHART_CELL_GAP_X),
+                horizontalArrangement = Arrangement.spacedBy(metrics.columnGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
                         .width(EPISODE_LABEL_WIDTH)
-                        .height(CHART_CELL_HEIGHT),
+                        .height(metrics.cellHeight),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -941,13 +1231,15 @@ private fun InvertedChartGrid(
                         RatingCell(
                             value = value ?: 0.0,
                             band = band,
-                            textSize = cellTextSize,
+                            textSize = textSize,
+                            width = metrics.cellWidth,
+                            height = metrics.cellHeight,
                         )
                     } else {
                         Spacer(
                             modifier = Modifier
-                                .width(CHART_CELL_WIDTH)
-                                .height(CHART_CELL_HEIGHT),
+                                .width(metrics.cellWidth)
+                                .height(metrics.cellHeight),
                         )
                     }
                 }
@@ -960,7 +1252,7 @@ private fun InvertedChartGrid(
                         Spacer(modifier = Modifier.height(TvSpacing.xxs))
                         Box(
                             modifier = Modifier
-                                .width(CHART_CELL_WIDTH)
+                                .width(metrics.cellWidth)
                                 .height(AVG_BAR_HEIGHT)
                                 .background(siteBandFor(point.average)?.fill ?: Color.Transparent),
                         )
@@ -973,11 +1265,17 @@ private fun InvertedChartGrid(
 
 /** One numbered cell in its band colour; the number's size follows the rating-size choice. */
 @Composable
-private fun RatingCell(value: Double, band: SiteBand, textSize: Int) {
+private fun RatingCell(
+    value: Double,
+    band: SiteBand,
+    textSize: Int,
+    width: Dp = CHART_CELL_WIDTH,
+    height: Dp = CHART_CELL_HEIGHT,
+) {
     Box(
         modifier = Modifier
-            .width(CHART_CELL_WIDTH)
-            .height(CHART_CELL_HEIGHT)
+            .width(width)
+            .height(height)
             .clip(MaterialTheme.shapes.extraSmall)
             .background(band.fill),
         contentAlignment = Alignment.Center,
@@ -1012,9 +1310,34 @@ private fun AverageValue(average: Double, palette: ShareCardPalette) {
     )
 }
 
+/** The wrapped chart's cell/text sizes after a fixed format scales the flow to its canvas. */
+private data class WrappedSizes(
+    val cellWidth: Dp,
+    val cellHeight: Dp,
+    val cellGap: Dp,
+    val headerGap: Dp,
+    val blockGap: Dp,
+    val cellTextSize: Int,
+    val labelTextSize: Int,
+    val headerTextSize: Int,
+)
+
+private fun naturalWrappedSizes(cellTextSize: Int): WrappedSizes = WrappedSizes(
+    cellWidth = WRAPPED_CELL_WIDTH,
+    cellHeight = WRAPPED_CELL_HEIGHT,
+    cellGap = WRAPPED_CELL_GAP,
+    headerGap = WRAPPED_HEADER_GAP,
+    blockGap = WRAPPED_BLOCK_GAP,
+    cellTextSize = cellTextSize,
+    labelTextSize = WRAPPED_LABEL_SIZE,
+    headerTextSize = HEADER_TEXT_SIZE,
+)
+
 /**
  * Season blocks whose episode cells flow left to right and wrap, the source's Wrapped
- * chart: a larger cell carrying its episode number in the corner, seasons stacked.
+ * chart: a larger cell carrying its episode number in the corner, seasons stacked. A
+ * fixed format scales cells and type up to fill the canvas height and spreads the blocks
+ * across it, keeping the blocks square to their own proportions where the width allows.
  */
 @Suppress("LongMethod")
 @Composable
@@ -1027,13 +1350,110 @@ private fun WrappedChart(
     palette: ShareCardPalette,
     ratingSize: ShareRatingSize,
     showAverages: Boolean,
+    modifier: Modifier = Modifier,
+    fill: Boolean = false,
 ) {
     val cellTextSize = WRAPPED_CELL_TEXT_SIZE + (ratingSize.cellTextSize - DEFAULT_CELL_TEXT_SIZE)
-    Column(verticalArrangement = Arrangement.spacedBy(WRAPPED_BLOCK_GAP)) {
+    if (!fill) {
+        WrappedChartContent(
+            columns = columns,
+            rows = rows,
+            perLine = perLine,
+            ratings = ratings,
+            episodeNumbers = episodeNumbers,
+            palette = palette,
+            showAverages = showAverages,
+            sizes = naturalWrappedSizes(cellTextSize),
+            spreadBlocks = false,
+        )
+        return
+    }
+    BoxWithConstraints(modifier = modifier) {
+        val perLineCount = perLine.coerceAtLeast(1)
+        val blocks = columns.map { point ->
+            val count = minOf(episodeNumbers[point.seasonNumber].orEmpty().size, rows)
+            val lines = if (count == 0) 0 else (count + perLineCount - 1) / perLineCount
+            lines to count
+        }
+        val widestLineCells = minOf(
+            perLineCount,
+            blocks.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1,
+        )
+        val naturalWidth = WRAPPED_CELL_WIDTH * widestLineCells.toFloat() +
+            WRAPPED_CELL_GAP * (widestLineCells - 1).coerceAtLeast(0).toFloat()
+        val blockHeights = blocks.map { (lines, _) ->
+            WRAPPED_HEADER_LINE_HEIGHT +
+                if (lines > 0) {
+                    WRAPPED_HEADER_GAP +
+                        WRAPPED_CELL_HEIGHT * lines.toFloat() +
+                        WRAPPED_CELL_GAP * (lines - 1).coerceAtLeast(0).toFloat()
+                } else {
+                    0.dp
+                }
+        }
+        val naturalHeight = blockHeights.fold(0.dp) { acc, value -> acc + value } +
+            WRAPPED_BLOCK_GAP * (blockHeights.size - 1).coerceAtLeast(0).toFloat()
+        val scaleX = if (naturalWidth > 0.dp) {
+            (maxWidth.value / naturalWidth.value).coerceIn(1f, FILL_WRAPPED_MAX_WIDTH_SCALE)
+        } else {
+            1f
+        }
+        val scaleY = if (naturalHeight > 0.dp) {
+            (maxHeight.value / naturalHeight.value).coerceIn(1f, FILL_WRAPPED_MAX_HEIGHT_SCALE)
+        } else {
+            1f
+        }
+        val textScale = minOf(scaleX, scaleY).coerceAtMost(FILL_WRAPPED_MAX_TEXT_SCALE)
+        WrappedChartContent(
+            columns = columns,
+            rows = rows,
+            perLine = perLine,
+            ratings = ratings,
+            episodeNumbers = episodeNumbers,
+            palette = palette,
+            showAverages = showAverages,
+            sizes = WrappedSizes(
+                cellWidth = WRAPPED_CELL_WIDTH * scaleX,
+                cellHeight = WRAPPED_CELL_HEIGHT * scaleY,
+                cellGap = WRAPPED_CELL_GAP * scaleX,
+                headerGap = WRAPPED_HEADER_GAP * scaleY,
+                blockGap = WRAPPED_BLOCK_GAP,
+                cellTextSize = (cellTextSize * textScale).roundToInt(),
+                labelTextSize = (WRAPPED_LABEL_SIZE * textScale).roundToInt(),
+                headerTextSize = (HEADER_TEXT_SIZE * textScale).roundToInt(),
+            ),
+            spreadBlocks = true,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Suppress("LongMethod")
+@Composable
+private fun WrappedChartContent(
+    columns: List<SeasonRatingPoint>,
+    rows: Int,
+    perLine: Int,
+    ratings: Map<Int, Map<Int, Double>>,
+    episodeNumbers: Map<Int, List<Int>>,
+    palette: ShareCardPalette,
+    showAverages: Boolean,
+    sizes: WrappedSizes,
+    spreadBlocks: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = if (spreadBlocks) {
+            Arrangement.SpaceEvenly
+        } else {
+            Arrangement.spacedBy(sizes.blockGap)
+        },
+    ) {
         columns.forEach { point ->
             val numbers = episodeNumbers[point.seasonNumber].orEmpty()
             val count = minOf(numbers.size, rows)
-            Column(verticalArrangement = Arrangement.spacedBy(WRAPPED_HEADER_GAP)) {
+            Column(verticalArrangement = Arrangement.spacedBy(sizes.headerGap)) {
                 Text(
                     text = if (showAverages) {
                         stringResource(
@@ -1046,7 +1466,7 @@ private fun WrappedChart(
                     },
                     style = TextStyle(
                         fontFamily = PlexArabic,
-                        fontSize = HEADER_TEXT_SIZE.sp,
+                        fontSize = sizes.headerTextSize.sp,
                         lineHeight = HEADER_TEXT_LINE_HEIGHT.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.primary,
@@ -1055,7 +1475,7 @@ private fun WrappedChart(
                 )
                 val safePerLine = perLine.coerceAtLeast(1)
                 for (lineStart in 0 until count step safePerLine) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(WRAPPED_CELL_GAP)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(sizes.cellGap)) {
                         for (pos in lineStart until minOf(lineStart + safePerLine, count)) {
                             val number = numbers.getOrNull(pos)
                             val value = number?.let { ratings[point.seasonNumber]?.get(it) }
@@ -1064,8 +1484,8 @@ private fun WrappedChart(
                             if (band != null && number != null) {
                                 Box(
                                     modifier = Modifier
-                                        .width(WRAPPED_CELL_WIDTH)
-                                        .height(WRAPPED_CELL_HEIGHT)
+                                        .width(sizes.cellWidth)
+                                        .height(sizes.cellHeight)
                                         .clip(MaterialTheme.shapes.small)
                                         .background(band.fill),
                                     contentAlignment = Alignment.Center,
@@ -1074,7 +1494,7 @@ private fun WrappedChart(
                                         text = stringResource(R.string.details_episode_code, number),
                                         style = TextStyle(
                                             fontFamily = PlexArabic,
-                                            fontSize = WRAPPED_LABEL_SIZE.sp,
+                                            fontSize = sizes.labelTextSize.sp,
                                             lineHeight = WRAPPED_LABEL_LINE_HEIGHT.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = band.content.copy(alpha = WRAPPED_LABEL_ALPHA),
@@ -1088,8 +1508,8 @@ private fun WrappedChart(
                                         text = RatingFormat.oneDecimal(value ?: 0.0),
                                         style = TextStyle(
                                             fontFamily = PlexArabic,
-                                            fontSize = cellTextSize.sp,
-                                            lineHeight = (cellTextSize + CELL_LINE_EXTRA).sp,
+                                            fontSize = sizes.cellTextSize.sp,
+                                            lineHeight = (sizes.cellTextSize + CELL_LINE_EXTRA).sp,
                                             fontWeight = FontWeight.Bold,
                                             color = band.content,
                                         ),
@@ -1099,8 +1519,8 @@ private fun WrappedChart(
                             } else {
                                 Spacer(
                                     modifier = Modifier
-                                        .width(WRAPPED_CELL_WIDTH)
-                                        .height(WRAPPED_CELL_HEIGHT),
+                                        .width(sizes.cellWidth)
+                                        .height(sizes.cellHeight),
                                 )
                             }
                         }
@@ -1222,6 +1642,8 @@ private val LEFT_COLUMN_WIDTH = 140.dp
 private val POSTER_HEIGHT = 210.dp
 private const val POSTER_PLACEHOLDER_ALPHA = 0.08f
 private val BRAND_ICON_SIZE = 20.dp
+private const val LEFT_POSTER_FILL_SHARE = 0.12f
+private val LEFT_POSTER_FILL_MAX_EXTRA = 60.dp
 private const val BRAND_ICON_TEXT = "TV"
 private const val BRAND_ICON_TEXT_SIZE = 8
 
@@ -1234,6 +1656,9 @@ private val TOP_BANNER_HEIGHT = 100.dp
 private val TOP_POSTER_WIDTH = 80.dp
 private val TOP_POSTER_HEIGHT = 120.dp
 private val TOP_FADE_HEIGHT = 72.dp
+private const val TOP_FILL_HEADER_SHARE = 0.35f
+private val TOP_FILL_HEADER_MAX_EXTRA = 180.dp
+private const val TOP_FILL_POSTER_MAX_SCALE = 1.7f
 private const val TOP_OVERLAP_DIVISOR = 3
 private val TOP_TEXT_GAP = 2.dp
 private const val TOP_TITLE_LINES = 2
@@ -1245,6 +1670,9 @@ private val CHART_CELL_WIDTH = 52.dp
 private val CHART_CELL_HEIGHT = 32.dp
 private val CHART_CELL_GAP_X = 4.dp
 private val CHART_ROW_GAP = 6.dp
+private val FILL_MAX_CELL_WIDTH = 72.dp
+private val FILL_MAX_CELL_HEIGHT = 64.dp
+private const val FILL_TEXT_MAX_SCALE = 1.5f
 private val EPISODE_LABEL_WIDTH = 36.dp
 private val HEADER_ROW_HEIGHT = 20.dp
 private val AVG_TOP_GAP = 18.dp
@@ -1266,6 +1694,10 @@ private val WRAPPED_CELL_GAP = 6.dp
 private val WRAPPED_PITCH = WRAPPED_CELL_WIDTH + WRAPPED_CELL_GAP
 private val WRAPPED_BLOCK_GAP = 16.dp
 private val WRAPPED_HEADER_GAP = 6.dp
+private val WRAPPED_HEADER_LINE_HEIGHT = 20.dp
+private const val FILL_WRAPPED_MAX_WIDTH_SCALE = 1.5f
+private const val FILL_WRAPPED_MAX_HEIGHT_SCALE = 2.2f
+private const val FILL_WRAPPED_MAX_TEXT_SCALE = 1.5f
 private val WRAPPED_LEFT_BASE =
     SHARE_CARD_PADDING * 2 + LEFT_COLUMN_WIDTH + COLUMN_GAP + SHARE_CARD_PADDING * 2 - CHART_ROW_GAP
 private val WRAPPED_INNER_BASE = SHARE_CARD_PADDING * 4 - CHART_ROW_GAP
