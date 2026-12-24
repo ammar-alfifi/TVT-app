@@ -22,6 +22,18 @@ Start every task by reading this file, then the documents that own the area you 
 Only the documents listed here (and `docs/play/*` for release assets) are authoritative; deleted research/
 review plans live in Git history and are not a source of truth.
 
+## Skills (discovery hints, not new rules)
+
+| Skill | Use when |
+|---|---|
+| `.agents/skills/code-improvement` | تحسين/إصلاح/تدقيق/خطة على TVT-app |
+| `.agents/skills/emulator-testing` | أي تغيير يمس واجهة/RTL/إشعارات/هجرة Room (إثبات على المحاكي) |
+| `.agents/skills/ponytail` | طلب «أبسط حل/YAGNI» أو مراجعة هندسة زائدة — لا يلغي بوابات القبول |
+
+A skill never overrides this file or the documents above. On terminology, `docs/TERMS.md` wins over the
+`ux-araby` skill — in particular R5 (Western digits 0–9, `latn`) beats its «numeral style is the writer's
+call» guidance.
+
 If docs and code disagree, report the contradiction; do not silently pick one.
 
 ## Working contract
