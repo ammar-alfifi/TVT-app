@@ -185,7 +185,7 @@ internal fun ShareProfileDialog(
                 onShareLink = { link?.let { value -> shareText(context, value) } },
                 onCopyLink = {
                     val value = link ?: return@ShareDialogBody
-                    copyToClipboard(context, "TVTracker", value)
+                    copyToClipboard(context, "WatchTracker", value)
                     onCopySuccess()
                 },
             )

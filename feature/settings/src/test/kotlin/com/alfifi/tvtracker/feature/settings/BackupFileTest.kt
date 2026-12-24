@@ -13,7 +13,7 @@ class BackupFileTest {
     fun `backup file name is a json name with a sortable timestamp`() {
         val name = backupFileName(LocalDateTime.of(2026, 11, 25, 12, 34, 56))
 
-        assertThat(name).isEqualTo("TVTracker-backup-20261125-123456.json")
+        assertThat(name).isEqualTo("WatchTracker-backup-20261125-123456.json")
         assertThat(name).matches("[A-Za-z0-9.-]+\\.json")
     }
 

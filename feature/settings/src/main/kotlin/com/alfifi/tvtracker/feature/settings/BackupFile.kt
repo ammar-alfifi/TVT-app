@@ -7,7 +7,7 @@ import java.util.Locale
 
 /** A file name the system save sheet can accept on every supported Android version. */
 internal fun backupFileName(now: LocalDateTime = LocalDateTime.now()): String =
-    "TVTracker-backup-${now.format(BACKUP_TIMESTAMP)}.json"
+    "WatchTracker-backup-${now.format(BACKUP_TIMESTAMP)}.json"
 
 /** Writes the complete UTF-8 document and reports failure instead of showing a false success. */
 internal fun writeBackup(payload: String, output: OutputStream): Boolean = runCatching {

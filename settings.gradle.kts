@@ -37,7 +37,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "TVTracker"
+rootProject.name = "WatchTracker"
 
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 

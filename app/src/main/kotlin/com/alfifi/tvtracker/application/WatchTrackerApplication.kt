@@ -34,7 +34,7 @@ import timber.log.Timber
 import javax.inject.Inject
 
 @HiltAndroidApp
-class TvTrackerApplication : Application(), Configuration.Provider {
+class WatchTrackerApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
@@ -120,7 +120,7 @@ class TvTrackerApplication : Application(), Configuration.Provider {
             // scheduler used to die silently behind a failed notification reconcile).
             guardedStartup("dependency warm-up") { warmUpDependencyGraph() }
             guardedStartup("notification channels") {
-                NotificationChannels.ensure(this@TvTrackerApplication)
+                NotificationChannels.ensure(this@WatchTrackerApplication)
             }
             guardedStartup("notification reconcile") { reconcileNotifications() }
             guardedStartup("cloud backup scheduler") { cloudBackupScheduler.get().start() }

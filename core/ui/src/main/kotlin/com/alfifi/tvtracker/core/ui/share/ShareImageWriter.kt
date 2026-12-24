@@ -96,7 +96,7 @@ object ShareImageWriter {
     }
 
     /**
-     * Saves [bitmap] as a PNG under `Pictures/TVTracker` so a share card can outlive the
+     * Saves [bitmap] as a PNG under `Pictures/WatchTracker` so a share card can outlive the
      * share sheet. The row is published pending-first on API 29+ and deleted again when
      * the encode fails — never an invisible broken entry in the gallery. Callers on
      * API 28 and below hold the storage permission before calling (the manifest only
@@ -164,7 +164,7 @@ object ShareImageWriter {
         File(fileName).name.takeIf { it.isNotBlank() } ?: DEFAULT_FILE_NAME
 
     private const val SHARE_DIRECTORY = "share"
-    private const val GALLERY_ALBUM = "TVTracker"
+    private const val GALLERY_ALBUM = "WatchTracker"
     private const val DEFAULT_FILE_NAME = "profile-card.png"
     private const val AUTHORITY_SUFFIX = ".fileprovider"
     private const val PNG_QUALITY = 100

@@ -2004,4 +2004,4 @@ private const val FACT_VALUE_LINES = 2
 private const val YEAR_LENGTH = 4
 private const val GENRE_LIMIT = 3
 private const val BYLINE_SEPARATOR = " · "
-private const val CARD_CLIP_LABEL = "TVTracker"
+private const val CARD_CLIP_LABEL = "WatchTracker"

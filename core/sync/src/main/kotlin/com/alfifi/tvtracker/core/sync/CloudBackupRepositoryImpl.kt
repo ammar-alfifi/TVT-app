@@ -603,6 +603,6 @@ class CloudBackupRepositoryImpl @Inject constructor(
         const val MAX_INDEX_ATTEMPTS = 3
 
         const val FILE_KEY_PREFIX = 12
-        const val BACKUP_CAPTION = "TVT backup v2"
+        const val BACKUP_CAPTION = "WatchTracker backup v2"
     }
 }

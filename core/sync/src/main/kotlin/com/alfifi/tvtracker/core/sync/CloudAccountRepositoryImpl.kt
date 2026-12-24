@@ -355,6 +355,6 @@ class CloudAccountRepositoryImpl @Inject constructor(
     private companion object {
         const val WRONG_PASSWORD = "كلمة المرور غير صحيحة"
         const val NOT_OWNER = "المستند لا يخصّ هذا الاسم"
-        const val INIT_CAPTION = "TVT account init"
+        const val INIT_CAPTION = "WatchTracker account init"
     }
 }

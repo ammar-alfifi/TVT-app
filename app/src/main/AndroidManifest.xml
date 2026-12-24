@@ -4,13 +4,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Requested contextually from the notifications screen (API 33+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Gallery downloads target Pictures/TVTracker; only needed up to API 28 (MODIFICATIONS §4.2). -->
+    <!-- Gallery downloads target Pictures/WatchTracker; only needed up to API 28 (MODIFICATIONS §4.2). -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
     <application
-        android:name=".application.TvTrackerApplication"
+        android:name=".application.WatchTrackerApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/backup_rules"
         android:fullBackupContent="false"

@@ -242,7 +242,7 @@
         <item quantity="one">%1$d episode</item>
         <item quantity="other">%1$d episodes</item>
     </plurals>
-    <string name="details_share_card_footer">TVTracker</string>
+    <string name="details_share_card_footer">Watch Tracker</string>
     <string name="details_share_type_movie">Movie</string>
     <string name="details_share_type_series">Series</string>
     <string name="details_share_watched_badge">Watched</string>

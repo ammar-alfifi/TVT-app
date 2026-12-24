@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Glyph: Material Symbols Rounded "bookmarks" (Apache 2.0, google/material-design-icons). Fitted to 50dp and centred on the 108x108 canvas, inside the 66dp safe zone. -->
+<!-- Glyph: Material Symbols Rounded "bookmarks" (Apache 2.0, google/material-design-icons). Scaled to the approved icon's proportions inside the 72dp adaptive viewport (28.4x33.2dp) and centred on the 108x108 canvas, inside the 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:scaleX="0.0595"
-        android:scaleY="0.0595"
-        android:translateX="25.4286"
-        android:translateY="83.7619">
+        android:scaleX="0.0395"
+        android:scaleY="0.0395"
+        android:translateX="35.04"
+        android:translateY="73.75">
         <path
             android:fillColor="#FFFFFFFF"
             android:pathData="M400-160 232-88q-40 17-76-6.5T120-161v-519q0-33 23.5-56.5T200-760h400q33 0 56.5 23.5T680-680v519q0 43-36 66.5T568-88l-168-72Zm400 0q-17 0-28.5-11.5T760-200v-640H280q-17 0-28.5-11.5T240-880q0-17 11.5-28.5T280-920h480q33 0 56.5 23.5T840-840v640q0 17-11.5 28.5T800-160Z" />

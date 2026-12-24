@@ -126,7 +126,7 @@
     <string name="share_qr_desc">QR code for the profile link</string>
     <string name="share_qr_caption">Scan to open the profile</string>
     <string name="share_card_footer">shownow.pages.dev</string>
-    <string name="share_card_brand">TVTracker</string>
+    <string name="share_card_brand">Watch Tracker</string>
     <string name="share_sentence_both">Watched %1$d · Rated %2$d</string>
     <plurals name="share_sentence_rated">
         <item quantity="one">Rated 1 title</item>

@@ -130,7 +130,7 @@
     <string name="share_qr_desc">رمز الاستجابة السريعة لرابط الملف الشخصي</string>
     <string name="share_qr_caption">امسح الرمز لفتح الملف الشخصي</string>
     <string name="share_card_footer">shownow.pages.dev</string>
-    <string name="share_card_brand">مُتتبِّع</string>
+    <string name="share_card_brand">مُتتبِّع المشاهدة</string>
     <string name="share_sentence_both">المشاهدات %1$d · التقييمات %2$d</string>
     <plurals name="share_sentence_rated">
         <item quantity="one">قيّمتُ عملاً واحداً</item>
