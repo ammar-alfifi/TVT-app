@@ -161,9 +161,10 @@ internal fun ProfileMediaCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     caption: String? = null,
+    meta: String? = null,
     titleMinLines: Int = 1,
     captionMinLines: Int = 1,
-    captionMaxLines: Int = 2,
+    metaMinLines: Int = 1,
     rating: Double? = null,
     liked: Boolean = false,
     bottomBadge: String? = null,
@@ -209,7 +210,17 @@ internal fun ProfileMediaCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 minLines = captionMinLines,
-                maxLines = captionMaxLines,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (meta != null) {
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                minLines = metaMinLines,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }

@@ -59,7 +59,9 @@
     <string name="profile_activity_empty_section">لا نشاط بعد. قيّم عملاً أو اكتب مراجعة ليظهر هنا.</string>
     <string name="profile_activity_filter_empty_title">لا عناصر في هذا التصنيف</string>
     <string name="profile_activity_filter_empty_desc">غيّر التصنيف أو اعرض كل النشاط.</string>
+    <string name="profile_review_expand">اقرأ المراجعة كاملة</string>
     <string name="profile_episode_fallback">حلقة</string>
+    <string name="profile_review_collapse">اطوِ المراجعة</string>
 
     <!-- Progress -->
     <string name="profile_progress_title">قيد المشاهدة</string>
