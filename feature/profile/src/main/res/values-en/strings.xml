@@ -59,6 +59,7 @@
     <string name="profile_activity_empty_section">No activity yet. Rate a title or write a review to see it here.</string>
     <string name="profile_activity_filter_empty_title">Nothing in this category</string>
     <string name="profile_activity_filter_empty_desc">Change the category or show all activity.</string>
+    <string name="profile_activity_no_review">No review</string>
     <string name="profile_review_expand">Read the full review</string>
     <string name="profile_episode_fallback">Episode</string>
     <string name="profile_review_collapse">Collapse the review</string>
