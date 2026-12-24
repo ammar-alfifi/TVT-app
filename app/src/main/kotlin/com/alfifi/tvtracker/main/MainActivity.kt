@@ -27,10 +27,12 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.application.AppStartup
 import com.alfifi.tvtracker.core.common.datastore.DataStoreManager
+import com.alfifi.tvtracker.core.common.oauth.OAuthCallbackStore
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.common.preference.AppPreferencesStore
 import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.repository.CustomPosterRepository
+import com.alfifi.tvtracker.core.network.GoogleOAuthConfig
 import com.alfifi.tvtracker.core.ui.component.LocalPosterOverrides
 import com.alfifi.tvtracker.core.ui.theme.ThemeState
 import com.alfifi.tvtracker.navigation.DeepLinkRequest
@@ -77,10 +79,19 @@ class MainActivity : AppCompatActivity() {
      */
     private var deepLinkRequest by mutableStateOf<DeepLinkRequest?>(null)
 
+    @Suppress("LongMethod")
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        deepLinkRequest = intent?.data?.toString()?.let(::DeepLinkRequest)
+        val initialUri = intent?.data?.toString()
+        deepLinkRequest = when {
+            GoogleOAuthConfig.isRedirect(initialUri) -> {
+                OAuthCallbackStore.deliver(initialUri!!)
+                DeepLinkRequest(OAUTH_RETURN_URI, OAUTH_RETURN_TOKEN)
+            }
+            initialUri != null -> DeepLinkRequest(initialUri)
+            else -> null
+        }
 
         setContent {
             // BUG-04: the stored language is read off the main thread at process start, so the UI
@@ -161,11 +172,18 @@ class MainActivity : AppCompatActivity() {
         // Monotonic across recreated activities: a restored handled token can never swallow a
         // later link, and two taps in the same millisecond still differ.
         val token = maxOf(SystemClock.elapsedRealtime(), (deepLinkRequest?.token ?: 0L) + 1L)
+        if (GoogleOAuthConfig.isRedirect(uri)) {
+            OAuthCallbackStore.deliver(uri)
+            deepLinkRequest = DeepLinkRequest(OAUTH_RETURN_URI, token)
+            return
+        }
         deepLinkRequest = DeepLinkRequest(uri, token)
     }
 }
 
 private const val ARABIC = "ar"
+private const val OAUTH_RETURN_URI = "tvt://cloudAccount"
+private const val OAUTH_RETURN_TOKEN = 1L
 
 /** The same UI language with Western digits; `nu-arab` is the only thing dropped. */
 private fun Context.withWesternDigits(): Context {

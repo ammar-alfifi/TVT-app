@@ -31,7 +31,7 @@ internal fun EntryProviderScope<NavKey>.publicProfileEntries(
     }
     entry<PublicCloudProfile> { key ->
         PublicCloudProfileRoute(
-            username = key.username,
+            fileId = key.fileId,
             token = key.token,
             viewModel = viewModel,
             onBack = actions.onBack,
@@ -40,7 +40,7 @@ internal fun EntryProviderScope<NavKey>.publicProfileEntries(
             onOpenSection = { sectionKey ->
                 actions.pushKey(
                     PublicCloudProfileSection(
-                        username = key.username,
+                        fileId = key.fileId,
                         token = key.token,
                         sectionKey = sectionKey,
                     ),
@@ -68,7 +68,7 @@ private fun EntryProviderScope<NavKey>.publicProfileSectionEntries(
     }
     entry<PublicCloudProfileSection> { key ->
         PublicCloudProfileSectionRoute(
-            username = key.username,
+            fileId = key.fileId,
             token = key.token,
             sectionKey = key.sectionKey,
             viewModel = viewModel,

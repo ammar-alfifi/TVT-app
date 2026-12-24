@@ -69,7 +69,7 @@ class WebPayloadCodecTest {
                 assertThat(encoded.raw).containsKey(key)
                 assertThat(encoded.raw[key]).isEqualTo(backup.raw[key])
             }
-        // `telegram_sync_code` never enters a payload, and the web's own exclusions are not even
+        // A legacy sync code never enters a payload, and the web's own exclusions are not even
         // decoded as data: they stay raw and are written back verbatim rather than interpreted.
         assertThat(encoded.raw).doesNotContainKey("customTabs")
         assertThat(encoded.raw).doesNotContainKey("personalRating_l1_movie:603")
@@ -80,7 +80,7 @@ class WebPayloadCodecTest {
         val payload = buildJsonObject {
             put("customTabs", "[]")
             put("theme", "dark")
-            put("telegram_sync_code", "175999")
+            put("legacy_sync_code", "175999")
             put("movie_details_603", "{}")
             put("omdb_27205", "{}")
             put("cached_trending", "[]")
@@ -90,13 +90,13 @@ class WebPayloadCodecTest {
         val merged = requireNotNull(
             WebPayloadSupport.merge(
                 payload.toString(),
-                mapOf("telegram_sync_code" to JsonPrimitive("2"), "cloud_password_hash" to JsonPrimitive("h")),
+                mapOf("legacy_sync_code" to JsonPrimitive("2"), "cloud_password_hash" to JsonPrimitive("h")),
             ),
         )
         val encoded = decodeBody(merged, "merged")
 
         listOf(
-            "telegram_sync_code",
+            "legacy_sync_code",
             "movie_details_603",
             "omdb_27205",
             "cached_trending",

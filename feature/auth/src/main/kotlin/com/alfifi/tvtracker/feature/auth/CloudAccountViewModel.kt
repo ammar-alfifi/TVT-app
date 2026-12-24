@@ -2,8 +2,10 @@ package com.alfifi.tvtracker.feature.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.oauth.OAuthCallbackStore
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.repository.CloudAccountRepository
 import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,14 +19,12 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * The account screen's state holder.
- *
- * It validates locally the same way the web form does (`≥ 6` characters and one digit) so an
- * obviously invalid password never reaches the network, and it turns every repository failure into
- * one of the typed [CloudFailure] values the screen already knows how to phrase.
+ * The account screen's state holder: Google OAuth connection, passphrase setup or restore,
+ * backup/restore, reconnect, sign-out and Drive-backup deletion. Every answer is a typed
+ * [CloudFailure] the screen can phrase without reading repository messages.
  */
 @HiltViewModel
-@Suppress("TooManyFunctions") // one form: fields, two verbs, three account actions and feedback.
+@Suppress("TooManyFunctions") // one screen: connection, passphrase, backup, restore, delete, logout
 class CloudAccountViewModel @Inject constructor(
     private val accounts: CloudAccountRepository,
     private val backups: CloudBackupRepository,
@@ -44,40 +44,90 @@ class CloudAccountViewModel @Inject constructor(
         initialValue = CloudAccountUiState(),
     )
 
-    fun onModeChange(mode: CloudFormMode) {
-        form.update { it.copy(mode = mode, error = null, validation = null, notice = null) }
+    init {
+        viewModelScope.launch {
+            OAuthCallbackStore.callback.collect { uri ->
+                if (!uri.isNullOrBlank()) {
+                    OAuthCallbackStore.consume()
+                    completeAuthorization(uri)
+                }
+            }
+        }
     }
 
-    fun onUsernameChange(value: String) {
-        form.update { it.copy(username = value, validation = null, error = null) }
+    fun onPassphraseChange(value: String) {
+        form.update { it.copy(passphrase = value, validation = null, error = null) }
     }
 
-    fun onPasswordChange(value: String) {
-        form.update { it.copy(password = value, validation = null, error = null) }
+    fun onConfirmPassphraseChange(value: String) {
+        form.update { it.copy(confirmPassphrase = value, validation = null, error = null) }
     }
 
-    fun onSyncCodeChange(value: String) {
+    fun onDisplayNameChange(value: String) {
+        form.update { it.copy(displayName = value, validation = null, error = null) }
+    }
+
+    /** Starts OAuth and hands the authorization URL to the screen for a Custom Tab. */
+    fun startConnect() = start {
+        when (val result = accounts.startGoogleAuthorization()) {
+            is CloudResult.Success -> form.update { it.copy(launchUrl = result.value, busy = false) }
+            is CloudResult.Failure -> fail(result)
+        }
+    }
+
+    /** The browser was launched (or the user returned without it); allow retrying connection. */
+    fun onAuthorizationLaunched() {
+        form.update { it.copy(launchUrl = null, busy = false) }
+    }
+
+    fun onBrowserUnavailable() {
         form.update {
             it.copy(
-                syncCode = value.filter { c -> c.isDigit() }.take(MAX_SYNC_CODE_DIGITS),
+                launchUrl = null,
+                busy = false,
                 validation = null,
+                error = CloudFailure.OAUTH_UNAVAILABLE,
             )
         }
     }
 
-    fun submit() {
+    private fun completeAuthorization(uri: String) = start {
+        when (val result = accounts.completeGoogleAuthorization(uri)) {
+            is CloudResult.Success -> finish(CloudNotice.Connected, clearSecrets = false)
+            is CloudResult.Failure -> fail(result)
+        }
+    }
+
+    fun submitPassphrase() {
         val value = form.value
-        val validation = validate(value)
+        val state = uiState.value
+        if (state.awaitingRestore) {
+            if (value.passphrase.isNotEmpty()) restoreWithPassphrase(value.passphrase)
+            return
+        }
+        val validation = validateSetup(value)
         if (validation != null) {
             form.update { it.copy(validation = validation) }
             return
         }
-        start { if (value.mode == CloudFormMode.REGISTER) register(value) else signIn(value) }
+        start {
+            when (val result = accounts.setupPassphrase(value.passphrase, value.displayName.trim())) {
+                is CloudResult.Success -> finish(CloudNotice.Configured, clearSecrets = true)
+                is CloudResult.Failure -> fail(result)
+            }
+        }
+    }
+
+    private fun restoreWithPassphrase(passphrase: String) = start {
+        when (val result = accounts.restoreWithPassphrase(passphrase)) {
+            is CloudResult.Success -> finish(CloudNotice.RestoredSession, clearSecrets = true)
+            is CloudResult.Failure -> fail(result)
+        }
     }
 
     fun backupNow() = start {
         when (val result = backups.backupNow()) {
-            is CloudResult.Success -> finish(notice = CloudNotice.BackedUp, clearPassword = false)
+            is CloudResult.Success -> finish(CloudNotice.BackedUp, clearSecrets = false)
             is CloudResult.Failure -> fail(result)
         }
     }
@@ -85,35 +135,26 @@ class CloudAccountViewModel @Inject constructor(
     fun restore() = start {
         when (val result = backups.restore()) {
             is CloudResult.Success -> finish(
-                notice = CloudNotice.Restored(result.value.lists, result.value.items),
-                clearPassword = false,
+                CloudNotice.Restored(result.value.lists, result.value.items),
+                clearSecrets = false,
             )
+            is CloudResult.Failure -> fail(result)
+        }
+    }
 
+    fun deleteDriveBackups() = start {
+        when (val result = accounts.deleteDriveBackups()) {
+            is CloudResult.Success -> finish(CloudNotice.Deleted, clearSecrets = true)
             is CloudResult.Failure -> fail(result)
         }
     }
 
     fun logout() = start {
         accounts.logout()
-        finish(notice = CloudNotice.SignedOut, clearPassword = true)
+        finish(CloudNotice.SignedOut, clearSecrets = true)
     }
 
-    private suspend fun register(value: CloudForm) {
-        when (val result = accounts.register(value.username.trim(), value.password)) {
-            is CloudResult.Success -> finish(CloudNotice.Registered, clearPassword = true)
-            is CloudResult.Failure -> fail(result)
-        }
-    }
-
-    private suspend fun signIn(value: CloudForm) {
-        val code = value.syncCode.toLongOrNull()
-        when (val result = accounts.login(value.username.trim(), value.password, code)) {
-            is CloudResult.Success -> finish(CloudNotice.SignedIn, clearPassword = true)
-            is CloudResult.Failure -> fail(result)
-        }
-    }
-
-    @Suppress("TooGenericExceptionCaught") // a throwing repository answers SERVER, never strands busy
+    @Suppress("TooGenericExceptionCaught")
     private fun start(block: suspend () -> Unit) {
         if (form.value.busy) return
         form.update { it.copy(busy = true, error = null, validation = null, notice = null) }
@@ -123,56 +164,50 @@ class CloudAccountViewModel @Inject constructor(
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                // A throwing repository must never strand busy=true (every button dead).
                 fail(CloudResult.Failure(CloudFailure.SERVER))
             }
         }
     }
 
-    private fun finish(notice: CloudNotice, clearPassword: Boolean) {
+    private fun finish(notice: CloudNotice, clearSecrets: Boolean) {
         form.update {
             it.copy(
                 busy = false,
                 notice = notice,
-                password = if (clearPassword) "" else it.password,
+                passphrase = if (clearSecrets) "" else it.passphrase,
+                confirmPassphrase = if (clearSecrets) "" else it.confirmPassphrase,
+                launchUrl = null,
             )
         }
     }
 
     private fun fail(failure: CloudResult.Failure) {
-        form.update { it.copy(busy = false, error = failure.reason) }
+        form.update { it.copy(busy = false, error = failure.reason, launchUrl = null) }
     }
 
-    private fun validate(value: CloudForm): CloudValidation? = when {
-        value.username.isBlank() -> CloudValidation.USERNAME_REQUIRED
-        value.password.length < MIN_PASSWORD_LENGTH -> CloudValidation.PASSWORD_TOO_SHORT
-        value.password.none { character -> character.isDigit() } -> CloudValidation.PASSWORD_NEEDS_DIGIT
-        // A 19-digit code can exceed Long.MAX_VALUE: toLongOrNull() would silently turn it
-        // into «no code» and sign in without the recovery code the user typed.
-        value.mode == CloudFormMode.SIGN_IN && value.syncCode.isNotBlank() &&
-            value.syncCode.toLongOrNull() == null -> CloudValidation.SYNC_CODE_INVALID
+    private fun validateSetup(value: CloudForm): CloudValidation? = when {
+        value.displayName.isBlank() -> CloudValidation.DISPLAY_NAME_REQUIRED
+        value.passphrase.length < MIN_PASSPHRASE_LENGTH -> CloudValidation.PASSPHRASE_TOO_SHORT
+        value.passphrase.none { it.isDigit() } -> CloudValidation.PASSPHRASE_NEEDS_DIGIT
+        value.confirmPassphrase != value.passphrase -> CloudValidation.PASSPHRASE_MISMATCH
         else -> null
     }
 
-    private fun CloudForm.toUiState(
-        session: com.alfifi.tvtracker.core.domain.model.CloudSession?,
-        lastBackupAt: Long?,
-    ) = CloudAccountUiState(
-        mode = mode,
-        username = username,
-        password = password,
-        syncCode = syncCode,
-        busy = busy,
+    private fun CloudForm.toUiState(session: CloudSession?, lastBackupAt: Long?) = CloudAccountUiState(
         session = session,
         lastBackupAt = lastBackupAt,
+        passphrase = passphrase,
+        confirmPassphrase = confirmPassphrase,
+        displayName = displayName,
+        busy = busy,
         error = error,
         validation = validation,
         notice = notice,
+        launchUrl = launchUrl,
     )
 
     private companion object {
-        const val MIN_PASSWORD_LENGTH = 6
-        const val MAX_SYNC_CODE_DIGITS = 19
+        const val MIN_PASSPHRASE_LENGTH = 6
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }

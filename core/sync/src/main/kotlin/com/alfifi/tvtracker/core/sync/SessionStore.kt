@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -40,16 +41,16 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 private val Context.cloudSessionStore by preferencesDataStore(name = "cloud_session")
 
 /**
- * The local session of the signed-in account.
+ * The local session of the connected Google Drive account.
  *
- * The password itself is never stored. The derived AES-256 key and the sync code are credentials
- * and the pending document is a whole backup, so those values are NOT stored as plaintext: each is
- * AES-GCM encrypted (see [SessionValueCipher]) before reaching DataStore. Username, salt, profile
- * image and the last-backup stamp stay plaintext — they are display/non-secret data. A legacy
- * session from before encryption used a password hash that cannot be turned into a key; it reads as
- * signed out and the user signs in again to derive the real key.
+ * The passphrase is never stored. The derived AES-256 key, the OAuth refresh token and the
+ * pending restored backup are credentials/whole backups and are encrypted with an
+ * AndroidKeyStore key ([SessionValueCipher]) before reaching DataStore. An old remote-account
+ * session has no Google binding/refresh token and therefore reads as signed out; local Room data
+ * is untouched.
  */
 @Singleton
+@Suppress("TooManyFunctions")
 class SessionStore @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : SessionStorage {
@@ -57,37 +58,37 @@ class SessionStore @Inject constructor(
     private val cipher = SessionValueCipher(context)
     private val migrationLock = Mutex()
 
-    // DataStore documents IOException as the normal outcome of a corrupt file, and a
-    // wrong-typed value throws ClassCastException instead: retryWithDefault turns both into
-    // one signed-out emission and a resubscription, so the scheduler's collectors survive a
-    // corrupt read instead of stopping for the life of the process (auto-backup silently off).
     override val session: Flow<CloudSession?> = context.cloudSessionStore.data
         .retryWithDefault(emptyPreferences())
         .map { preferences ->
-            // Legacy plaintext (pre-encryption installs) is rewritten encrypted here, inside the
-            // flow, so even a bare `session.first()` leaves the file migrated. DataStore's write
-            // actor is independent of this collector, so editing from the transform cannot
-            // deadlock against the emission in flight; a failed migration is swallowed (the
-            // value still reads correctly) and retried on the next emission / suspend read.
             migrateLegacyValues(preferences)
-            val username = preferences[USERNAME] ?: return@map null
-            val key = preferences[ENCRYPTION_KEY]?.let { cipher.decrypt(it) } ?: return@map null
-            val code = preferences[SYNC_CODE]?.let { cipher.decrypt(it) }?.toLongOrNull()
-                ?: return@map null
-            // The key's presence — not its value — records that an avatar choice was made: an
-            // explicit clear stores "" and must still travel as a tombstone, while a session saved
-            // without an avatar must not upload a blank over an account that has the default.
-            val storedImage = preferences[PROFILE_IMAGE]
-            CloudSession(
-                username = username,
-                encryptionKey = key,
-                syncCode = code,
-                keySalt = preferences[KEY_SALT].orEmpty(),
-                profileImage = storedImage,
-                profileImageSet = storedImage != null,
-            )
+            preferences.toSession()
         }
         .distinctUntilChanged()
+
+    @Suppress("ReturnCount")
+    private fun Preferences.toSession(): CloudSession? {
+        val binding = this[BINDING] ?: return null
+        val refresh = this[REFRESH_TOKEN]?.let { cipher.decrypt(it) } ?: return null
+        val key = this[ENCRYPTION_KEY]?.let { cipher.decrypt(it) }.orEmpty()
+        val storedImage = this[PROFILE_IMAGE]
+        return CloudSession(
+            accountLabel = this[ACCOUNT_LABEL].orEmpty(),
+            accountBinding = binding,
+            displayName = this[DISPLAY_NAME].orEmpty(),
+            encryptionKey = key,
+            keySalt = this[KEY_SALT].orEmpty(),
+            iterations = this[ITERATIONS]?.toIntOrNull() ?: 0,
+            backupId = this[BACKUP_ID].orEmpty(),
+            refreshToken = refresh,
+            backupsFolderId = this[BACKUPS_FOLDER_ID].orEmpty(),
+            sharesFolderId = this[SHARES_FOLDER_ID].orEmpty(),
+            latestFileId = this[LATEST_FILE_ID]?.takeIf { it.isNotBlank() },
+            profileImage = storedImage,
+            profileImageSet = storedImage != null,
+            needsReconnect = this[NEEDS_RECONNECT] ?: false,
+        )
+    }
 
     override val lastBackupAt: Flow<Long?> = context.cloudSessionStore.data
         .retryWithDefault(emptyPreferences())
@@ -96,68 +97,81 @@ class SessionStore @Inject constructor(
 
     override suspend fun current(): CloudSession? {
         val result = session.first()
-        // The flow already migrated legacy values best-effort; retry here in case that attempt
-        // failed, so a suspend read is the reliable migration trigger. No-op once encrypted.
         try {
             migrateLegacyValues(context.cloudSessionStore.data.first())
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
-            // Corrupt/unreadable file: session.first() already reported signed-out above.
         }
         return result
     }
 
     override suspend fun save(session: CloudSession) {
         context.cloudSessionStore.edit { preferences ->
-            // The upload stamp belongs to the account that produced it. Keeping it while a
-            // different account signs in showed the previous account's backup date on the
-            // settings screen, which reads as "this account was backed up" when it never was.
-            if (preferences[USERNAME] != session.username) {
+            // The upload stamp and pending document belong to the account that produced them.
+            if (preferences[BINDING] != session.accountBinding) {
                 preferences.remove(LAST_BACKUP_AT)
-                // The pending document is the previous account's whole backup: carrying it
-                // into the next account's uploads would merge a stranger's fields into it.
                 preferences.remove(PENDING_RAW)
             }
-            preferences[USERNAME] = session.username
+            preferences[ACCOUNT_LABEL] = session.accountLabel
+            preferences[BINDING] = session.accountBinding
+            preferences[DISPLAY_NAME] = session.displayName
             preferences[ENCRYPTION_KEY] = cipher.encrypt(session.encryptionKey)
             preferences[KEY_SALT] = session.keySalt
-            preferences[SYNC_CODE] = cipher.encrypt(session.syncCode.toString())
-            preferences.remove(LEGACY_PASSWORD_HASH)
+            preferences[ITERATIONS] = session.iterations.toString()
+            preferences[BACKUP_ID] = session.backupId
+            preferences[REFRESH_TOKEN] = cipher.encrypt(session.refreshToken)
+            preferences[BACKUPS_FOLDER_ID] = session.backupsFolderId
+            preferences[SHARES_FOLDER_ID] = session.sharesFolderId
+            val latestFileId = session.latestFileId
+            if (latestFileId == null) {
+                preferences.remove(LATEST_FILE_ID)
+            } else {
+                preferences[LATEST_FILE_ID] = latestFileId
+            }
+            preferences[NEEDS_RECONNECT] = session.needsReconnect
             if (session.profileImageSet) {
                 preferences[PROFILE_IMAGE] = session.profileImage.orEmpty()
             } else {
                 preferences.remove(PROFILE_IMAGE)
             }
+            clearLegacySessionKeys(preferences)
         }
     }
 
     override suspend fun updateProfileImage(imageUrl: String?) {
         context.cloudSessionStore.edit { preferences ->
-            // Guarded on a live session: a write while signed out would outlive the account —
-            // [save] never clears this key on its own, so the avatar would leak into whichever
-            // account signs in next.
-            val signedIn = preferences[USERNAME] != null &&
-                preferences[ENCRYPTION_KEY] != null &&
-                preferences[SYNC_CODE] != null
+            val signedIn = preferences[BINDING] != null && preferences[REFRESH_TOKEN] != null
             if (signedIn) {
                 preferences[PROFILE_IMAGE] = imageUrl?.trim().orEmpty()
             }
         }
     }
 
-    override suspend fun updateSyncCode(syncCode: Long) {
+    override suspend fun updateDriveState(
+        backupsFolderId: String,
+        sharesFolderId: String,
+        latestFileId: String?,
+        refreshToken: String?,
+    ) {
         context.cloudSessionStore.edit { preferences ->
-            preferences[SYNC_CODE] = cipher.encrypt(syncCode.toString())
+            val signedIn = preferences[BINDING] != null
+            if (!signedIn) return@edit
+            preferences[BACKUPS_FOLDER_ID] = backupsFolderId
+            preferences[SHARES_FOLDER_ID] = sharesFolderId
+            if (latestFileId == null) {
+                preferences.remove(LATEST_FILE_ID)
+            } else {
+                preferences[LATEST_FILE_ID] = latestFileId
+            }
+            if (!refreshToken.isNullOrBlank()) {
+                preferences[REFRESH_TOKEN] = cipher.encrypt(refreshToken)
+            }
         }
     }
 
-    override suspend fun updateSyncCodeFor(username: String, syncCode: Long) {
-        context.cloudSessionStore.edit { preferences ->
-            if (preferences[USERNAME] == username) {
-                preferences[SYNC_CODE] = cipher.encrypt(syncCode.toString())
-            }
-        }
+    override suspend fun markLegacySessionLoggedOut() {
+        context.cloudSessionStore.edit { preferences -> clearLegacySessionKeys(preferences) }
     }
 
     override suspend fun markBackedUp(at: Long) {
@@ -166,10 +180,6 @@ class SessionStore @Inject constructor(
         }
     }
 
-    /**
-     * The document the last restore applied. The upload path carries over the fields the app cannot
-     * model (web-only list flags, custom posters, notification scan progress) before replacing it.
-     */
     override suspend fun savePendingPayload(documentJson: String?) {
         context.cloudSessionStore.edit { preferences ->
             if (documentJson == null) {
@@ -187,34 +197,32 @@ class SessionStore @Inject constructor(
             }
             .first()
         val stored = preferences[PENDING_RAW]
-        // Same legacy-upgrade duty as current(): a plaintext pending document left by an older
-        // build is rewritten encrypted before it is handed back.
         migrateLegacyValues(preferences)
         return stored?.let { cipher.decrypt(it) }
     }
 
     /**
-     * Clears the four session keys only — local lists, ratings and posters stay.
-     *
-     * This is the persistence step of logout (CloudAccountRepositoryImpl.logout() calls
-     * [clear] via SessionStorage), so it also evicts the shared on-disk HTTP cache through
-     * [HttpCacheEvictor]: responses cached while signed in must not outlive the account that
-     * fetched them on this device. Eviction is best-effort — it does disk IO via OkHttp's
-     * Cache.evictAll(), so it runs on Dispatchers.IO (logout is called from the main
-     * dispatcher), and any failure is swallowed so logout never fails because the cache
-     * hiccuped. CancellationException still propagates.
+     * Clears every session key only — local lists, ratings and posters stay. Also evicts the
+     * shared HTTP cache best-effort so cached responses do not outlive the account.
      */
     override suspend fun clear() {
         context.cloudSessionStore.edit { preferences ->
-            preferences.remove(SYNC_CODE)
-            preferences.remove(USERNAME)
+            preferences.remove(ACCOUNT_LABEL)
+            preferences.remove(BINDING)
+            preferences.remove(DISPLAY_NAME)
             preferences.remove(ENCRYPTION_KEY)
             preferences.remove(KEY_SALT)
-            preferences.remove(LEGACY_PASSWORD_HASH)
+            preferences.remove(ITERATIONS)
+            preferences.remove(BACKUP_ID)
+            preferences.remove(REFRESH_TOKEN)
+            preferences.remove(BACKUPS_FOLDER_ID)
+            preferences.remove(SHARES_FOLDER_ID)
+            preferences.remove(LATEST_FILE_ID)
+            preferences.remove(NEEDS_RECONNECT)
             preferences.remove(PROFILE_IMAGE)
             preferences.remove(PENDING_RAW)
+            clearLegacySessionKeys(preferences)
         }
-        // Best-effort only: a cache hiccup must never fail logout/sign-out.
         try {
             withContext(Dispatchers.IO) {
                 HttpCacheEvictor.evictAll()
@@ -225,16 +233,26 @@ class SessionStore @Inject constructor(
         }
     }
 
-    /**
-     * Test seam: writes a session exactly as a pre-encryption build did (plaintext protected
-     * values), so tests can prove the in-place upgrade. Internal = module-only, never public API.
-     */
+    /** Test seam: writes a session's protected values as legacy plaintext (pre-encryption). */
     internal suspend fun seedLegacyPlaintextForTest(session: CloudSession, pendingPayload: String?) {
         context.cloudSessionStore.edit { preferences ->
-            preferences[USERNAME] = session.username
+            preferences[ACCOUNT_LABEL] = session.accountLabel
+            preferences[BINDING] = session.accountBinding
+            preferences[DISPLAY_NAME] = session.displayName
             preferences[ENCRYPTION_KEY] = session.encryptionKey
             preferences[KEY_SALT] = session.keySalt
-            preferences[SYNC_CODE] = session.syncCode.toString()
+            preferences[ITERATIONS] = session.iterations.toString()
+            preferences[BACKUP_ID] = session.backupId
+            preferences[REFRESH_TOKEN] = session.refreshToken
+            preferences[BACKUPS_FOLDER_ID] = session.backupsFolderId
+            preferences[SHARES_FOLDER_ID] = session.sharesFolderId
+            val latestFileId = session.latestFileId
+            if (latestFileId == null) {
+                preferences.remove(LATEST_FILE_ID)
+            } else {
+                preferences[LATEST_FILE_ID] = latestFileId
+            }
+            preferences[NEEDS_RECONNECT] = session.needsReconnect
             if (session.profileImageSet) {
                 preferences[PROFILE_IMAGE] = session.profileImage.orEmpty()
             } else {
@@ -248,19 +266,16 @@ class SessionStore @Inject constructor(
         }
     }
 
-    /**
-     * Rewrites any protected value still stored as legacy plaintext, encrypted, in one edit.
-     *
-     * The guard against looping is the values themselves: after a successful pass every protected
-     * value carries the `enc:v1:` prefix, so the next observation finds nothing legacy to rewrite.
-     * [migrationLock] only stops concurrent collectors stampeding the same edit, and each key is
-     * rewritten only if it still holds the exact plaintext observed — a concurrent rotation or
-     * account switch between observation and edit is never overwritten with a stale value.
-     * Failures are swallowed (reads keep working on the plaintext) and retried on the next read.
-     */
+    /** Test seam: writes legacy account keys this build must ignore. */
+    internal suspend fun seedLegacySessionForTest() {
+        context.cloudSessionStore.edit { preferences ->
+            preferences[LEGACY_USERNAME] = "ammar"
+            preferences[LEGACY_ENCRYPTION_KEY] = "hash"
+            preferences[LEGACY_KEY_SALT] = "salt"
+        }
+    }
+
     private suspend fun migrateLegacyValues(snapshot: Preferences) {
-        // kotlin.Pair explicitly: Preferences.Key has its own `to` operator returning
-        // Preferences.Pair, which would shadow the stdlib pairing and break destructuring.
         val legacy = PROTECTED_KEYS.mapNotNull { key ->
             snapshot[key]
                 ?.takeUnless { cipher.isEncrypted(it) }
@@ -284,37 +299,46 @@ class SessionStore @Inject constructor(
         }
     }
 
+    private fun clearLegacySessionKeys(preferences: androidx.datastore.preferences.core.MutablePreferences) {
+        preferences.remove(LEGACY_USERNAME)
+        preferences.remove(LEGACY_ENCRYPTION_KEY)
+        preferences.remove(LEGACY_KEY_SALT)
+        preferences.remove(LEGACY_PASSWORD_HASH)
+    }
+
     private companion object {
-        val SYNC_CODE = stringPreferencesKey("telegram_sync_code")
-        val USERNAME = stringPreferencesKey("cloud_username")
+        val ACCOUNT_LABEL = stringPreferencesKey("google_account_label")
+        val BINDING = stringPreferencesKey("google_account_binding")
+        val DISPLAY_NAME = stringPreferencesKey("profile_display_name")
         val ENCRYPTION_KEY = stringPreferencesKey("cloud_encryption_key")
         val KEY_SALT = stringPreferencesKey("cloud_key_salt")
-        val LEGACY_PASSWORD_HASH = stringPreferencesKey("cloud_password_hash")
+        val ITERATIONS = stringPreferencesKey("cloud_key_iterations")
+        val BACKUP_ID = stringPreferencesKey("cloud_backup_id")
+        val REFRESH_TOKEN = stringPreferencesKey("google_refresh_token")
+        val BACKUPS_FOLDER_ID = stringPreferencesKey("google_backups_folder_id")
+        val SHARES_FOLDER_ID = stringPreferencesKey("google_shares_folder_id")
+        val LATEST_FILE_ID = stringPreferencesKey("google_latest_file_id")
+        val NEEDS_RECONNECT = booleanPreferencesKey("google_needs_reconnect")
         val PROFILE_IMAGE = stringPreferencesKey("cloud_profile_image")
         val LAST_BACKUP_AT = longPreferencesKey("cloud_last_backup_at")
         val PENDING_RAW = stringPreferencesKey("cloud_pending_raw")
 
-        /** The values that must never be readable as plaintext in the DataStore file. */
-        val PROTECTED_KEYS = listOf(ENCRYPTION_KEY, SYNC_CODE, PENDING_RAW)
+        val LEGACY_USERNAME = stringPreferencesKey("cloud_username")
+        val LEGACY_ENCRYPTION_KEY = stringPreferencesKey("cloud_encryption_key_legacy")
+        val LEGACY_KEY_SALT = stringPreferencesKey("cloud_key_salt_legacy")
+        val LEGACY_PASSWORD_HASH = stringPreferencesKey("cloud_password_hash")
+
+        val PROTECTED_KEYS = listOf(ENCRYPTION_KEY, REFRESH_TOKEN, PENDING_RAW)
     }
 }
 
 /**
  * AES-256-GCM value encryption for the protected session values.
  *
- * Format: `enc:v1:<source>:<base64 IV>:<base64 ciphertext>` with a fresh random IV per value
- * (GCM with randomized encryption required). `<source>` tags which key encrypted the value —
- * `ks` for the AndroidKeyStore key, `file` for the software fallback key — so the two sources
- * never mix on one install: decryption uses exactly the key named by the tag, and a tagged value
- * whose key is unavailable decrypts to null (signed out) instead of falling back to the other
- * source. A value without the prefix is legacy plaintext from a pre-encryption build and is
- * returned as-is; [SessionStore] rewrites it encrypted after reading it.
- *
- * Key management: on a real device the key lives in the AndroidKeyStore (AES-256, GCM, randomized
- * encryption, never exported). The software fallback exists only because desktop JVM unit tests
- * have no AndroidKeyStore provider: if the Keystore cannot be used, a random 256-bit key is
- * generated once and kept in an app-private file under `filesDir` (sandboxed like the DataStore
- * itself). It is never derived from username/password/hash/sync code and never hardcoded.
+ * Format: `enc:v1:<source>:<base64 IV>:<base64 ciphertext>`. `<source>` tags which key encrypted
+ * the value — `ks` for the AndroidKeyStore key, `file` for the software fallback used only in
+ * JVM unit tests. A value without the prefix is legacy plaintext from a pre-encryption build and
+ * is returned as-is; [SessionStore] rewrites it encrypted after reading it.
  */
 private class SessionValueCipher(private val context: Context) {
 
@@ -345,9 +369,8 @@ private class SessionValueCipher(private val context: Context) {
     }
 
     @OptIn(ExperimentalEncodingApi::class)
-    @Suppress("ReturnCount") // one early exit per malformed envelope field; nesting would bury the happy path
+    @Suppress("ReturnCount")
     fun decrypt(stored: String): String? {
-        // Legacy plaintext written before encryption existed: readable as-is, upgraded by caller.
         if (!isEncrypted(stored)) return stored
         val parts = stored.split(":")
         if (parts.size != PART_COUNT || parts[0] != "enc" || parts[1] != "v1") return null
@@ -365,7 +388,6 @@ private class SessionValueCipher(private val context: Context) {
             )
             cipher.doFinal(Base64.Default.decode(parts[4])).toString(Charsets.UTF_8)
         } catch (_: Exception) {
-            // Wrong key, corrupt base64 or tampered ciphertext: unreadable, never passed through.
             null
         }
     }
@@ -374,12 +396,6 @@ private class SessionValueCipher(private val context: Context) {
         androidKeyStoreKey()?.let { key -> key to KeySource.KEYSTORE }
             ?: (fileKey() to KeySource.FILE)
 
-    /**
-     * The AndroidKeyStore key, generated on first use. Any failure — no such provider on a desktop
-     * JVM, a stubbed framework class, a Keystore error — marks the Keystore unavailable for this
-     * process and returns null so the caller falls back to the software key. On a real device the
-     * Keystore path is the one taken.
-     */
     private fun androidKeyStoreKey(): SecretKey? = cachedKeystoreKey ?: if (keystoreUnavailable) {
         null
     } else {
@@ -411,11 +427,6 @@ private class SessionValueCipher(private val context: Context) {
         return generator.generateKey()
     }
 
-    /**
-     * The software fallback key: generated once with [SecureRandom] and stored raw in an
-     * app-private file under `filesDir`, beside (not inside) the DataStore. Used only when the
-     * AndroidKeyStore is unavailable — see the class KDoc.
-     */
     @Synchronized
     private fun fileKey(): SecretKey {
         cachedFileKey?.let { return it }

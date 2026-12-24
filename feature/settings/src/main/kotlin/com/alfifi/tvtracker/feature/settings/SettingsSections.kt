@@ -119,13 +119,18 @@ internal fun WatchingSection(preferences: AppPreferences, actions: SettingsActio
 }
 
 @Composable
+@Suppress("LongMethod")
 internal fun CloudSection(state: SettingsUiState, actions: SettingsActions) {
     var confirmRestore by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     SettingsCard(title = stringResource(R.string.settings_cloud)) {
         NavigationRow(
             title = stringResource(R.string.settings_cloud_open),
-            subtitle = state.session?.let { session ->
-                stringResource(R.string.settings_cloud_linked, session.username)
+            subtitle = state.session?.takeIf { it.isConfigured }?.let { session ->
+                stringResource(
+                    R.string.settings_cloud_linked,
+                    session.accountLabel.ifBlank { "Google Drive" },
+                )
             } ?: stringResource(R.string.settings_cloud_unlinked),
             onClick = actions.onOpenCloudAccount,
         )
@@ -137,15 +142,25 @@ internal fun CloudSection(state: SettingsUiState, actions: SettingsActions) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (state.linked) {
-            Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
-                OutlinedButton(onClick = actions.onBackup, enabled = !state.busy) {
-                    Text(stringResource(R.string.settings_backup_now))
+            Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
+                    OutlinedButton(onClick = actions.onBackup, enabled = !state.busy) {
+                        Text(stringResource(R.string.settings_backup_now))
+                    }
+                    OutlinedButton(onClick = { confirmRestore = true }, enabled = !state.busy) {
+                        Text(stringResource(R.string.settings_restore))
+                    }
                 }
-                OutlinedButton(onClick = { confirmRestore = true }, enabled = !state.busy) {
-                    Text(stringResource(R.string.settings_restore))
-                }
-                TextButton(onClick = actions.onSignOut, enabled = !state.busy) {
-                    Text(stringResource(R.string.settings_sign_out))
+                Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
+                    TextButton(onClick = actions.onSignOut, enabled = !state.busy) {
+                        Text(stringResource(R.string.settings_sign_out))
+                    }
+                    TextButton(onClick = { confirmDelete = true }, enabled = !state.busy) {
+                        Text(
+                            text = stringResource(R.string.settings_delete_backups),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
             Text(
@@ -170,6 +185,31 @@ internal fun CloudSection(state: SettingsUiState, actions: SettingsActions) {
                     },
                     dismissButton = {
                         TextButton(onClick = { confirmRestore = false }) {
+                            Text(stringResource(R.string.settings_cancel))
+                        }
+                    },
+                )
+            }
+            if (confirmDelete) {
+                AlertDialog(
+                    onDismissRequest = { confirmDelete = false },
+                    title = { Text(stringResource(R.string.settings_delete_confirm_title)) },
+                    text = { Text(stringResource(R.string.settings_delete_confirm_body)) },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                confirmDelete = false
+                                actions.onDeleteDriveBackups()
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_delete_backups),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmDelete = false }) {
                             Text(stringResource(R.string.settings_cancel))
                         }
                     },

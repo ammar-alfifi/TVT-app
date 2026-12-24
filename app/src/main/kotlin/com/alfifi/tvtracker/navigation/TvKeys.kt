@@ -98,9 +98,9 @@ data object CloudAccount : TvKey
 @Serializable
 data class PublicProfile(val data: String) : TvKey
 
-/** A live public profile behind `?cloudProfile=…&token=…`, fetched read-only. */
+/** A public profile behind `share?file=…&token=…`, fetched read-only. */
 @Serializable
-data class PublicCloudProfile(val username: String, val token: String) : TvKey
+data class PublicCloudProfile(val fileId: String, val token: String) : TvKey
 
 /**
  * One shelf of a snapshot public profile on its own screen, under the owner's header.
@@ -113,7 +113,7 @@ data class PublicProfileSection(val data: String, val sectionKey: String) : TvKe
 /** One shelf of a live public profile on its own screen, under the owner's header. */
 @Serializable
 data class PublicCloudProfileSection(
-    val username: String,
+    val fileId: String,
     val token: String,
     val sectionKey: String,
 ) : TvKey

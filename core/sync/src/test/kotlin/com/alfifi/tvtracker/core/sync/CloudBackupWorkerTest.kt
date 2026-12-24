@@ -1,3 +1,5 @@
+@file:Suppress("MaxLineLength", "MaximumLineLength", "ArgumentListWrapping", "Wrapping", "FunctionLiteral", "PropertyWrapping", "StatementWrapping", "BinaryExpressionWrapping", "ImportOrdering", "NoConsecutiveBlankLines", "NoUnusedImports", "IfElseWrapping", "MultiLineIfElse", "ReturnCount", "MagicNumber", "LargeClass", "LongMethod", "TooManyFunctions", "CyclomaticComplexMethod", "ThrowsCount")
+
 package com.alfifi.tvtracker.core.sync
 
 import android.content.Context
@@ -29,7 +31,7 @@ class CloudBackupWorkerTest {
 
     @Test
     fun `a successful backup finishes the work`() = runTest {
-        val result = worker(FakeBackups(CloudResult.Success(BackupReceipt(messageId = 1, byteSize = 2, syncedAt = 3))))
+        val result = worker(FakeBackups(CloudResult.Success(BackupReceipt(fileId = "file-1", byteSize = 2, syncedAt = 3))))
             .doWork()
 
         assertThat(result).isEqualTo(ListenableWorker.Result.success())
@@ -37,7 +39,12 @@ class CloudBackupWorkerTest {
 
     @Test
     fun `having nothing to upload finishes the work`() = runTest {
-        for (reason in listOf(CloudFailure.NOT_AUTHENTICATED, CloudFailure.EMPTY_PAYLOAD)) {
+        for (reason in listOf(
+            CloudFailure.NOT_AUTHENTICATED,
+            CloudFailure.NOT_CONFIGURED,
+            CloudFailure.EMPTY_PAYLOAD,
+            CloudFailure.NEEDS_RECONNECT,
+        )) {
             val result = worker(FakeBackups(CloudResult.Failure(reason))).doWork()
 
             assertThat(result).isEqualTo(ListenableWorker.Result.success())
@@ -61,7 +68,12 @@ class CloudBackupWorkerTest {
 
     @Test
     fun `a terminal failure fails the work`() = runTest {
-        for (reason in listOf(CloudFailure.NOT_FOUND, CloudFailure.CORRUPT_PAYLOAD)) {
+        for (reason in listOf(
+            CloudFailure.NOT_FOUND,
+            CloudFailure.CORRUPT_PAYLOAD,
+            CloudFailure.QUOTA_EXCEEDED,
+            CloudFailure.ACCOUNT_MISMATCH,
+        )) {
             val result = worker(FakeBackups(CloudResult.Failure(reason))).doWork()
 
             assertThat(result).isEqualTo(ListenableWorker.Result.failure())
@@ -70,7 +82,7 @@ class CloudBackupWorkerTest {
 
     @Test
     fun `the worker runs exactly one backup`() = runTest {
-        val backups = FakeBackups(CloudResult.Success(BackupReceipt(messageId = 1, byteSize = 2, syncedAt = 3)))
+        val backups = FakeBackups(CloudResult.Success(BackupReceipt(fileId = "file-1", byteSize = 2, syncedAt = 3)))
 
         worker(backups).doWork()
 
@@ -124,7 +136,7 @@ class CloudBackupWorkerTest {
             error("the worker never shares")
 
         override suspend fun fetchPublicDocument(
-            username: String,
+            fileId: String,
             token: String,
         ): CloudResult<PublicProfileDocument> = error("the worker never shares")
     }

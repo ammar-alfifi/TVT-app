@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.data.webimport.WebImageStore
+import com.alfifi.tvtracker.core.domain.model.DEFAULT_PROFILE_NAME
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +35,8 @@ class ProfileStore @Inject constructor(
     override val profile: Flow<UserProfile> = store.data
         .map { preferences ->
             UserProfile(
+                displayName = preferences[DISPLAY_NAME]?.takeIf { it.isNotBlank() }
+                    ?: DEFAULT_PROFILE_NAME,
                 imageUrl = preferences[IMAGE_URL]?.takeIf { it.isNotBlank() },
             )
         }
@@ -49,6 +52,17 @@ class ProfileStore @Inject constructor(
                 preferences.remove(IMAGE_URL)
             } else {
                 preferences[IMAGE_URL] = imageUrl.trim()
+            }
+        }
+    }
+
+    override suspend fun setDisplayName(displayName: String) {
+        val name = displayName.trim()
+        store.edit { preferences ->
+            if (name.isEmpty()) {
+                preferences.remove(DISPLAY_NAME)
+            } else {
+                preferences[DISPLAY_NAME] = name
             }
         }
     }
@@ -70,5 +84,6 @@ class ProfileStore @Inject constructor(
 
     private companion object {
         val IMAGE_URL = stringPreferencesKey("profile_image_url")
+        val DISPLAY_NAME = stringPreferencesKey("profile_display_name")
     }
 }

@@ -25,9 +25,8 @@ import javax.inject.Singleton
 /**
  * Watches the tables a web backup covers and schedules one upload after the writes go quiet.
  *
- * The five-second window is the web's own (`js/database.js:90-113`): it collapses a burst of edits
- * — dragging ten rows is ten writes — into one document, which is the difference between a working
- * account and a Telegram rate limit.
+ * The five-second window collapses a burst of edits — dragging ten rows is ten writes — into one
+ * backup upload, keeping the Drive API well below its rate limits.
  */
 @Singleton
 class CloudBackupScheduler @Inject constructor(
@@ -51,7 +50,11 @@ class CloudBackupScheduler @Inject constructor(
         // Settings-only changes (theme, title/poster language) travel in the document too.
         launchDebouncedEnqueue { settings.changes.drop(1) }
         // A first upload after sign-in, without waiting for a write to happen.
-        scope.launch { sessions.session.first()?.let { enqueue() } }
+        scope.launch {
+            sessions.session.first()?.let { session ->
+                if (session.isConfigured && session.isConnected && !session.needsReconnect) enqueue()
+            }
+        }
     }
 
     /**
@@ -65,7 +68,12 @@ class CloudBackupScheduler @Inject constructor(
             flow()
                 .debounce(BackupTriggerPolicy.DEBOUNCE_MILLIS)
                 .collect {
-                    if (BackupTriggerPolicy.shouldEnqueue(sessions.current() != null)) enqueue()
+                    val session = sessions.current()
+                    val eligible = session != null &&
+                        session.isConfigured &&
+                        session.isConnected &&
+                        !session.needsReconnect
+                    if (BackupTriggerPolicy.shouldEnqueue(eligible)) enqueue()
                 }
         }
     }

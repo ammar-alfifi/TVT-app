@@ -24,5 +24,7 @@ class AppLinksTest {
         assertThat(AppLinks.profile("abc")).isEqualTo("https://shownow.pages.dev/profile?data=abc")
         assertThat(AppLinks.notifications())
             .isEqualTo("https://shownow.pages.dev/notifications")
+        assertThat(AppLinks.share("drive-file-1", "token 1"))
+            .isEqualTo("https://shownow.pages.dev/share?file=drive-file-1&token=token%201")
     }
 }

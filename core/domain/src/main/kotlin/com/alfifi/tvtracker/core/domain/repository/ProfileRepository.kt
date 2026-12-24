@@ -13,28 +13,30 @@ import com.alfifi.tvtracker.core.domain.model.WebImportReport
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Profile surface: the local artwork, the live counters and the taste dashboard. The display name
- * is the cloud session's username, not a second editable field. Every stream is a Room (or
- * DataStore) flow, so a write anywhere in the app is reflected immediately.
+ * Profile surface: the local identity, counters and taste dashboard. The display name is a
+ * local editable profile field, never the Google account name or email. Every stream is a Room
+ * (or DataStore) flow, so a write anywhere in the app is reflected immediately.
  */
 @Suppress("TooManyFunctions") // one cohesive profile surface: streams, dashboard and sharing
 interface ProfileRepository {
 
-    /** Local artwork of the current user; the account name comes from the session. */
+    /** Local identity of the current user: editable display name and artwork. */
     fun observeProfile(): Flow<UserProfile>
 
     /** The profile header counters. */
     fun observeStats(): Flow<ProfileStats>
 
-    /** The depth dashboard: hours, taste, streaks, summaries and highlights (MODIFICATIONS §6). */
+    /** The depth dashboard: hours, taste, streaks, summaries and highlights. */
     fun observeDashboard(): Flow<ProfileDashboard>
 
     suspend fun updateProfile(imageUrl: String?)
 
+    /** Updates the local display name shown on the profile, backups and public snapshots. */
+    suspend fun updateDisplayName(displayName: String)
+
     /**
-     * Prepares the share link for [scope]: the live cloud link for a signed-in account, or the
-     * dated self-contained snapshot card when signed out or the upload fails. The result names
-     * which form it is, so the caller never presents a snapshot as the live profile.
+     * Prepares the share link for [scope]: the live cloud share-file link for a configured
+     * account, or the dated self-contained snapshot card when signed out or the upload fails.
      */
     suspend fun prepareShare(name: String, scope: ProfileShareScope): PreparedProfileShare
 
@@ -51,18 +53,17 @@ interface ProfileRepository {
     fun decodeShareLink(data: String): ProfileShare?
 
     /**
-     * The read-only cloud profile behind a `?cloudProfile=…&token=…` link: counters and list
-     * names its token allows, or the typed failure when the token is unknown or revoked.
+     * The read-only cloud profile behind a `?file=…&token=…` share link: counters and list
+     * names its token allows, or the typed failure when the link is revoked or expired.
      */
-    suspend fun fetchSharedCloudProfile(username: String, token: String): CloudResult<SharedCloudProfile>
+    suspend fun fetchSharedCloudProfile(fileId: String, token: String): CloudResult<SharedCloudProfile>
 
     /**
-     * Copies the one list named [listName] behind a live share link into the local library —
-     * the only way lists enter the app now. The document is re-fetched and cut to that list
-     * before the import engine applies it; `null` when the link reveals no such list.
+     * Copies the one list named [listName] behind a live share link into the local library.
+     * The snapshot is re-fetched and cut to that list before the import engine applies it.
      */
     suspend fun importSharedCloudList(
-        username: String,
+        fileId: String,
         token: String,
         listName: String,
         listId: String? = null,

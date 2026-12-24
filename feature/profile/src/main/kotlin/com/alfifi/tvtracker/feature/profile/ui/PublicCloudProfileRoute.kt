@@ -9,10 +9,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.feature.profile.PublicProfileViewModel
 
-/** Public entry point of the public profile, opened from a `?cloudProfile=…` live link. */
+/** Public entry point of the public profile, opened from a `share?file=…&token=…` live link. */
 @Composable
 fun PublicCloudProfileRoute(
-    username: String,
+    fileId: String,
     token: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -21,7 +21,7 @@ fun PublicCloudProfileRoute(
     onOpenSection: (String) -> Unit = {},
     viewModel: PublicProfileViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(username, token) { viewModel.loadLive(username, token) }
+    LaunchedEffect(fileId, token) { viewModel.loadLive(fileId, token) }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 

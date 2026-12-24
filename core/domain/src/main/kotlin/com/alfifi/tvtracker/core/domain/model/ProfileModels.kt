@@ -1,7 +1,8 @@
 package com.alfifi.tvtracker.core.domain.model
 
-/** Local profile artwork. The display name comes from the cloud session, not from this model. */
+/** Local profile identity: editable display name and local artwork. */
 data class UserProfile(
+    val displayName: String = DEFAULT_PROFILE_NAME,
     val imageUrl: String? = null,
 )
 
@@ -157,9 +158,8 @@ data class ProfileShare(
 )
 
 /**
- * How much of the cloud document a shared profile link reveals. The web already understands
- * both forms through the token's `nolists` flag; each scope owns its own token so changing the
- * scope never silently changes what a link already handed out reveals.
+ * How much of the cloud document a shared profile link reveals. Each scope owns its own
+ * token/share file, so changing the scope never changes what an already handed-out link reveals.
  */
 enum class ProfileShareScope(val nolists: Boolean) {
     FULL(nolists = false),
@@ -172,7 +172,7 @@ enum class ProfileShareScope(val nolists: Boolean) {
  * ([listsHidden]) — the same strip the web page applies before rendering.
  */
 data class SharedCloudProfile(
-    val username: String,
+    val displayName: String,
     val ratedCount: Int,
     val likedCount: Int,
     val watchlistCount: Int,

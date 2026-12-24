@@ -167,7 +167,7 @@ class ProfileRepositoryImplTest {
         val result = repository.fetchSharedCloudProfile("ammar", "token-1")
 
         val profile = (result as CloudResult.Success).value
-        assertThat(profile.username).isEqualTo("ammar")
+        assertThat(profile.displayName).isEqualTo("ammar")
         assertThat(profile.ratedCount).isEqualTo(2)
         assertThat(profile.likedCount).isEqualTo(1)
         assertThat(profile.watchlistCount).isEqualTo(1)
@@ -910,10 +910,10 @@ private class ProfileCloudBackup : CloudBackupRepository {
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
     override suspend fun fetchPublicDocument(
-        username: String,
+        fileId: String,
         token: String,
     ): CloudResult<PublicProfileDocument> {
-        fetchedUsername = username
+        fetchedUsername = fileId
         fetchedToken = token
         return publicDocument?.let { CloudResult.Success(it) }
             ?: CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
@@ -921,9 +921,14 @@ private class ProfileCloudBackup : CloudBackupRepository {
 }
 
 private fun cloudSession(username: String) = CloudSession(
-    username = username,
+    accountLabel = username,
+    accountBinding = "binding-1",
+    displayName = username,
     encryptionKey = "hash",
-    syncCode = 42L,
+    keySalt = "salt",
+    iterations = 1_000,
+    backupId = "backup-1",
+    refreshToken = "refresh",
 )
 
 private class ProfileSessionStub : SessionStorage {
@@ -939,7 +944,14 @@ private class ProfileSessionStub : SessionStorage {
 
     override suspend fun updateProfileImage(imageUrl: String?) = Unit
 
-    override suspend fun updateSyncCode(syncCode: Long) = Unit
+    override suspend fun updateDriveState(
+        backupsFolderId: String,
+        sharesFolderId: String,
+        latestFileId: String?,
+        refreshToken: String?,
+    ) = Unit
+
+    override suspend fun markLegacySessionLoggedOut() = Unit
 
     override suspend fun markBackedUp(at: Long) = Unit
 

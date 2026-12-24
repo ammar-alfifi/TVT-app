@@ -143,6 +143,7 @@ class WebImportRepositoryImpl @Inject constructor(
         if (!shareLink) {
             cloudProfile?.let { profile ->
                 runCatchingCancellable {
+                    profile.displayName?.let { name -> profileHeaderStore.setDisplayName(name) }
                     profileHeaderStore.syncCloud(profile.imageUrl)
                 }
             }

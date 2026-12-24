@@ -92,11 +92,12 @@ private fun keptEntry(key: String, value: JsonElement, targetItemKey: String): J
 
 /** Removes credentials and the owner's own share tokens from any public copy. */
 private fun stripSecrets(root: MutableMap<String, JsonElement>) {
+    root.keys.filter { key -> key.contains("sync_code") }.forEach(root::remove)
     root.remove(WebPayloadRules.KEY_PROFILE)?.let { profile ->
         sanitizedProfile(profile)?.let { root[WebPayloadRules.KEY_PROFILE] = it }
     }
     root.remove("cloud_password_hash")
-    root.remove("telegram_sync_code")
+    root.remove("cloud_username")
     root.remove("_shareTokens")
     val avatar = root.remove("cloud_profile_image")
     val image = avatar?.let(::stringContent).orEmpty().trim()

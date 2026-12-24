@@ -3,7 +3,7 @@
 
   # مُتتبِّع المشاهدة
 
-  تطبيق أندرويد شخصي لمتابعة الأفلام والمسلسلات: مكتبتك وقوائمك وتقييماتك وسجل مشاهدتك، مع إشعارات الحلقات الجديدة ونسخة احتياطية اختيارية على تيليغرام. عربي أولًا، يعمل دون اتصال، وبلا إعلانات أو أدوات تتبّع.
+  تطبيق أندرويد شخصي لمتابعة الأفلام والمسلسلات والأنمي: مكتبتك وقوائمك وتقييماتك وسجل مشاهدتك، مع إشعارات إصدارات الحلقات والأفلام ونسخة احتياطية اختيارية مشفّرة على Google Drive. عربي أولًا، يعمل دون اتصال، وبلا إعلانات أو أدوات تتبّع.
 
   [![تنزيل التطبيق APK](https://img.shields.io/badge/%D8%AA%D9%86%D8%B2%D9%8A%D9%84%20%D8%A7%D9%84%D8%AA%D8%B7%D8%A8%D9%8A%D9%82%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ammar-alfifi/TVT-app/releases/latest)
   [![كل الإصدارات](https://img.shields.io/badge/%D9%83%D9%84%20%D8%A7%D9%84%D8%A5%D8%B5%D8%AF%D8%A7%D8%B1%D8%A7%D8%AA-1f6feb?style=for-the-badge)](https://github.com/ammar-alfifi/TVT-app/releases)
@@ -22,31 +22,23 @@
 
 ## ما هو التطبيق؟
 
-مُتتبِّع المشاهدة تطبيق أندرويد أصلي (Kotlin + Jetpack Compose + Material 3) يدور حول مكتبتك أنت لا حول الإعلانات. يجمع قوائمك وتقييماتك ومتابعة حلقاتك في مكان واحد، بواجهة عربية RTL أولًا تعمل بلا اتصال. النسخة الويب القديمة ليست جزءًا من المشروع.
+مُتتبِّع المشاهدة تطبيق أندرويد أصلي (Kotlin + Jetpack Compose + Material 3) يدور حول مكتبتك أنت لا حول الإعلانات. يجمع قوائمك وتقييماتك ومتابعة حلقاتك في مكان واحد، بواجهة عربية RTL أولًا تعمل بلا اتصال. نسخة الويب القديمة خارج نطاق هذا المستودع ولا تُطوَّر فيه.
 
 ## أبرز المزايا
 
 - **مكتبتي:** قوائم مخصّصة بمجلدات وترتيب بالسحب وأوضاع عرض متعددة، وقوائم ذكية تتحدّث تلقائيًا حسب قواعدك.
-- **الاستكشاف:** الأفلام والمسلسلات الرائجة والأحدث والأكثر انتظارًا، والبحث والتصفية حسب التصنيفات.
+- **الاستكشاف:** الأفلام والمسلسلات والأنمي: الرائج، والأكثر انتظارًا، وأشهر الأعمال، والأعلى تقييمًا، مع البحث والتصفية حسب التصنيفات.
 - **التقييمات:** تقييم بالنجوم، أعجبني، مراجعة قصيرة، وحالة مشاهدة لكل عمل.
 - **الحلقات:** علّم حلقة أو موسمًا كاملًا كمشاهدة، وسجّل تاريخ المشاهدة.
-- **الإشعارات:** اشترك في مسلسل لتصلك إشعارات الحلقات الجديدة، مع ساعات الهدوء والحد اليومي.
-- **نسخة احتياطية اختيارية:** اربط الحساب بحساب تيليغرام خاص بك؛ تُحفظ نسختك في قناتك ولا يحتفظ أي وسيط ببياناتك. كلمة المرور لا تُخزَّن أبدًا.
+- **الإشعارات:** فعّل الإشعارات لتصلك إشعارات الحلقات الجديدة للمسلسلات التي شاهدت منها حلقات، وإصدارات الأفلام في قائمة الانتظار أو المسجّلة كمشاهدة، واختر وقت الإرسال: عند الإصدار أو قبل 30 أو 60 أو 180 دقيقة.
+- **نسخة احتياطية محلية:** صدّر نسخة كاملة إلى ملف على جهازك، أو استورد ملف نسخة (الاستيراد يضيف ما في الملف ولا يحذف الموجود).
+- **نسخة احتياطية مشفّرة اختيارية:** اربط حساب Google Drive؛ تُشفَّر نسختك على جهازك بعبارة مرور مستقلة قبل رفعها إلى مجلد خاص في Google Drive، ولا تُرسَل عبارة المرور ولا تُخزَّن، ولا يستطيع المطوّر قراءة محتواها. فقدان عبارة المرور يعني عدم إمكانية فتح النسخة.
 - **بلا اتصال:** مكتبتك وقوائمك وصور الأعمال المحفوظة تُقرأ من الجهاز. الاستكشاف والبحث يحتاجان الاتصال.
 - **خصوصية:** لا تحليلات، ولا إعلانات، ولا أدوات تتبّع، ولا صلاحيات لا تحتاجها.
 
-## صور من التطبيق
-
-<table>
-  <tr>
-    <td align="center"><img src="docs/screenshots/explore/07-merged-feed-4-tabs.png" width="220" alt="شاشة استكشف"><br>استكشف</td>
-    <td align="center"><img src="docs/screenshots/explore/13-movies-sections-correct.png" width="220" alt="أقسام الأفلام"><br>الأحدث والأكثر انتظارًا</td>
-  </tr>
-</table>
-
 ## الخصوصية
 
-لا يجمع التطبيق بياناتك ولا يرسلها إلى المطوّر. التفاصيل الكاملة في [سياسة الخصوصية](docs/play/privacy-policy-ar.md).
+لا تحليلات ولا إعلانات ولا أدوات تتبّع. تفاصيل ما يُخزَّن على الجهاز وما يُرسَل عند استخدام الحساب الاختياري في [سياسة الخصوصية](docs/play/privacy-policy-ar.md).
 
 ## للمطوّرين
 
@@ -72,6 +64,19 @@ LC_ALL=C.UTF-8 JAVA_HOME=$HOME/.local/share/jdk/current ANDROID_HOME=$HOME/Andro
 المحاكي: `scripts/emu.sh smoke|notify|sides|androidtest|...` (الدليل في `docs/EMULATOR.md`).
 اختبارات الوحدة والجهاز وdetekt وlint كما في `AGENTS.md`.
 
+**إعداد Google OAuth (خارج Git):** أنشئ ملف `google-oauth.properties` غير متتبَّع في جذر المستودع (أو متغيرات
+`TVT_GOOGLE_CLIENT_ID_DEBUG` / `TVT_GOOGLE_CLIENT_ID_RELEASE` / `TVT_GOOGLE_REDIRECT_URI_DEBUG` / `_RELEASE`):
+
+```properties
+clientIdDebug=...apps.googleusercontent.com
+clientIdRelease=...apps.googleusercontent.com
+redirectUriDebug=com.alfifi.tvtracker.debug:/oauth2redirect
+redirectUriRelease=com.alfifi.tvtracker:/oauth2redirect
+```
+
+لا client secret ولا API key في التطبيق أو المستودع؛ النطاق `drive.file` مع `openid email` فقط. الرفع
+والاستعادة والروابط العامة والاختبار على المحاكي تحتاج حساب اختبار حقيقيًا (غير متوفر في المستودع).
+
 ### الإصدار
 
 التوقيع خارج المستودع عبر `keystore.properties` المستبعد أو متغيرات `TVT_KEYSTORE`/`TVT_KEYSTORE_PASSWORD`/`TVT_KEY_ALIAS`/`TVT_KEY_PASSWORD`.
@@ -79,7 +84,7 @@ LC_ALL=C.UTF-8 JAVA_HOME=$HOME/.local/share/jdk/current ANDROID_HOME=$HOME/Andro
 
 ```bash
 ./gradlew :app:bundleRelease
-# outputs/bundle/release/app-release.aab + outputs/mapping/release/mapping.txt
+# app/build/outputs/bundle/release/app-release.aab + app/build/outputs/mapping/release/mapping.txt
 ```
 
 أصول المتجر ومسودات سياسة الخصوصية في `docs/play/` (تُحدَّث قبل أي نشر).
@@ -105,12 +110,12 @@ LC_ALL=C.UTF-8 JAVA_HOME=$HOME/.local/share/jdk/current ANDROID_HOME=$HOME/Andro
 app/                 ← MainActivity + Navigation 3 + DI + Deep links
 core/
   common/ domain/    ← النماذج والعقود + DataStore/Result/امتدادات
-  network/           ← Retrofit/OkHttp عبر وسيط shownow.pages.dev/api
+  network/           ← Retrofit/OkHttp عبر وسيط shownow.pages.dev/api (وCinemeta المباشر بلا مفتاح) وعميل Google OAuth/Drive مباشر بلا كاش أو تسجيل أسرار
   database/          ← Room (كيانات + DAOs + ترحيل + مخططات JSON)
   data/              ← تنفيذ المستودعات + الإثراء + قراءة نسخ قديمة
   ui/                ← نظام التصميم M3 + المكوّنات المشتركة
   notifications/     ← الجدولة والتسليم والعمال
-  sync/              ← النسخ السحابي المشفّر على الجهاز (تيليغرام عبر وسيطك) والفهرس والجلسة
+  sync/              ← النسخ المشفّر على Google Drive (OAuth PKCE، v3، ملفات المشاركة، الجلسة المشفّرة)
   testing/           ← قواعد وfixtures
 feature/             ← browse · details · library · explore · notifications · profile · auth · settings
 ```

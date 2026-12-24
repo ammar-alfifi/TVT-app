@@ -1,821 +1,513 @@
+@file:Suppress("MaxLineLength", "MaximumLineLength", "ArgumentListWrapping", "Wrapping", "FunctionLiteral", "PropertyWrapping", "StatementWrapping", "BinaryExpressionWrapping", "ImportOrdering", "NoConsecutiveBlankLines", "NoUnusedImports", "IfElseWrapping", "MultiLineIfElse", "ReturnCount", "MagicNumber", "LargeClass", "LongMethod", "TooManyFunctions", "CyclomaticComplexMethod", "ThrowsCount")
+
 package com.alfifi.tvtracker.core.sync
 
-import com.alfifi.tvtracker.core.data.webimport.WebIndexCodec
-import com.alfifi.tvtracker.core.data.webimport.WebPasswordHasher
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Test
+import java.time.Instant
 
 /**
- * The protocol against a fake channel: register → upload → index → restore, plus the four ways it
- * must refuse to corrupt an account (empty payload, failed rotation, wrong password, restore racing
- * with an upload).
+ * Protocol against a fake Google Drive: OAuth connect → passphrase setup → encrypted backup →
+ * restore, plus share-file publication and every refusal that protects the account's data.
  */
+@Suppress("LargeClass")
 class CloudSyncTest {
 
     @Test
-    fun `register creates the account document, the first backup and the index`() = runTest {
+    fun `connect discovers folders then setup creates the first encrypted backup`() = runTest {
         val fixture = Fixture()
 
-        val result = fixture.accounts.register("ammar", "Secret123")
+        val connected = fixture.accounts.completeGoogleAuthorization("com.alfifi.tvtracker:/oauth2redirect?code=c&state=s")
+        assertThat(connected).isInstanceOf(CloudResult.Success::class.java)
+        val session = (connected as CloudResult.Success).value
+        assertThat(session.isConnected).isTrue()
+        assertThat(session.isConfigured).isFalse()
+        assertThat(session.accountBinding).isEqualTo(TEST_BINDING)
+        assertThat(session.backupsFolderId).isEqualTo("folder-backups")
 
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val session = (result as CloudResult.Success).value
-        assertThat(session.username).isEqualTo("ammar")
-        val key = CloudBackupCrypto.decodeKey(session.encryptionKey)
-        assertThat(key).isNotNull()
-        assertThat(session.keySalt).isNotEmpty()
-
-        val init = fixture.api.documents.values.first()
-        assertThat(CloudBackupCrypto.isEnvelope(init.body)).isTrue()
-        val initPayload = requireNotNull(CloudBackupCrypto.open(init.body, key!!, "ammar"))
-        assertThat(initPayload).contains("\"_init\":true")
-        assertThat(init.body).doesNotContain("passwordHash")
-        assertThat(initPayload).doesNotContain("passwordHash")
-
-        val index = WebIndexCodec.decode(fixture.api.indexDocument()?.body)
-        assertThat(index.getValue(CloudAccountKey.of("ammar")).first()).isEqualTo(session.syncCode)
-        assertThat(index.keys).doesNotContain("ammar")
-        assertThat(fixture.api.pinnedMessageId).isEqualTo(fixture.api.indexDocument()?.id)
-
-        // Two documents besides the index: the init placeholder and the real backup.
-        val backups = fixture.api.documents.values.filter { it.caption != "CLOUD_INDEX" }
-        assertThat(backups).hasSize(2)
-        assertThat(fixture.lastDocumentPayload()).contains("\"_profile\"")
+        val setup = fixture.accounts.setupPassphrase(TEST_PASSWORD, "أمّار")
+        assertThat(setup).isInstanceOf(CloudResult.Success::class.java)
+        val configured = (setup as CloudResult.Success).value
+        assertThat(configured.isConfigured).isTrue()
+        assertThat(configured.latestFileId).isNotNull()
+        assertThat(fixture.profiles.state.value.displayName).isEqualTo("أمّار")
+        val backup = fixture.lastPayload()
+        assertThat(backup).contains("\"accountBinding\":\"$TEST_BINDING\"")
+        assertThat(backup).contains("\"username\":\"أمّار\"")
+        assertThat(backup).doesNotContain("ammar@example.com")
     }
 
     @Test
-    fun `the uploaded payload carries the settings the web reads`() = runTest {
+    fun `connect failures and unconfigured oauth are typed`() = runTest {
         val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
+        fixture.oauth.authUrl = CloudResult.Failure(CloudFailure.OAUTH_UNAVAILABLE)
+        assertThat(fixture.accounts.startGoogleAuthorization())
+            .isEqualTo(CloudResult.Failure(CloudFailure.OAUTH_UNAVAILABLE))
 
-        val backup = fixture.lastDocumentPayload()
-        assertThat(backup).contains("\"theme\"")
-        assertThat(backup).contains("\"titleLanguage\":\"ar\"")
-        assertThat(backup).contains("\"posterLanguage\":\"en\"")
-        assertThat(backup).contains("\"personalRatingScale\":\"10\"")
-        assertThat(backup).contains("\"animationsEnabled\":\"true\"")
+        fixture.oauth.exchangeResult = CloudResult.Failure(CloudFailure.OAUTH_CANCELLED)
+        assertThat(fixture.accounts.completeGoogleAuthorization("any"))
+            .isEqualTo(CloudResult.Failure(CloudFailure.OAUTH_CANCELLED))
+
+        fixture.oauth.exchangeResult = CloudResult.Success(
+            GoogleIdentity("a", TEST_REFRESH, "ammar@example.com", TEST_BINDING),
+        )
+        fixture.gateway.discoverResult = CloudResult.Failure(CloudFailure.NETWORK)
+        assertThat(fixture.accounts.completeGoogleAuthorization("any"))
+            .isEqualTo(CloudResult.Failure(CloudFailure.NETWORK))
     }
 
     @Test
-    fun `the index keeps two backups and the third is deleted`() = runTest {
-        val fixture = Fixture()
-        fixture.storage.save(testCloudSession(syncCode = 0))
-        // Give the account a sync code without going through register, to isolate the rotation.
-        fixture.backups.backupNow()
-        fixture.backups.backupNow()
-        fixture.backups.backupNow()
-
-        val index = WebIndexCodec.decode(fixture.api.indexDocument()?.body)
-        val ids = index.getValue(CloudAccountKey.of("ammar"))
-        assertThat(ids).hasSize(WebIndexCodec.HISTORY)
-        val alive = fixture.api.documents.keys
-        assertThat(ids).containsAtLeastElementsIn(alive.intersect(ids.toSet()))
-        assertThat(fixture.api.calls.count { it.startsWith("deleteMessage") }).isAtLeast(1)
-    }
-
-    @Test
-    fun `an empty library is never uploaded`() = runTest {
-        val fixture = Fixture()
-        fixture.storage.save(testCloudSession(syncCode = 5))
-        fixture.export.payload = null
-
-        val result = fixture.backups.backupNow()
-
-        assertThat(result).isEqualTo(CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD))
-        assertThat(fixture.api.documents).isEmpty()
-    }
-
-    @Test
-    fun `an avatar-only account uploads even with an empty library`() = runTest {
+    fun `reconnect preserves the key for the same account and clears config for another`() = runTest {
         val fixture = Fixture()
         fixture.storage.save(
-            CloudSession(
-                username = "ammar",
-                encryptionKey = CloudBackupCrypto.encode(TEST_KEY),
-                keySalt = CloudBackupCrypto.encode(TEST_SALT),
-                syncCode = 5,
-                profileImage = "data:image/png;base64,AA",
-            ),
+            testCloudSession(latestFileId = "file-1", needsReconnect = true),
         )
-        fixture.export.payload = null
-
-        val result = fixture.backups.backupNow()
-
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val backup = fixture.lastDocumentPayload()
-        assertThat(backup).contains("\"profileImage\":\"data:image/png;base64,AA\"")
-        assertThat(backup).contains("\"cloud_profile_image\":\"data:image/png;base64,AA\"")
-    }
-
-    @Test
-    fun `an explicit avatar clear is uploaded as a blank cloud value`() = runTest {
-        val fixture = Fixture()
-        fixture.storage.save(
-            CloudSession(
-                username = "ammar",
-                encryptionKey = CloudBackupCrypto.encode(TEST_KEY),
-                keySalt = CloudBackupCrypto.encode(TEST_SALT),
-                syncCode = 5,
-                profileImage = "",
-            ),
+        fixture.oauth.exchangeResult = CloudResult.Success(
+            GoogleIdentity("a", TEST_REFRESH, "ammar@example.com", TEST_BINDING),
         )
-        fixture.export.payload = null
-        fixture.storage.savePendingPayload(
-            """{"_profile":{"username":"ammar","profileImage":"data:image/png;base64,AA"}}""",
+        val same = (fixture.accounts.completeGoogleAuthorization("any") as CloudResult.Success).value
+        assertThat(same.isConfigured).isTrue()
+        assertThat(same.backupId).isEqualTo(TEST_BACKUP_ID)
+        assertThat(same.needsReconnect).isFalse()
+
+        fixture.oauth.exchangeResult = CloudResult.Success(
+            GoogleIdentity("a2", "refresh-2", "sara@example.com", "binding-bbbb"),
         )
-
-        val result = fixture.backups.backupNow()
-
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val backup = fixture.lastDocumentPayload()
-        assertThat(backup).contains("\"profileImage\":\"\"")
-        assertThat(backup).contains("\"cloud_profile_image\":\"\"")
+        val other = (fixture.accounts.completeGoogleAuthorization("any") as CloudResult.Success).value
+        assertThat(other.isConfigured).isFalse()
+        assertThat(other.accountBinding).isEqualTo("binding-bbbb")
+        assertThat(other.refreshToken).isEqualTo("refresh-2")
     }
 
     @Test
-    fun `a fresh register with an empty library uploads no avatar tombstone`() = runTest {
+    fun `setup rejects an invalid passphrase and missing connection`() = runTest {
         val fixture = Fixture()
+        assertThat(fixture.accounts.setupPassphrase(TEST_PASSWORD, "أمّار"))
+            .isEqualTo(CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED))
+        fixture.storage.save(testCloudSession(configured = false))
+        assertThat(fixture.accounts.setupPassphrase("short", "أمّار"))
+            .isEqualTo(CloudResult.Failure(CloudFailure.INVALID_PASSWORD))
+        assertThat(fixture.accounts.setupPassphrase("shortpass", "أمّار"))
+            .isEqualTo(CloudResult.Failure(CloudFailure.INVALID_PASSWORD))
+    }
+
+    @Test
+    fun `restore with the right passphrase applies the backup and refuses wrong or foreign ones`() = runTest {
+        val source = Fixture()
+        source.accounts.completeGoogleAuthorization("any")
+        source.accounts.setupPassphrase(TEST_PASSWORD, "أمّار")
+        val fileId = source.storage.current()!!.latestFileId!!
+        val encrypted = source.gateway.files.getValue(fileId)
+
+        val target = Fixture()
+        target.storage.save(testCloudSession(configured = false, latestFileId = fileId))
+        target.gateway.addBackup(fileId, encrypted)
+        val restored = target.accounts.restoreWithPassphrase(TEST_PASSWORD)
+        assertThat(restored).isInstanceOf(CloudResult.Success::class.java)
+        assertThat((restored as CloudResult.Success).value.isConfigured).isTrue()
+        assertThat(target.import.imported).hasSize(1)
+
+        val wrong = Fixture()
+        wrong.storage.save(testCloudSession(configured = false, latestFileId = fileId))
+        wrong.gateway.addBackup(fileId, encrypted)
+        assertThat((wrong.accounts.restoreWithPassphrase("Wrong123") as CloudResult.Failure).reason)
+            .isEqualTo(CloudFailure.INVALID_PASSWORD)
+        assertThat(wrong.import.imported).isEmpty()
+
+        val foreign = Fixture()
+        foreign.storage.save(
+            testCloudSession(configured = false, latestFileId = fileId, accountBinding = "binding-other"),
+        )
+        foreign.gateway.addBackup(fileId, encrypted)
+        assertThat((foreign.accounts.restoreWithPassphrase(TEST_PASSWORD) as CloudResult.Failure).reason)
+            .isEqualTo(CloudFailure.ACCOUNT_MISMATCH)
+
+        val missing = Fixture()
+        missing.storage.save(testCloudSession(configured = false))
+        assertThat(missing.accounts.restoreWithPassphrase(TEST_PASSWORD))
+            .isEqualTo(CloudResult.Failure(CloudFailure.NOT_FOUND))
+        missing.storage.save(testCloudSession(configured = false, latestFileId = "missing"))
+        assertThat(missing.accounts.restoreWithPassphrase(TEST_PASSWORD))
+            .isEqualTo(CloudResult.Failure(CloudFailure.NOT_FOUND))
+        missing.storage.save(testCloudSession(configured = false, latestFileId = "bad"))
+        missing.gateway.files["bad"] = "not-an-envelope".toByteArray()
+        assertThat(missing.accounts.restoreWithPassphrase(TEST_PASSWORD))
+            .isEqualTo(CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD))
+        missing.gateway.downloadFailure = CloudResult.Failure(CloudFailure.NETWORK)
+        assertThat(missing.accounts.restoreWithPassphrase(TEST_PASSWORD))
+            .isEqualTo(CloudResult.Failure(CloudFailure.NETWORK))
+        missing.storage.save(testCloudSession(configured = false, needsReconnect = true))
+        assertThat(missing.accounts.restoreWithPassphrase(TEST_PASSWORD))
+            .isEqualTo(CloudResult.Failure(CloudFailure.NEEDS_RECONNECT))
+        missing.storage.save(testCloudSession(configured = false, latestFileId = "x"))
+        assertThat(missing.accounts.restoreWithPassphrase(""))
+            .isEqualTo(CloudResult.Failure(CloudFailure.INVALID_PASSWORD))
+    }
+
+    @Test
+    fun `backup refuses empty, preferences-only and inactive sessions`() = runTest {
+        val fixture = Fixture()
+        assertThat(fixture.backups.backupNow())
+            .isEqualTo(CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED))
+        fixture.storage.save(testCloudSession(configured = false))
+        assertThat(fixture.backups.backupNow())
+            .isEqualTo(CloudResult.Failure(CloudFailure.NOT_CONFIGURED))
+        fixture.storage.save(testCloudSession(needsReconnect = true))
+        assertThat(fixture.backups.backupNow())
+            .isEqualTo(CloudResult.Failure(CloudFailure.NEEDS_RECONNECT))
+        fixture.storage.save(testCloudSession())
         fixture.export.payload = null
-
-        val result = fixture.accounts.register("ammar", "Secret123")
-
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        // A fresh account records no avatar choice: the session must not read as one, or the
-        // first upload would carry a blank `_profile.profileImage` tombstone.
-        assertThat(fixture.storage.current()!!.profileImage).isNull()
-        assertThat(fixture.storage.current()!!.profileImageSet).isFalse()
-        // Only the init placeholder travels; the first backup is skipped because there is
-        // nothing to upload — not even a blank `_profile.profileImage`.
-        val documents = fixture.api.documents.values.filter { it.caption != "CLOUD_INDEX" }
-        assertThat(documents).hasSize(1)
-        val initPayload = fixture.payloadOf(documents.single())
-        assertThat(initPayload).doesNotContain("profileImage")
-        assertThat(documents.single().body).doesNotContain("profileImage")
-        assertThat(CloudBackupCrypto.isEnvelope(documents.single().body)).isTrue()
+        assertThat(fixture.backups.backupNow())
+            .isEqualTo(CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD))
+        fixture.export.payload = """{"theme":"dark","animationsEnabled":"true","personalRatingScale":"10"}"""
+        assertThat(fixture.backups.backupNow())
+            .isEqualTo(CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD))
+        assertThat(fixture.gateway.files).isEmpty()
     }
 
     @Test
-    fun `a session without an avatar choice omits avatar keys instead of blanking the web`() = runTest {
-        val fixture = Fixture()
-        fixture.storage.save(testCloudSession(syncCode = 5))
+    fun `avatar-only accounts upload and explicit clears travel as blank tombstones`() = runTest {
+        val avatarOnly = Fixture()
+        avatarOnly.storage.save(testCloudSession(profileImage = "data:image/png;base64,AA"))
+        avatarOnly.export.payload = null
+        assertThat(avatarOnly.backups.backupNow()).isInstanceOf(CloudResult.Success::class.java)
+        assertThat(avatarOnly.lastPayload()).contains("\"cloud_profile_image\":\"data:image/png;base64,AA\"")
 
-        val result = fixture.backups.backupNow()
-
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val backup = fixture.lastDocumentPayload()
-        assertThat(backup).doesNotContain("\"profileImage\"")
-        assertThat(backup).doesNotContain("cloud_profile_image")
+        val cleared = Fixture()
+        cleared.storage.save(testCloudSession(profileImage = ""))
+        cleared.export.payload = null
+        assertThat(cleared.backups.backupNow()).isInstanceOf(CloudResult.Success::class.java)
+        assertThat(cleared.lastPayload()).contains("\"profileImage\":\"\"")
     }
 
     @Test
-    fun `a session without an avatar choice carries forward a restored web avatar`() = runTest {
+    fun `upload or verification failure deletes the new file and keeps the session pointer`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(testCloudSession(syncCode = 5))
+        fixture.storage.save(testCloudSession(latestFileId = "old-file"))
+        fixture.gateway.uploadFailure = CloudResult.Failure(CloudFailure.NETWORK)
+        assertThat(fixture.backups.backupNow()).isEqualTo(CloudResult.Failure(CloudFailure.NETWORK))
+
+        fixture.gateway.uploadFailure = null
+        fixture.gateway.verifyFailure = CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD)
+        assertThat(fixture.backups.backupNow())
+            .isEqualTo(CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD))
+        assertThat(fixture.gateway.files).isEmpty()
+        assertThat(fixture.storage.current()!!.latestFileId).isEqualTo("old-file")
+    }
+
+    @Test
+    fun `backup marks time, trims to three newest and keeps the current file`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(testCloudSession())
+        repeat(5) { assertThat(fixture.backups.backupNow()).isInstanceOf(CloudResult.Success::class.java) }
+
+        assertThat(fixture.gateway.metadata.values.count { it.appProperties?.get("tvtRole") == "backup" }).isEqualTo(3)
+        assertThat(fixture.storage.lastBackupAt.first()).isNotNull()
+        // A backup delete failure is tolerated during trimming.
+        fixture.gateway.deleteFailure = CloudResult.Failure(CloudFailure.NETWORK)
+        assertThat(fixture.backups.backupNow()).isInstanceOf(CloudResult.Success::class.java)
+    }
+
+    @Test
+    fun `restore applies own backup and refuses a foreign binding or corrupt import`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(testCloudSession())
+        fixture.backups.backupNow()
+        fixture.import.failing = true
+        assertThat(fixture.backups.restore()).isEqualTo(CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD))
+
+        fixture.import.failing = false
+        val restored = fixture.backups.restore()
+        assertThat(restored).isInstanceOf(CloudResult.Success::class.java)
+        assertThat(fixture.import.imported).hasSize(1)
+        assertThat(fixture.storage.pendingPayload()).isNotNull()
+
+        val foreign = Fixture()
+        foreign.storage.save(testCloudSession())
+        foreign.backups.backupNow()
+        val fileId = foreign.storage.current()!!.latestFileId!!
+        foreign.storage.save(testCloudSession(accountBinding = "binding-other"))
+        assertThat(foreign.backups.restore())
+            .isEqualTo(CloudResult.Failure(CloudFailure.ACCOUNT_MISMATCH))
+
+        val missing = Fixture()
+        missing.storage.save(testCloudSession())
+        assertThat(missing.backups.restore()).isEqualTo(CloudResult.Failure(CloudFailure.NOT_FOUND))
+        missing.gateway.downloadFailure = CloudResult.Failure(CloudFailure.NETWORK)
+        missing.storage.save(testCloudSession(latestFileId = "x"))
+        assertThat(missing.backups.restore()).isEqualTo(CloudResult.Failure(CloudFailure.NETWORK))
+        missing.gateway.downloadFailure = null
+        missing.gateway.files["x"] = "not-json".toByteArray()
+        assertThat(missing.backups.restore()).isEqualTo(CloudResult.Failure(CloudFailure.CORRUPT_PAYLOAD))
+        // Fall back to discovering the newest file when the session pointer is stale/null.
+        val discover = Fixture()
+        discover.storage.save(testCloudSession())
+        discover.backups.backupNow()
+        val discovered = discover.storage.current()!!.copy(latestFileId = null)
+        discover.storage.save(discovered)
+        assertThat(discover.backups.restore()).isInstanceOf(CloudResult.Success::class.java)
+        assertThat(fileId).isNotEmpty()
+    }
+
+    @Test
+    fun `publishing a profile share creates a public encrypted file and updates it on backup`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(testCloudSession())
+        fixture.backups.backupNow()
+
+        val result = fixture.backups.publishProfileShare(ProfileShareScope.FULL)
+        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
+        val link = (result as CloudResult.Success).value
+        assertThat(link).startsWith("https://shownow.pages.dev/share?file=")
+        assertThat(link).contains("&token=")
+        val fileId = link.substringAfter("file=").substringBefore("&")
+        val token = link.substringAfter("token=")
+        val shareText = fixture.gateway.files.getValue(fileId).toString(Charsets.UTF_8)
+        assertThat(shareText).doesNotContain(token)
+        val opened = CloudBackupCrypto.openShare(shareText, token, Instant.now())
+        assertThat(opened).isNotNull()
+        assertThat(opened!!.noLists).isFalse()
+        assertThat(opened.text).contains("movie:603")
+        assertThat(opened.text).doesNotContain("_shareTokens")
+        val doc = fixture.lastPayload()
+        assertThat(doc).contains("\"fileId\":\"$fileId\"")
+        assertThat(doc).contains("\"$token\"")
+
+        // A later backup refreshes the live share file in place.
+        fixture.backups.backupNow()
+        assertThat(fixture.gateway.updatedShareIds).contains(fileId)
+
+        // Publishing again reuses the same token/file without creating a second share.
+        val sharesBefore = fixture.gateway.metadata.values.count { it.appProperties?.get("tvtRole") == "share" }
+        val second = (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
+        assertThat(second).isEqualTo(link)
+        assertThat(fixture.gateway.metadata.values.count { it.appProperties?.get("tvtRole") == "share" })
+            .isEqualTo(sharesBefore)
+
+        val status = (fixture.backups.profileShareStatus() as CloudResult.Success).value
+        assertThat(status.map { it.scope }).containsExactly(ProfileShareScope.FULL)
+    }
+
+    @Test
+    fun `rotating and revoking profile share deletes old public files`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(testCloudSession())
+        fixture.backups.backupNow()
+        val first = (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
+        val firstFile = first.substringAfter("file=").substringBefore("&")
+        val rotated = (fixture.backups.publishProfileShare(ProfileShareScope.FULL, rotate = true)
+            as CloudResult.Success).value
+        val secondFile = rotated.substringAfter("file=").substringBefore("&")
+        assertThat(secondFile).isNotEqualTo(firstFile)
+        assertThat(fixture.gateway.deletedIds).contains(firstFile)
+
+        assertThat(fixture.backups.revokeProfileShare(ProfileShareScope.FULL))
+            .isEqualTo(CloudResult.Success(Unit))
+        assertThat(fixture.gateway.deletedIds).contains(secondFile)
+        // Revoking again with no stored token is an idempotent success.
+        assertThat(fixture.backups.revokeProfileShare(ProfileShareScope.FULL))
+            .isEqualTo(CloudResult.Success(Unit))
+    }
+
+    @Test
+    fun `publishing list shares scopes to that list and revokes only its file`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(testCloudSession())
+        fixture.backups.backupNow()
+        val list = fixture.backups.publishListShare("قائمتي", "l1")
+        assertThat(list).isInstanceOf(CloudResult.Success::class.java)
+        val link = (list as CloudResult.Success).value
+        val fileId = link.substringAfter("file=").substringBefore("&")
+        val token = link.substringAfter("token=")
+        val opened = CloudBackupCrypto.openShare(
+            fixture.gateway.files.getValue(fileId).toString(Charsets.UTF_8),
+            token,
+            Instant.now(),
+        )!!
+        assertThat(opened.listName).isEqualTo("قائمتي")
+        assertThat(opened.listId).isEqualTo("l1")
+        val missingList = fixture.backups.publishListShare("no-such-list", "x")
+        assertThat(missingList).isEqualTo(CloudResult.Failure(CloudFailure.NOT_FOUND, "القائمة لم تعد موجودة"))
+        assertThat(fixture.backups.revokeListShare("قائمتي", "l1"))
+            .isEqualTo(CloudResult.Success(Unit))
+        assertThat(fixture.gateway.deletedIds).contains(fileId)
+        assertThat(fixture.backups.revokeListShare("قائمتي", "l1"))
+            .isEqualTo(CloudResult.Success(Unit))
+    }
+
+    @Test
+    fun `share failures are typed and a created file is cleaned when the backup upload fails`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(testCloudSession())
+        fixture.backups.backupNow()
+        fixture.gateway.shareFailure = CloudResult.Failure(CloudFailure.QUOTA_EXCEEDED)
+        assertThat(fixture.backups.publishProfileShare(ProfileShareScope.FULL))
+            .isEqualTo(CloudResult.Failure(CloudFailure.QUOTA_EXCEEDED))
+        fixture.gateway.shareFailure = null
+        fixture.gateway.uploadFailure = CloudResult.Failure(CloudFailure.NETWORK)
+        assertThat(fixture.backups.publishProfileShare(ProfileShareScope.FULL))
+            .isEqualTo(CloudResult.Failure(CloudFailure.NETWORK))
+        assertThat(fixture.gateway.metadata.values.none { it.appProperties?.get("tvtRole") == "share" }).isTrue()
+    }
+
+    @Test
+    fun `public fetch opens a share file with its token and rejects revoked or expired ones`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(testCloudSession())
+        fixture.backups.backupNow()
+        val link = (fixture.backups.publishProfileShare(ProfileShareScope.NO_LISTS) as CloudResult.Success).value
+        val fileId = link.substringAfter("file=").substringBefore("&")
+        val token = link.substringAfter("token=")
+
+        val public = fixture.backups.fetchPublicDocument(fileId, token)
+        assertThat(public).isInstanceOf(CloudResult.Success::class.java)
+        val doc = (public as CloudResult.Success).value
+        assertThat(doc.noLists).isTrue()
+        assertThat(doc.text).doesNotContain("customTabItems_l1")
+        assertThat(fixture.backups.fetchPublicDocument(fileId, "bad-token"))
+            .isEqualTo(CloudResult.Failure(CloudFailure.INVALID_SHARE, "الرابط غير صالح أو أُلغي"))
+        assertThat(fixture.backups.fetchPublicDocument("missing", token))
+            .isEqualTo(CloudResult.Failure(CloudFailure.INVALID_SHARE))
+    }
+
+    @Test
+    fun `expired share tokens are pruned on backup and their public files deleted`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(testCloudSession())
         fixture.storage.savePendingPayload(
             buildJsonObject {
                 put(
-                    "_profile",
+                    "_shareTokens",
                     buildJsonObject {
-                        put("profileImage", "data:image/png;base64,AA")
+                        put(
+                            "expired-token",
+                            buildJsonObject {
+                                put("type", "profile")
+                                put("nolists", false)
+                                put("expiresAt", "2020-01-01T00:00:00Z")
+                                put("fileId", "old-share-file")
+                            },
+                        )
                     },
                 )
-                put("cloud_profile_image", "data:image/png;base64,AA")
             }.toString(),
         )
-
-        val result = fixture.backups.backupNow()
-
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val backup = fixture.lastDocumentPayload()
-        assertThat(backup).contains("\"profileImage\":\"data:image/png;base64,AA\"")
-        assertThat(backup).contains("\"cloud_profile_image\":\"data:image/png;base64,AA\"")
+        assertThat(fixture.backups.backupNow()).isInstanceOf(CloudResult.Success::class.java)
+        assertThat(fixture.gateway.deletedIds).contains("old-share-file")
+        assertThat(fixture.lastPayload()).doesNotContain("expired-token")
     }
 
     @Test
-    fun `an explicit avatar clear while signed in still uploads the blank tombstone`() = runTest {
+    fun `restore is in progress blocks a concurrent backup`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(testCloudSession(syncCode = 5))
-        fixture.export.payload = null
-        fixture.storage.updateProfileImage(null)
-
-        val result = fixture.backups.backupNow()
-
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val backup = fixture.lastDocumentPayload()
-        assertThat(backup).contains("\"profileImage\":\"\"")
-        assertThat(backup).contains("\"cloud_profile_image\":\"\"")
+        fixture.storage.save(testCloudSession())
+        fixture.backups.backupNow()
+        fixture.import.gate = CompletableDeferred()
+        val restore = async { fixture.backups.restore() }
+        kotlinx.coroutines.yield()
+        assertThat(fixture.backups.backupNow())
+            .isEqualTo(CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS))
+        fixture.import.gate!!.complete(Unit)
+        restore.await()
     }
 
     @Test
-    fun `a preferences-only payload is refused`() = runTest {
+    fun `publish and status need an active configured session`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(testCloudSession(syncCode = 5))
-        fixture.export.payload = """{"theme":"dark","animationsEnabled":"true","personalRatingScale":"10"}"""
-
-        val result = fixture.backups.backupNow()
-
-        assertThat(result).isEqualTo(CloudResult.Failure(CloudFailure.EMPTY_PAYLOAD))
-        assertThat(fixture.api.documents).isEmpty()
-    }
-
-    @Test
-    fun `publishing a share uploads the document with a profile token`() = runTest {
-        val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-
-        val result = fixture.backups.publishProfileShare(ProfileShareScope.FULL)
-
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val link = (result as CloudResult.Success).value
-        assertThat(link).startsWith("https://shownow.pages.dev/?cloudProfile=ammar&token=")
-        val token = link.substringAfter("token=")
-        val document = fixture.lastDocumentPayload()
-        assertThat(document).contains("\"_shareTokens\"")
-        assertThat(document).contains("\"$token\"")
-        assertThat(document).contains("\"type\":\"profile\"")
-        assertThat(document).contains("\"nolists\":false")
-    }
-
-    @Test
-    fun `a second share reuses the token already in the document`() = runTest {
-        val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-
-        val first =
-            (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
-        val second =
-            (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
-
-        assertThat(second).isEqualTo(first)
-        val document = fixture.lastDocumentPayload()
-        val shares = Json.parseToJsonElement(document)
-            .jsonObject.getValue("_shareTokens")
-            .jsonObject
-        assertThat(shares.keys).containsExactly(first.substringAfter("token="))
-    }
-
-    @Test
-    fun `each scope gets its own token and the no-lists form is flagged in the document`() = runTest {
-        val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-
-        val full =
-            (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
-        val noLists =
-            (fixture.backups.publishProfileShare(ProfileShareScope.NO_LISTS) as CloudResult.Success).value
-
-        assertThat(noLists).isNotEqualTo(full)
-        val document = fixture.lastDocumentPayload()
-        assertThat(document).contains("\"nolists\":true")
-        assertThat(document).contains("\"${full.substringAfter("token=")}\"")
-        assertThat(document).contains("\"${noLists.substringAfter("token=")}\"")
-    }
-
-    @Test
-    fun `rotation replaces only that scope's token`() = runTest {
-        val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-        val full =
-            (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
-        val noLists =
-            (fixture.backups.publishProfileShare(ProfileShareScope.NO_LISTS) as CloudResult.Success).value
-
-        val rotated = (
-            fixture.backups.publishProfileShare(ProfileShareScope.FULL, rotate = true)
-                as CloudResult.Success
-            ).value
-
-        assertThat(rotated).isNotEqualTo(full)
-        val document = fixture.lastDocumentPayload()
-        assertThat(document).doesNotContain(full.substringAfter("token="))
-        assertThat(document).contains(rotated.substringAfter("token="))
-        assertThat(document).contains(noLists.substringAfter("token="))
-    }
-
-    @Test
-    fun `revoking a scope removes its token and leaves the other scope live`() = runTest {
-        val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-        val full =
-            (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
-        fixture.backups.publishProfileShare(ProfileShareScope.NO_LISTS)
-
-        assertThat(fixture.backups.revokeProfileShare(ProfileShareScope.FULL))
-            .isEqualTo(CloudResult.Success(Unit))
-        // Revoking again is a no-op success, not an error the user must make sense of.
-        assertThat(fixture.backups.revokeProfileShare(ProfileShareScope.FULL))
-            .isEqualTo(CloudResult.Success(Unit))
-
-        val document = fixture.lastDocumentPayload()
-        assertThat(document).doesNotContain(full.substringAfter("token="))
-        val status = (fixture.backups.profileShareStatus() as CloudResult.Success).value
-        assertThat(status.map { it.scope }).containsExactly(ProfileShareScope.NO_LISTS)
-    }
-
-    @Test
-    fun `status reports the scopes that have a live link`() = runTest {
-        val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-
-        assertThat((fixture.backups.profileShareStatus() as CloudResult.Success).value).isEmpty()
-
-        fixture.backups.publishProfileShare(ProfileShareScope.NO_LISTS)
-
-        val status = (fixture.backups.profileShareStatus() as CloudResult.Success).value
-        assertThat(status.map { it.scope }).containsExactly(ProfileShareScope.NO_LISTS)
-        assertThat(status.single().createdAtMillis).isGreaterThan(0L)
-    }
-
-    @Test
-    fun `a published token fetches the public document for its scope`() = runTest {
-        val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-        val full =
-            (fixture.backups.publishProfileShare(ProfileShareScope.FULL) as CloudResult.Success).value
-        val noLists =
-            (fixture.backups.publishProfileShare(ProfileShareScope.NO_LISTS) as CloudResult.Success).value
-
-        val fullDoc = fixture.backups.fetchPublicDocument("ammar", full.substringAfter("token="))
-        val noListsDoc = fixture.backups.fetchPublicDocument("ammar", noLists.substringAfter("token="))
-
-        assertThat((fullDoc as CloudResult.Success).value.noLists).isFalse()
-        assertThat((noListsDoc as CloudResult.Success).value.noLists).isTrue()
-    }
-
-    @Test
-    fun `an unknown token and an unknown user are refused`() = runTest {
-        val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-        fixture.backups.publishProfileShare(ProfileShareScope.FULL)
-
-        assertThat(fixture.backups.fetchPublicDocument("ammar", "no-such-token"))
-            .isEqualTo(
-                CloudResult.Failure(CloudFailure.INVALID_CREDENTIALS, "الرابط غير صالح أو أُلغي"),
-            )
-        assertThat(fixture.backups.fetchPublicDocument("ghost", "whatever"))
-            .isInstanceOf(CloudResult.Failure::class.java)
-    }
-
-    @Test
-    fun `publishing without a session uploads nothing`() = runTest {
-        val fixture = Fixture()
-
         assertThat(fixture.backups.publishProfileShare(ProfileShareScope.FULL))
             .isEqualTo(CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED))
-        assertThat(fixture.api.documents).isEmpty()
+        fixture.storage.save(testCloudSession(configured = false))
+        assertThat(fixture.backups.profileShareStatus())
+            .isEqualTo(CloudResult.Failure(CloudFailure.NOT_CONFIGURED))
+        fixture.storage.save(testCloudSession(needsReconnect = true))
+        assertThat(fixture.backups.revokeProfileShare(ProfileShareScope.FULL))
+            .isEqualTo(CloudResult.Failure(CloudFailure.NEEDS_RECONNECT))
+        fixture.storage.save(testCloudSession())
+        assertThat(fixture.backups.restore())
+            .isEqualTo(CloudResult.Failure(CloudFailure.NOT_FOUND))
     }
 
     @Test
-    fun `restore applies the payload and keeps the document for the next upload`() = runTest {
+    fun `delete drive backups deletes app files, revokes the token and clears the session`() = runTest {
         val fixture = Fixture()
-        fixture.storage.save(testCloudSession(syncCode = 1))
-        fixture.api.documents[1] = FakeTelegramApi.Stored(1, "backup_1.json", "حساب", RESTORED_PAYLOAD)
+        fixture.storage.save(testCloudSession())
+        fixture.backups.backupNow()
+        fixture.backups.publishProfileShare(ProfileShareScope.FULL)
 
-        val result = fixture.backups.restore()
+        assertThat(fixture.accounts.deleteDriveBackups()).isEqualTo(CloudResult.Success(Unit))
+        assertThat(fixture.oauth.revoked).isEqualTo(TEST_REFRESH)
+        assertThat(fixture.oauth.cleared).isTrue()
+        assertThat(fixture.storage.current()).isNull()
+        assertThat(fixture.gateway.files).isEmpty()
+        assertThat(fixture.gateway.deletedIds).contains("folder-backups")
+        assertThat(fixture.gateway.deletedIds).contains("folder-shares")
 
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val receipt = (result as CloudResult.Success).value
-        assertThat(receipt.items).isEqualTo(2)
-        assertThat(fixture.import.imported).containsExactly(RESTORED_PAYLOAD)
-        assertThat(fixture.storage.pendingPayload()).contains("unlocked_badges")
-        assertThat(fixture.storage.pendingPayload()).contains("\"customTabs\"")
+        val failing = Fixture()
+        failing.storage.save(testCloudSession())
+        failing.gateway.deleteAppDataFailure = CloudResult.Failure(CloudFailure.NETWORK)
+        assertThat(failing.accounts.deleteDriveBackups())
+            .isEqualTo(CloudResult.Failure(CloudFailure.NETWORK))
+        assertThat(failing.storage.current()).isNotNull()
+        assertThat(Fixture().accounts.deleteDriveBackups())
+            .isEqualTo(CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED))
     }
 
     @Test
-    fun `a failed index rotation deletes the new document and keeps the old code`() = runTest {
+    fun `logout clears local session without touching drive and update avatar reaches storage`() = runTest {
         val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-        val before = fixture.storage.current()!!
-        val documentsBefore = fixture.api.documents.keys.toSet()
-
-        fixture.api.failPin = true
-        val result = fixture.backups.backupNow()
-
-        assertThat(result).isInstanceOf(CloudResult.Failure::class.java)
-        assertThat(fixture.storage.current()!!.syncCode).isEqualTo(before.syncCode)
-        // Every document the failed attempt created is gone: the upload, and the index it could not pin.
-        val leftovers = fixture.api.documents.keys - documentsBefore
-        assertThat(leftovers).isEmpty()
-    }
-
-    @Test
-    fun `an unreadable pinned index refuses the backup instead of stealing other codes`() = runTest {
-        val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-        // A second account lives in the same channel. A fallback to an empty index would rewrite
-        // the pinned document with only "ammar" and delete the message carrying this code.
-        val otherStorage = FakeSessionStorage()
-        val otherBackups = CloudBackupRepositoryImpl(
-            sessions = otherStorage,
-            gateway = fixture.gateway,
-            index = fixture.index,
-            documents = fixture.documents,
-            exportRepository = FakeWebExport(PAYLOAD),
-            importRepository = FakeWebImport(),
-            settings = fixture.settings,
-        )
-        val registered = CloudAccountRepositoryImpl(
-            sessions = otherStorage,
-            gateway = fixture.gateway,
-            index = fixture.index,
-            documents = fixture.documents,
-            backups = otherBackups,
-        ).register("other", "Secret123")
-        assertThat(registered).isInstanceOf(CloudResult.Success::class.java)
-
-        val documentsBefore = fixture.api.documents.keys.toSet()
-        val indexBefore = fixture.api.indexDocument()?.body
-        val pinBefore = fixture.api.pinnedMessageId
-        assertThat(indexBefore).contains("\"${CloudAccountKey.of("other")}\"")
-
-        fixture.api.failFileLookup = true
-        val result = fixture.backups.backupNow()
-
-        assertThat(result).isInstanceOf(CloudResult.Failure::class.java)
-        assertThat((result as CloudResult.Failure).reason).isEqualTo(CloudFailure.NOT_FOUND)
-        // The upload was rolled back: no orphan document, no rewritten index, no new pin.
-        assertThat(fixture.api.documents.keys).containsExactlyElementsIn(documentsBefore)
-        assertThat(fixture.api.indexDocument()?.body).isEqualTo(indexBefore)
-        assertThat(fixture.api.indexDocument()?.body).contains("\"${CloudAccountKey.of("other")}\"")
-        assertThat(fixture.api.pinnedMessageId).isEqualTo(pinBefore)
-    }
-
-    @Test
-    fun `a concurrent index rotation is merged, not overwritten`() = runTest {
-        val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-        val oldSyncCode = fixture.storage.current()!!.syncCode
-
-        // A second device rotates the index between our read and our pin-check: its index
-        // (message 900_001) carries another username and a different ammar sync code (900_002).
-        fixture.api.onIndexUpload = {
-            fixture.api.onIndexUpload = null
-            val concurrentBody = WebIndexCodec.encode(
-                mapOf(
-                    CloudAccountKey.of("ammar") to listOf(900_002L, oldSyncCode),
-                    CloudAccountKey.of("other") to listOf(900_003L),
-                ),
-            )
-            fixture.api.documents[900_001L] = FakeTelegramApi.Stored(
-                900_001L,
-                "index.json",
-                "CLOUD_INDEX",
-                concurrentBody,
-            )
-            fixture.api.files["file-900001"] = concurrentBody
-            fixture.api.documents[900_002L] = FakeTelegramApi.Stored(
-                900_002L,
-                "backup_900002.json",
-                "concurrent",
-                "{}",
-            )
-            fixture.api.pinnedMessageId = 900_001L
-        }
-
-        val result = fixture.backups.backupNow()
-
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val receipt = (result as CloudResult.Success).value
-        // The one-shot hook disarmed itself, so the retry's index write was not interfered with.
-        assertThat(fixture.api.onIndexUpload).isNull()
-        val pinnedId = fixture.api.pinnedMessageId
-        assertThat(pinnedId).isNotNull()
-        val entries = WebIndexCodec.decode(fixture.api.documents.getValue(pinnedId!!).body)
-        // Same-username merge: our new id is prepended and the concurrent device's id is kept
-        // within HISTORY; the other username's entry is carried over, not overwritten.
-        assertThat(entries.getValue(CloudAccountKey.of("ammar")))
-            .containsExactly(receipt.messageId, 900_002L)
-            .inOrder()
-        assertThat(entries.getValue(CloudAccountKey.of("other"))).containsExactly(900_003L)
-        assertThat(fixture.storage.current()!!.syncCode).isEqualTo(receipt.messageId)
-        assertThat(receipt.messageId).isNotEqualTo(oldSyncCode)
-    }
-
-    @Test
-    fun `persistent index contention fails explicitly and keeps the old sync code`() = runTest {
-        val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-        val oldSyncCode = fixture.storage.current()!!.syncCode
-        val documentsBefore = fixture.api.documents.keys.toSet()
-        var contention = 0
-        // Every index upload is answered by a fresh concurrent rotation (ids spaced far above
-        // anything allocateId can reach between attempts, so a hook seed never overwrites the
-        // index document it is meant to shadow).
-        fixture.api.onIndexUpload = {
-            contention += 1
-            val indexId = 910_000L + contention * 10_000L
-            val concurrentCode = 980_000L + contention * 10_000L
-            val body = WebIndexCodec.encode(
-                mapOf(
-                    CloudAccountKey.of("ammar") to listOf(concurrentCode),
-                    CloudAccountKey.of("other") to listOf(concurrentCode + 1L),
-                ),
-            )
-            fixture.api.documents[indexId] = FakeTelegramApi.Stored(
-                indexId,
-                "index.json",
-                "CLOUD_INDEX",
-                body,
-            )
-            fixture.api.files["file-$indexId"] = body
-            fixture.api.documents[concurrentCode] = FakeTelegramApi.Stored(
-                concurrentCode,
-                "backup_$concurrentCode.json",
-                "concurrent",
-                "{}",
-            )
-            fixture.api.pinnedMessageId = indexId
-        }
-
-        val result = fixture.backups.backupNow()
-        fixture.api.onIndexUpload = null
-
-        assertThat(result).isInstanceOf(CloudResult.Failure::class.java)
-        val failure = result as CloudResult.Failure
-        assertThat(failure.reason).isEqualTo(CloudFailure.SERVER)
-        assertThat(failure.message).isEqualTo(INDEX_CHANGED_MESSAGE)
-        assertThat(contention).isEqualTo(3)
-        assertThat(fixture.storage.current()!!.syncCode).isEqualTo(oldSyncCode)
-        // The uploaded backup document was deleted, as was each refused index upload: the only
-        // new documents are the concurrent device's own seeds.
-        val newIds = fixture.api.documents.keys - documentsBefore
-        assertThat(newIds).isNotEmpty()
-        assertThat(newIds.all { it >= 910_000L }).isTrue()
-        // Ours was never pinned over the concurrent rotation: the last concurrent index stands.
-        val pinnedId = fixture.api.pinnedMessageId
-        assertThat(pinnedId)
-            .isEqualTo(910_000L + 3 * 10_000L)
-        val entries = WebIndexCodec.decode(fixture.api.documents.getValue(pinnedId!!).body)
-        assertThat(entries.getValue(CloudAccountKey.of("ammar")))
-            .containsExactly(980_000L + 3 * 10_000L)
-        assertThat(entries.getValue(CloudAccountKey.of("other"))).isNotEmpty()
-    }
-
-    @Test
-    fun `restore in flight makes a backup refuse instead of overwriting`() = runTest {
-        val fixture = Fixture()
-        fixture.storage.save(testCloudSession(syncCode = 1))
-        fixture.api.documents[1] = FakeTelegramApi.Stored(1, "backup_1.json", "حساب", RESTORED_PAYLOAD)
-        val gate = CompletableDeferred<Unit>()
-        fixture.import.gate = gate
-
-        val restore = launch { fixture.backups.restore() }
-        runCurrent()
-        val result = fixture.backups.backupNow()
-
-        assertThat(result).isEqualTo(CloudResult.Failure(CloudFailure.RESTORE_IN_PROGRESS))
-        gate.complete(Unit)
-        restore.join()
-        assertThat(fixture.restoreCompleted).isTrue()
-    }
-
-    @Test
-    fun `a rate limit is retried after the stated delay`() = runTest {
-        val fixture = Fixture()
-        fixture.api.rateLimitOnce = 1
-
-        val result = fixture.accounts.register("ammar", "Secret123")
-
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        assertThat(fixture.api.calls.count { it.startsWith("sendDocument") }).isAtLeast(2)
-        assertThat(fixture.storage.current()).isNotNull()
-    }
-
-    @Test
-    fun `login rejects a wrong password and accepts the right one`() = runTest {
-        val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-        val session = fixture.storage.current()!!
+        fixture.storage.save(testCloudSession())
+        fixture.accounts.updateProfileImage("https://img")
+        assertThat(fixture.storage.current()!!.profileImage).isEqualTo("https://img")
         fixture.accounts.logout()
         assertThat(fixture.storage.current()).isNull()
-
-        val wrong = fixture.accounts.login("ammar", "Wrong123")
-        assertThat(wrong).isEqualTo(
-            CloudResult.Failure(CloudFailure.INVALID_CREDENTIALS, "كلمة المرور غير صحيحة"),
-        )
-
-        val right = fixture.accounts.login("ammar", "Secret123")
-        assertThat(right).isInstanceOf(CloudResult.Success::class.java)
-        // The backup document carries a blank avatar slot for an account with no picture. Login
-        // must not promote that default to an explicit clear: a fresh account has no avatar choice
-        // and uploads no tombstone.
-        val signedIn = fixture.storage.current()!!
-        assertThat(signedIn).isEqualTo(session)
-        assertThat(signedIn.profileImage).isNull()
-        assertThat(signedIn.profileImageSet).isFalse()
-    }
-
-    @Test
-    fun `login recovers from a stale sync code through the index`() = runTest {
-        val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-        val current = fixture.storage.current()!!
-
-        val result = fixture.accounts.login("ammar", "Secret123", syncCode = 999_999L)
-
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        assertThat((result as CloudResult.Success).value.syncCode).isEqualTo(current.syncCode)
-    }
-
-    @Test
-    fun `login refuses a document that names another account`() = runTest {
-        val fixture = Fixture()
-        // BUG-01: the sync code is a client-chosen message id, so a valid password plus someone
-        // else's code must not become a session for the typed name.
-        val sara = (fixture.accounts.register("sara", "Secret123") as CloudResult.Success).value
-        fixture.accounts.logout()
-
-        val result = fixture.accounts.login("ammar", "Secret123", syncCode = sara.syncCode)
-
-        assertThat((result as CloudResult.Failure).reason)
-            .isEqualTo(CloudFailure.INVALID_CREDENTIALS)
-        // The envelope AAD binds ciphertext to the typed username: another account's document
-        // cannot be opened as this user even with the same password.
-        assertThat(fixture.storage.current()).isNull()
-    }
-
-    @Test
-    fun `a legacy document hash is upgraded on the first sign-in`() = runTest {
-        val fixture = Fixture()
-        val legacy = WebPasswordHasher.hash("Secret123")
-        fixture.api.documents[1] = FakeTelegramApi.Stored(
-            1,
-            "backup_1.json",
-            "حساب",
-            """{"_profile":{"username":"ammar","passwordHash":"$legacy"}}""",
-        )
-
-        val result = fixture.accounts.login("ammar", "Secret123", syncCode = 1)
-
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val session = fixture.storage.current()!!
-        assertThat(CloudBackupCrypto.decodeKey(session.encryptionKey)).isNotNull()
-        // The migration is written back as an encrypted envelope; no plaintext digest remains.
-        val uploadedRaw = fixture.api.documents.values.last { it.caption != "CLOUD_INDEX" }.body
-        assertThat(CloudBackupCrypto.isEnvelope(uploadedRaw)).isTrue()
-        assertThat(uploadedRaw).doesNotContain(legacy)
-        assertThat(fixture.lastDocumentPayload()).doesNotContain("passwordHash")
-    }
-
-    @Test
-    fun `a failed restore never lets the hash upgrade overwrite the account document`() = runTest {
-        val fixture = Fixture()
-        val legacy = WebPasswordHasher.hash("Secret123")
-        fixture.api.documents[1] = FakeTelegramApi.Stored(
-            1,
-            "backup_1.json",
-            "حساب",
-            """{"_profile":{"username":"ammar","passwordHash":"$legacy"}}""",
-        )
-        // The document exists and is readable by the channel, but this build cannot apply it. The
-        // upload that writes the re-hashed profile would then carry this device's data instead of
-        // the account's — the one path where signing in could destroy the user's library.
-        fixture.import.failing = true
-        val documentsBefore = fixture.api.documents.keys.toSet()
-
-        val result = fixture.accounts.login("ammar", "Secret123", syncCode = 1)
-
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        // The session holds a real derived key; the encrypted migration lands on the next backup.
-        assertThat(CloudBackupCrypto.decodeKey(fixture.storage.current()!!.encryptionKey)).isNotNull()
-        assertThat(fixture.api.documents.keys).containsExactlyElementsIn(documentsBefore)
-    }
-
-    @Test
-    fun `legacy plaintext index and document are purged after encrypted migration`() = runTest {
-        val fixture = Fixture()
-        val legacy = WebPasswordHasher.hash("Secret123")
-        val legacyBody = """{"_profile":{"username":"ammar","passwordHash":"$legacy"},"theme":"dark"}"""
-        fixture.api.documents[1] = FakeTelegramApi.Stored(1, "backup_1.json", "حساب", legacyBody)
-        val indexBody = WebIndexCodec.encode(mapOf("ammar" to listOf(1L)))
-        fixture.api.documents[2] = FakeTelegramApi.Stored(2, "index.json", "CLOUD_INDEX", indexBody)
-        fixture.api.files["file-2"] = indexBody
-        fixture.api.pinnedMessageId = 2L
-
-        val result = fixture.accounts.login("ammar", "Secret123")
-
-        assertThat(result).isInstanceOf(CloudResult.Success::class.java)
-        val newCode = (result as CloudResult.Success).value.syncCode
-        assertThat(newCode).isNotEqualTo(1L)
-        assertThat(fixture.api.documents).doesNotContainKey(1L)
-        val entries = WebIndexCodec.decode(fixture.api.indexDocument()?.body)
-        assertThat(entries).containsKey(CloudAccountKey.of("ammar"))
-        assertThat(entries).doesNotContainKey("ammar")
-        val uploaded = fixture.api.documents.getValue(newCode).body
-        assertThat(CloudBackupCrypto.isEnvelope(uploaded)).isTrue()
-        assertThat(uploaded).doesNotContain(legacy)
-        assertThat(uploaded).doesNotContain("passwordHash")
-    }
-
-    @Test
-    fun `login requires a username`() = runTest {
-        val fixture = Fixture()
-
-        val result = fixture.accounts.login("   ", "Secret123", syncCode = 1)
-
-        assertThat(result).isEqualTo(
-            CloudResult.Failure(CloudFailure.INVALID_CREDENTIALS, "اسم المستخدم مطلوب"),
-        )
-    }
-
-    @Test
-    fun `a taken username is refused before any document is uploaded`() = runTest {
-        val fixture = Fixture()
-        fixture.accounts.register("ammar", "Secret123")
-        val uploadsBefore = fixture.api.calls.count { it.startsWith("sendDocument") }
-
-        val result = fixture.accounts.register("ammar", "Another1")
-
-        assertThat(result).isEqualTo(CloudResult.Failure(CloudFailure.USERNAME_TAKEN))
-        assertThat(fixture.api.calls.count { it.startsWith("sendDocument") }).isEqualTo(uploadsBefore)
+        assertThat(fixture.oauth.cleared).isTrue()
     }
 
     private class Fixture(
-        val api: FakeTelegramApi = FakeTelegramApi(),
+        val gateway: FakeDriveGateway = FakeDriveGateway(),
         val storage: FakeSessionStorage = FakeSessionStorage(),
-        val export: FakeWebExport = FakeWebExport(PAYLOAD),
+        val oauth: FakeOAuthClient = FakeOAuthClient(),
+        val profiles: FakeProfileHeaderStore = FakeProfileHeaderStore(),
+        val export: FakeWebExport = FakeWebExport(SAMPLE_PAYLOAD),
         val import: FakeWebImport = FakeWebImport(),
         val settings: SyncSettingsSource = FakeSyncSettings(),
     ) {
-        val gateway = TelegramGateway(api, api)
-        val index = CloudIndex(gateway)
-        val documents = CloudDocuments(gateway)
         val backups = CloudBackupRepositoryImpl(
             sessions = storage,
+            settings = settings,
             gateway = gateway,
-            index = index,
-            documents = documents,
+            profiles = profiles,
             exportRepository = export,
             importRepository = import,
-            settings = settings,
         )
         val accounts = CloudAccountRepositoryImpl(
             sessions = storage,
+            oauth = oauth,
             gateway = gateway,
-            index = index,
-            documents = documents,
             backups = backups,
+            profiles = profiles,
         )
 
-        val restoreCompleted: Boolean get() = import.imported.isNotEmpty()
-
-        /** Decrypts a stored document with the current session key; legacy plaintext returns as-is. */
-        suspend fun payloadOf(stored: FakeTelegramApi.Stored): String {
-            val session = storage.current()
-            val key = session?.let { CloudBackupCrypto.decodeKey(it.encryptionKey) }
-            return if (session != null && key != null) {
-                CloudBackupCrypto.open(stored.body, key, session.username) ?: stored.body
-            } else {
-                stored.body
-            }
+        suspend fun lastPayload(): String {
+            val session = storage.current()!!
+            val fileId = session.latestFileId!!
+            val raw = gateway.files.getValue(fileId).toString(Charsets.UTF_8)
+            val key = CloudBackupCrypto.decodeKey(session.encryptionKey)!!
+            return CloudBackupCrypto.open(raw, key)!!
         }
-
-        suspend fun lastDocumentPayload(): String =
-            payloadOf(api.documents.values.last { it.caption != "CLOUD_INDEX" })
-    }
-
-    private class FakeSyncSettings : SyncSettingsSource {
-        override suspend fun snapshot(): SyncSettings = SyncSettings(
-            theme = "dark",
-            titleLanguage = "ar",
-            posterLanguage = "en",
-        )
-    }
-
-    private companion object {
-        val PAYLOAD: String = buildJsonObject {
-            put(
-                "customTabs",
-                """[{"id":"l1","type":"list","tabName":"قائمتي","viewType":"cards","createdAt":1}]""",
-            )
-            put("customTabItems_l1", """["movie:603"]""")
-            put("personalRating_l1_movie:603", """{"rating":9,"reviewed":false,"liked":true}""")
-            put("theme", "dark")
-            put("animationsEnabled", "true")
-            put("personalRatingScale", "10")
-            put("titleLanguage", "ar")
-            put("notification_history", "[]")
-        }.toString()
-
-        val RESTORED_PAYLOAD: String = buildJsonObject {
-            put("customTabs", "[]")
-            put("theme", "light")
-            put("unlocked_badges", """["first_list"]""")
-            put("_profile", buildJsonObject { put("username", "ammar") })
-            put("personalRatingScale", "10")
-            put("animationsEnabled", "true")
-        }.toString()
     }
 }

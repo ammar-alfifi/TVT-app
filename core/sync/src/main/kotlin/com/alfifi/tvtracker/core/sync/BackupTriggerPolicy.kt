@@ -4,7 +4,7 @@ package com.alfifi.tvtracker.core.sync
  * When a write should become an upload.
  *
  * The five-second window is the web's own (`js/database.js:90-113`): dragging ten rows is ten
- * writes, and every one of them would be a Telegram request without it. The watched tables are
+ * writes, and every one of them would trigger a cloud upload without it. The watched tables are
  * exactly the ones the payload is built from — a table that is read but not watched would leave a
  * change unsaved until some other edit happened.
  */

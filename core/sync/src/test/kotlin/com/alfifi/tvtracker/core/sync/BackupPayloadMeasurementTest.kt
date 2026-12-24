@@ -8,31 +8,24 @@ import kotlinx.serialization.json.put
 import org.junit.Test
 
 /**
- * عد8: the size of one upload and the cost of building it, **recorded, never optimised here**.
- *
- * The payload is the app's versioned backup document (`docs/PLAN.md` §2): a smaller document bought
- * by dropping a key is data loss, so this test measures and does not change anything. The assertion
- * only guards the *measurement path* — one payload, one UTF-8 conversion, one upload — so a future
- * duplicate build shows up as a changed count.
+ * Recorded measurement of one upload: a heavy library is sealed compressed once and uploaded once,
+ * staying well under the 32MB backup cap. The assertion guards the measurement path, not a size.
  */
 class BackupPayloadMeasurementTest {
 
     @Test
-    fun `a two thousand title library uploads one document`() = runTest {
+    fun `a two thousand title library uploads one encrypted document`() = runTest {
         val payload = syntheticLibrary(titles = 2_000, lists = 300)
-        val api = FakeTelegramApi()
         val storage = FakeSessionStorage()
-        storage.save(testCloudSession(syncCode = 0))
-        val gateway = TelegramGateway(api, api)
-        val index = CloudIndex(gateway)
+        storage.save(testCloudSession())
+        val gateway = FakeDriveGateway()
         val backups = CloudBackupRepositoryImpl(
             sessions = storage,
+            settings = FixedSyncSettings(),
             gateway = gateway,
-            index = index,
-            documents = CloudDocuments(gateway),
+            profiles = FakeProfileHeaderStore(),
             exportRepository = FakeWebExport(payload),
             importRepository = FakeWebImport(),
-            settings = FixedSyncSettings(),
         )
 
         val started = System.nanoTime()
@@ -42,18 +35,15 @@ class BackupPayloadMeasurementTest {
         assertThat(result).isInstanceOf(CloudResult.Success::class.java)
         val receipt = (result as CloudResult.Success).value
         val expectedBytes = payload.toByteArray(Charsets.UTF_8).size
-
         println(
             "PROBE payload bytes=$expectedBytes wireBytes=${receipt.byteSize} receipt=$receipt " +
-                "build+upload(fake)+index=${elapsedMillis}ms",
+                "build+upload(fake)=${elapsedMillis}ms",
         )
-        // The receipt is the encrypted, compressed envelope actually uploaded, not the plaintext.
-        // It must stay positive and well under Telegram's 50MB document ceiling.
         assertThat(receipt.byteSize).isGreaterThan(0)
         assertThat(receipt.byteSize).isLessThan(8 * 1024 * 1024)
+        assertThat(gateway.metadata.values.count { it.appProperties?.get("tvtRole") == "backup" }).isEqualTo(1)
     }
 
-    /** The shape `WebExportRepositoryImpl` writes, at a size a heavy user reaches. */
     private fun syntheticLibrary(titles: Int, lists: Int): String = buildJsonObject {
         put(
             "customTabs",

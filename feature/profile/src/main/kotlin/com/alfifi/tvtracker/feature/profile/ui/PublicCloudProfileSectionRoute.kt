@@ -12,7 +12,7 @@ import com.alfifi.tvtracker.feature.profile.PublicProfileViewModel
 /** One shelf of a live public profile on its own screen, under the owner's header. */
 @Composable
 fun PublicCloudProfileSectionRoute(
-    username: String,
+    fileId: String,
     token: String,
     sectionKey: String,
     onBack: () -> Unit,
@@ -21,7 +21,7 @@ fun PublicCloudProfileSectionRoute(
     onPersonClick: (Long) -> Unit = {},
     viewModel: PublicProfileViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(username, token) { viewModel.loadLive(username, token) }
+    LaunchedEffect(fileId, token) { viewModel.loadLive(fileId, token) }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 

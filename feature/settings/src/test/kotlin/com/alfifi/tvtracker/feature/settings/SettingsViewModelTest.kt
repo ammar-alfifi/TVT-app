@@ -126,7 +126,7 @@ class SettingsViewModelTest {
     @Test
     fun `a successful backup clears busy and reports it`() = runTest(testDispatcher) {
         backups.gate = CompletableDeferred()
-        backups.backupResult = CloudResult.Success(BackupReceipt(messageId = 7L, byteSize = 2048, syncedAt = 100L))
+        backups.backupResult = CloudResult.Success(BackupReceipt(fileId = "file-7", byteSize = 2048, syncedAt = 100L))
         val viewModel = viewModel()
 
         viewModel.backupNow()
@@ -344,32 +344,53 @@ class SettingsViewModelTest {
         assertThat(languageStore.updates.value).isEmpty()
     }
 
+    @Test
+    fun `delete drive backups reports success and failure`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        accounts.deleteResult = CloudResult.Success(Unit)
+
+        viewModel.deleteDriveBackups()
+
+        assertThat(accounts.deleteCalls).isEqualTo(1)
+        assertThat(viewModel.awaitState { it.message == SettingsMessage.Deleted }.busy).isFalse()
+        accounts.deleteResult = CloudResult.Failure(CloudFailure.NETWORK)
+        accounts.session.value = SESSION
+        viewModel.deleteDriveBackups()
+        assertThat(viewModel.awaitState { it.message == SettingsMessage.Failed }.busy).isFalse()
+    }
+
     private class FakeAccounts : CloudAccountRepository {
 
         override val session = MutableStateFlow<CloudSession?>(SESSION)
         var loggedOut = false
 
-        override suspend fun register(username: String, password: String): CloudResult<CloudSession> =
-            CloudResult.Failure(CloudFailure.SERVER)
+        var deleteResult: CloudResult<Unit> = CloudResult.Success(Unit)
+        var deleteCalls = 0
 
-        override suspend fun login(
-            username: String,
-            password: String,
-            syncCode: Long?,
-        ): CloudResult<CloudSession> = CloudResult.Failure(CloudFailure.SERVER)
+        override suspend fun startGoogleAuthorization(): CloudResult<String> =
+            CloudResult.Failure(CloudFailure.OAUTH_UNAVAILABLE)
+
+        override suspend fun completeGoogleAuthorization(callbackUri: String): CloudResult<CloudSession> =
+            CloudResult.Failure(CloudFailure.OAUTH_CANCELLED)
+
+        override suspend fun setupPassphrase(passphrase: String, displayName: String): CloudResult<CloudSession> =
+            CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+
+        override suspend fun restoreWithPassphrase(passphrase: String): CloudResult<CloudSession> =
+            CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
         override suspend fun logout() {
             loggedOut = true
             session.value = null
         }
 
+        override suspend fun deleteDriveBackups(): CloudResult<Unit> {
+            deleteCalls++
+            if (deleteResult is CloudResult.Success) session.value = null
+            return deleteResult
+        }
+
         override suspend fun updateProfileImage(imageUrl: String?) = Unit
-
-        override suspend fun recoverSyncCode(username: String): CloudResult<Long> =
-            CloudResult.Failure(CloudFailure.NOT_FOUND)
-
-        override suspend fun isUsernameTaken(username: String): CloudResult<Boolean> =
-            CloudResult.Success(false)
     }
 
     private class FakeBackups : CloudBackupRepository {
@@ -419,7 +440,7 @@ class SettingsViewModelTest {
             CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
         override suspend fun fetchPublicDocument(
-            username: String,
+            fileId: String,
             token: String,
         ): CloudResult<PublicProfileDocument> =
             CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
@@ -472,6 +493,15 @@ class SettingsViewModelTest {
 
     private companion object {
         const val POLL_INTERVAL_MILLIS = 50L
-        val SESSION = CloudSession(username = "ammar", encryptionKey = "hash", syncCode = 175L)
+        val SESSION = CloudSession(
+            accountLabel = "ammar@example.com",
+            accountBinding = "binding-ammar",
+            displayName = "ammar",
+            encryptionKey = "key",
+            keySalt = "salt",
+            iterations = 1_000,
+            backupId = "backup-1",
+            refreshToken = "refresh-1",
+        )
     }
 }

@@ -92,6 +92,8 @@
 
     <!-- Editor -->
     <string name="profile_edit_title">تعديل الملف الشخصي</string>
+    <string name="profile_edit_name">اسم العرض</string>
+    <string name="profile_edit_name_hint">يظهر في ملفك الشخصي وروابط المشاركة، دون بريدك.</string>
     <string name="profile_edit_image">رابط الصورة</string>
     <string name="profile_edit_image_hint">أدخل رابط الصورة (اختياري)</string>
     <string name="profile_edit_save">حفظ</string>
@@ -104,10 +106,10 @@
     <string name="profile_edit_image_failed">تعذّرت قراءة الصورة. اختر صورة أخرى.</string>
     <string name="profile_edit_image_too_large">الصورة أكبر من الحد المسموح. اختر صورة أصغر.</string>
     <string name="profile_edit_save_failed">تعذّر حفظ الصورة. حاول مرة أخرى.</string>
-    <string name="profile_edit_cloud_linked">ستُحفظ على جهازك وتُرفع تلقائياً إلى الحساب السحابي.</string>
+    <string name="profile_edit_cloud_linked">ستُحفظ على جهازك وتُرفع تلقائياً إلى Google Drive.</string>
     <string name="profile_edit_cloud_local">ستُحفظ الصورة على هذا الجهاز.</string>
     <string name="profile_save_success">حُفظت صورة الملف الشخصي.</string>
-    <string name="profile_save_cloud_failed">حُفظت الصورة على جهازك، وتعذّر رفعها إلى الحساب. حاول حفظها لاحقاً.</string>
+    <string name="profile_save_cloud_failed">حُفظت الصورة على جهازك، وتعذّر رفعها إلى Google Drive. حاول حفظها لاحقاً.</string>
 
     <!-- Share -->
     <string name="share_title">مشاركة الملف الشخصي</string>
@@ -204,8 +206,9 @@
     <string name="public_profile_row_minutes">%1$s د</string>
     <string name="public_profile_imdb_desc">تقييم IMDb %1$s</string>
     <string name="profile_cloud_title">النسخة الاحتياطية</string>
-    <string name="profile_cloud_linked">مرتبطة باسم %1$s</string>
-    <string name="profile_cloud_unlinked">غير مرتبطة. احفظ نسخة على تيليغرام</string>
+    <string name="profile_cloud_linked">مرتبط بـ%1$s</string>
+    <string name="profile_cloud_linked_google">مرتبط بـGoogle Drive</string>
+    <string name="profile_cloud_unlinked">غير مرتبط. احفظ نسخة على Google Drive</string>
     <string name="profile_settings">الإعدادات</string>
     <string name="profile_guest">زائر</string>
 

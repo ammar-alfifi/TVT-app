@@ -25,7 +25,7 @@ enum class ListImageKind {
 
 /**
  * A typed reference to one list item. [itemKey] follows the web's exact key rules so a Stage 7
- * Telegram sync passes lists between web and app without translation (MODIFICATIONS §2.1).
+ * Backup payloads pass lists between clients without translation (MODIFICATIONS §2.1).
  */
 sealed interface ListItemRef {
 

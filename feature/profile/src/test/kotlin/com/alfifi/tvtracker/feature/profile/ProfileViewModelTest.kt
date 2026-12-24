@@ -53,25 +53,31 @@ class ProfileViewModelTest {
     }
 
     @Test
-    fun `the display name follows the cloud session`() = runTest(testDispatcher) {
+    fun `the display name follows the editable local profile`() = runTest(testDispatcher) {
         val viewModel = viewModel()
         assertThat(viewModel.uiState.value.displayName).isEqualTo("زائر")
 
-        accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
+        profiles.profile.value = UserProfile(displayName = "أمّار")
 
         assertThat(viewModel.uiState.value.displayName).isEqualTo("أمّار")
+    }
+
+    @Test
+    fun `the cloud linked flag follows a configured session`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        assertThat(viewModel.uiState.value.cloudLinked).isFalse()
+
+        accounts.session.value = session()
+
+        assertThat(viewModel.uiState.value.cloudLinked).isTrue()
+        assertThat(viewModel.uiState.value.cloudAccountLabel).isEqualTo("ammar@example.com")
     }
 
     @Test
     fun `the cloud avatar source follows the session`() = runTest(testDispatcher) {
         val viewModel = viewModel()
 
-        accounts.session.value = CloudSession(
-            username = "أمّار",
-            encryptionKey = "hash",
-            syncCode = 1L,
-            profileImage = "data:image/png;base64,AA",
-        )
+        accounts.session.value = session(profileImage = "data:image/png;base64,AA")
 
         assertThat(viewModel.uiState.value.cloudProfileImage).isEqualTo("data:image/png;base64,AA")
     }
@@ -105,7 +111,7 @@ class ProfileViewModelTest {
 
     @Test
     fun `a signed-in save uploads the updated avatar immediately`() = runTest(testDispatcher) {
-        accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
+        accounts.session.value = session()
         val viewModel = viewModel()
 
         viewModel.onSaveProfile(imageUrl = "https://i")
@@ -117,7 +123,7 @@ class ProfileViewModelTest {
 
     @Test
     fun `a cloud upload failure leaves the local save successful and visible`() = runTest(testDispatcher) {
-        accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
+        accounts.session.value = session()
         backups.result = CloudResult.Failure(CloudFailure.NETWORK)
         val viewModel = viewModel()
 
@@ -131,7 +137,7 @@ class ProfileViewModelTest {
 
     @Test
     fun `a local save failure does not overwrite the cloud avatar`() = runTest(testDispatcher) {
-        accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
+        accounts.session.value = session()
         profiles.saveFailure = IllegalStateException("disk full")
         val viewModel = viewModel()
 
@@ -146,7 +152,7 @@ class ProfileViewModelTest {
     @Test
     fun `a session read failure during save clears the spinner and marks the cloud sync`() =
         runTest(testDispatcher) {
-            accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
+            accounts.session.value = session()
             val viewModel = viewModel()
             accounts.sessionFailure = IllegalStateException("session read failed")
 
@@ -161,7 +167,7 @@ class ProfileViewModelTest {
 
     @Test
     fun `a backup that throws is reported as a cloud sync failure`() = runTest(testDispatcher) {
-        accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
+        accounts.session.value = session()
         backups.failure = IllegalStateException("upload crashed")
         val viewModel = viewModel()
 
@@ -175,9 +181,9 @@ class ProfileViewModelTest {
     }
 
     @Test
-    fun `prepareShare delegates with the account name and the asked scope`() = runTest(testDispatcher) {
+    fun `prepareShare delegates with the display name and the asked scope`() = runTest(testDispatcher) {
         profiles.link = "https://shownow.pages.dev/profile?data=xyz"
-        accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
+        profiles.profile.value = UserProfile(displayName = "أمّار")
         val viewModel = viewModel()
 
         val prepared = viewModel.prepareShare(ProfileShareScope.NO_LISTS)
@@ -209,8 +215,8 @@ class ProfileViewModelTest {
     @Test
     fun `a stats stream failing after emitting keeps the loaded profile and other sections`() =
         runTest(testDispatcher) {
-            accounts.session.value = CloudSession(username = "أمّار", encryptionKey = "hash", syncCode = 1L)
-            profiles.profile.value = UserProfile(imageUrl = "https://i")
+            accounts.session.value = session()
+            profiles.profile.value = UserProfile(displayName = "أمّار", imageUrl = "https://i")
             profiles.stats.value = ProfileStats(watched = 5, rated = 3)
             profiles.dashboard.value = ProfileDashboard(watchMinutes = 150)
             profiles.statsFailureAfterEmit = IllegalStateException("stats read failed mid-stream")
@@ -273,7 +279,7 @@ class ProfileViewModelTest {
 private class FakeCloudBackupRepository : CloudBackupRepository {
     override val lastBackupAt: Flow<Long?> = MutableStateFlow(null)
     var calls = 0
-    var result: CloudResult<BackupReceipt> = CloudResult.Success(BackupReceipt(1, 1, 1))
+    var result: CloudResult<BackupReceipt> = CloudResult.Success(BackupReceipt("file-1", 1, 1))
 
     /** Set to make [backupNow] throw instead of answering, the way a repository bug would. */
     var failure: Exception? = null
@@ -309,8 +315,20 @@ private class FakeCloudBackupRepository : CloudBackupRepository {
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
     override suspend fun fetchPublicDocument(
-        username: String,
+        fileId: String,
         token: String,
     ): CloudResult<PublicProfileDocument> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 }
+
+private fun session(profileImage: String? = null) = CloudSession(
+    accountLabel = "ammar@example.com",
+    accountBinding = "binding-1",
+    displayName = "أمّار",
+    encryptionKey = "key",
+    keySalt = "salt",
+    iterations = 1_000,
+    backupId = "backup-1",
+    refreshToken = "refresh-1",
+    profileImage = profileImage,
+)

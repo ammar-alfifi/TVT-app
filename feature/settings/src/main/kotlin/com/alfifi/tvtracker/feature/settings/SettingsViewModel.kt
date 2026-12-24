@@ -130,6 +130,13 @@ class SettingsViewModel @Inject constructor(
         finish(null)
     }
 
+    fun deleteDriveBackups() = perform {
+        when (accounts.deleteDriveBackups()) {
+            is CloudResult.Success -> finish(SettingsMessage.Deleted)
+            is CloudResult.Failure -> finish(SettingsMessage.Failed)
+        }
+    }
+
     fun exportJson(onPayload: (String) -> Unit) = perform {
         val payload = exporter.exportBackup()
         if (payload == null) {

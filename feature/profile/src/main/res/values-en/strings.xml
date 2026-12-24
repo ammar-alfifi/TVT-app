@@ -88,6 +88,8 @@
 
     <!-- Editor -->
     <string name="profile_edit_title">Edit profile</string>
+    <string name="profile_edit_name">Display name</string>
+    <string name="profile_edit_name_hint">Shown on your profile and share links, never your email.</string>
     <string name="profile_edit_image">Image URL</string>
     <string name="profile_edit_image_hint">https://… (optional)</string>
     <string name="profile_edit_save">Save</string>
@@ -100,10 +102,10 @@
     <string name="profile_edit_image_failed">Could not read the picture. Choose another one.</string>
     <string name="profile_edit_image_too_large">The picture is too large. Choose a smaller one.</string>
     <string name="profile_edit_save_failed">Could not save the picture. Try again.</string>
-    <string name="profile_edit_cloud_linked">It will be saved on your device and uploaded to your cloud account automatically.</string>
+    <string name="profile_edit_cloud_linked">It will be saved on your device and uploaded to Google Drive automatically.</string>
     <string name="profile_edit_cloud_local">The picture will be saved on this device.</string>
     <string name="profile_save_success">Profile picture saved.</string>
-    <string name="profile_save_cloud_failed">The picture was saved locally, but the account upload failed. Try saving it again later.</string>
+    <string name="profile_save_cloud_failed">The picture was saved locally, but the upload to Google Drive failed. Try saving it again later.</string>
 
     <!-- Share -->
     <string name="share_title">Share profile</string>
@@ -188,8 +190,9 @@
     <string name="public_profile_row_minutes">%1$s min</string>
     <string name="public_profile_imdb_desc">IMDb rating %1$s</string>
     <string name="profile_cloud_title">Backup</string>
-    <string name="profile_cloud_linked">Linked as %1$s</string>
-    <string name="profile_cloud_unlinked">Not linked. Back up to Telegram</string>
+    <string name="profile_cloud_linked">Connected to %1$s</string>
+    <string name="profile_cloud_linked_google">Connected to Google Drive</string>
+    <string name="profile_cloud_unlinked">Not connected. Back up to Google Drive</string>
     <string name="profile_settings">Settings</string>
     <string name="profile_guest">Guest</string>
 

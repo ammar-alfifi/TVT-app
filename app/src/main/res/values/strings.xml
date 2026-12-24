@@ -28,6 +28,7 @@
     <!-- Incoming share links that could not be opened -->
     <string name="deep_link_invalid">تعذّر فتح هذا الرابط في التطبيق.</string>
     <string name="deep_link_too_large">هذا الرابط كبير جداً.</string>
-    <string name="deep_link_incomplete_cloud_profile">رابط الملف الشخصي هذا ناقص.</string>
+    <string name="deep_link_incomplete_share">رابط الملف الشخصي هذا ناقص.</string>
+    <string name="deep_link_legacy_cloud">روابط الحساب القديمة لم تعد تعمل. اطلب من صاحب الملف رابطاً جديداً من Google Drive.</string>
     <string name="deep_link_legacy_list">روابط القوائم القديمة لم تعد تعمل. اطلب من صاحب القائمة رابطاً حياً جديداً.</string>
 </resources>

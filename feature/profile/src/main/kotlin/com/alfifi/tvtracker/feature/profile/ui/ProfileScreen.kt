@@ -230,7 +230,8 @@ private fun LazyListScope.identityItems(
     }
     item(key = "cloud") {
         CloudAccountCard(
-            username = state.cloudUsername,
+            linked = state.cloudLinked,
+            accountLabel = state.cloudAccountLabel,
             onClick = actions.onOpenCloud,
             modifier = Modifier.padding(horizontal = 20.dp),
         )

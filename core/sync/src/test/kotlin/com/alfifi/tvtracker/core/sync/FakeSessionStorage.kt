@@ -14,6 +14,9 @@ class FakeSessionStorage : SessionStorage {
     var pending: String? = null
         private set
 
+    var legacyMarkedLoggedOut = false
+        private set
+
     override val session: Flow<CloudSession?> = state
 
     override val lastBackupAt: Flow<Long?> = backedUpAt
@@ -21,21 +24,39 @@ class FakeSessionStorage : SessionStorage {
     override suspend fun current(): CloudSession? = state.value
 
     override suspend fun save(session: CloudSession) {
-        // Mirrors the store: the upload stamp belongs to the account that produced it.
-        if (state.value?.username != session.username) backedUpAt.value = null
+        if (state.value?.accountBinding != session.accountBinding) {
+            backedUpAt.value = null
+            pending = null
+        }
         state.value = session
     }
 
     override suspend fun updateProfileImage(imageUrl: String?) {
-        state.value = state.value?.copy(
+        val current = state.value ?: return
+        if (current.refreshToken.isBlank()) return
+        state.value = current.copy(
             profileImage = imageUrl?.trim().orEmpty(),
-            // Mirrors the store: the key is always written for a signed-in session, "" included.
             profileImageSet = true,
         )
     }
 
-    override suspend fun updateSyncCode(syncCode: Long) {
-        state.value = state.value?.copy(syncCode = syncCode)
+    override suspend fun updateDriveState(
+        backupsFolderId: String,
+        sharesFolderId: String,
+        latestFileId: String?,
+        refreshToken: String?,
+    ) {
+        val current = state.value ?: return
+        state.value = current.copy(
+            backupsFolderId = backupsFolderId,
+            sharesFolderId = sharesFolderId,
+            latestFileId = latestFileId,
+            refreshToken = refreshToken ?: current.refreshToken,
+        )
+    }
+
+    override suspend fun markLegacySessionLoggedOut() {
+        legacyMarkedLoggedOut = true
     }
 
     override suspend fun markBackedUp(at: Long) {

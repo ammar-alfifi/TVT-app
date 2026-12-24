@@ -15,6 +15,7 @@ import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.model.DEFAULT_PROFILE_NAME
 import com.alfifi.tvtracker.core.domain.model.GenreTaste
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.PersonTaste
@@ -345,9 +346,12 @@ class ProfileRepositoryImpl @Inject constructor(
     override suspend fun updateProfile(imageUrl: String?) =
         profileStore.setProfile(imageUrl)
 
+    override suspend fun updateDisplayName(displayName: String) =
+        profileStore.setDisplayName(displayName)
+
     /**
      * A signed-in account shares its document — ratings and liked titles, plus the lists unless
-     * [scope] says otherwise — through the web's `?cloudProfile=…&token=…` link. The dated
+     * [scope] says otherwise — through the `/share?file=…&token=…` link. The dated
      * self-contained card is the fallback for guests and for a failed upload, so sharing never
      * dead-ends; the result names the form taken so the UI can say which one it handed out.
      */
@@ -381,10 +385,10 @@ class ProfileRepositoryImpl @Inject constructor(
      * hides (the web's `nolists` cut, applied before parsing) and counting what it allows.
      */
     override suspend fun fetchSharedCloudProfile(
-        username: String,
+        fileId: String,
         token: String,
     ): CloudResult<SharedCloudProfile> {
-        val document = when (val fetched = cloudBackup.fetchPublicDocument(username, token)) {
+        val document = when (val fetched = cloudBackup.fetchPublicDocument(fileId, token)) {
             is CloudResult.Success -> fetched.value
             is CloudResult.Failure -> return fetched
         }
@@ -397,7 +401,7 @@ class ProfileRepositoryImpl @Inject constructor(
         } else {
             val profile = backup.raw[KEY_PROFILE] as? JsonObject
             val displayName = (profile?.get("username") as? JsonPrimitive)
-                ?.content?.takeIf { it.isNotBlank() } ?: username
+                ?.content?.takeIf { it.isNotBlank() } ?: DEFAULT_PROFILE_NAME
             val shared = SharedCloudProfileMapper.map(backup, document, displayName, text)
             if (shared.listScoped && shared.lists.isEmpty()) {
                 CloudResult.Failure(CloudFailure.NOT_FOUND, "القائمة لم تعد موجودة")
@@ -413,12 +417,12 @@ class ProfileRepositoryImpl @Inject constructor(
      * import engine applies it, so a token only ever imports what it reveals.
      */
     override suspend fun importSharedCloudList(
-        username: String,
+        fileId: String,
         token: String,
         listName: String,
         listId: String?,
     ): WebImportReport? {
-        val document = (cloudBackup.fetchPublicDocument(username, token) as? CloudResult.Success)?.value
+        val document = (cloudBackup.fetchPublicDocument(fileId, token) as? CloudResult.Success)?.value
         val payload = document
             ?.takeUnless { document -> document.noLists }
             ?.let { document -> SharedDocumentScope.onlyList(document.text, listName, listId) }

@@ -55,7 +55,7 @@
 
     <!-- Cloud -->
     <string name="settings_cloud">Account</string>
-    <string name="settings_cloud_linked">Linked as %1$s</string>
+    <string name="settings_cloud_linked">Connected to %1$s</string>
     <string name="settings_cloud_unlinked">Not linked</string>
     <string name="settings_cloud_last_backup">Last backup: %1$s</string>
     <string name="settings_cloud_never">No backup yet</string>
@@ -66,6 +66,9 @@
     <string name="settings_restore_confirm_title">Confirm restore</string>
     <string name="settings_restore_confirm_body">The data on this device will be replaced with the current backup copy. Changes that have not been backed up yet will be lost.</string>
     <string name="settings_sign_out">Sign out</string>
+    <string name="settings_delete_backups">Delete my Google Drive backups</string>
+    <string name="settings_delete_confirm_title">Delete Google Drive backups?</string>
+    <string name="settings_delete_confirm_body">The backup and share folders and files created by the app will be deleted from your account; this device keeps its data. This cannot be undone.</string>
 
     <!-- Data -->
     <string name="settings_data">Data</string>
@@ -88,4 +91,5 @@
     <string name="settings_backed_up">Backup saved.</string>
     <string name="settings_restored">Restored %1$d lists and %2$d items.</string>
     <string name="settings_failed">That did not finish. Try again.</string>
+    <string name="settings_deleted">Your Google Drive backups were deleted.</string>
 </resources>

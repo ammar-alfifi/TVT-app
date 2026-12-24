@@ -3,12 +3,12 @@ package com.alfifi.tvtracker.core.domain
 /**
  * The one link format the app hands out.
  *
- * Every link is a normal web URL on the site that already serves the web build, so a tap opens the
- * app where it is installed (Android App Links, verified through
+ * Every link is a normal web URL on the site that serves the app's public pages, so a tap opens
+ * the app where it is installed (Android App Links verified through
  * `https://shownow.pages.dev/.well-known/assetlinks.json`) and the matching web page otherwise.
  *
  * The host and the paths must stay in sync with the `https` intent-filter in
- * `app/src/main/AndroidManifest.xml` and with the pages of the web build.
+ * `app/src/main/AndroidManifest.xml`.
  */
 object AppLinks {
 
@@ -19,19 +19,18 @@ object AppLinks {
     fun details(mediaType: String, mediaId: Long): String =
         BASE_URL + "/details?type=" + encode(mediaType) + "&id=" + mediaId
 
-    /** `…/person?id=NN` — the person's works, redirected to the web's `browse.html?personId=NN`. */
+    /** `…/person?id=NN` — the person's works. */
     fun person(personId: Long): String = BASE_URL + "/person?id=" + personId
 
     /** `…/profile?data=<url-safe base64 payload>`. */
     fun profile(payload: String): String = BASE_URL + "/profile?data=" + percentEncodePayload(payload)
 
     /**
-     * `…/?cloudProfile=<name>&token=<uuid>` — the web's shared-profile link: the site renders the
-     * whole account document (ratings, liked titles, lists), so it is the form used whenever the
-     * user is signed in to a cloud account.
+     * `…/share?file=<drive file id>&token=<secret capability>` — a public encrypted share file
+     * in the owner's `TVT Shares` folder. No account name or email rides in the link.
      */
-    fun cloudProfile(username: String, token: String): String =
-        BASE_URL + "/?cloudProfile=" + encode(username) + "&token=" + encode(token)
+    fun share(fileId: String, token: String): String =
+        BASE_URL + "/share?file=" + encode(fileId) + "&token=" + encode(token)
 
     private fun percentEncodePayload(payload: String): String = payload
         .replace("%", "%25")
@@ -42,7 +41,7 @@ object AppLinks {
     /** The inbox. */
     fun notifications(): String = BASE_URL + "/notifications"
 
-    /** Percent-encodes a query value; the usernames here are Arabic, so `+` becomes `%20`. */
+    /** Percent-encodes a query value; `+` becomes `%20`. */
     private fun encode(value: String): String =
         java.net.URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
 }

@@ -21,6 +21,8 @@ sealed interface SettingsMessage {
 
     data class Restored(val lists: Int, val items: Int) : SettingsMessage
 
+    data object Deleted : SettingsMessage
+
     data object Failed : SettingsMessage
 }
 
@@ -32,5 +34,5 @@ data class SettingsUiState(
     val busy: Boolean = false,
     val message: SettingsMessage? = null,
 ) {
-    val linked: Boolean get() = session != null
+    val linked: Boolean get() = session?.isConfigured == true
 }

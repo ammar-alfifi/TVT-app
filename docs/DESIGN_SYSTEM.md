@@ -14,7 +14,7 @@
 | الألوان | KMPalette (`com.zaki.dynamic`) عبر `core/ui/theme/Theme.kt` | كل أدوار Material 3: `primary`, `surface*`, `outline*`, `error*` … |
 | الخطوط | `core/ui/theme/Type.kt` — IBM Plex Sans Arabic مرفق | 15 نمطًا؛ ارتفاع سطر أعلى من Material، و`letterSpacing = 0` |
 | الحواف | `core/ui/theme/Shape.kt` — `AppShapes` | 4 / 8 / 12 / 16 / 28 |
-| المسافات | `core/ui/theme/TvSpacing.kt` | `xxs 4` · `xs 8` · `sm 12` · `md 16` · `lg 24` · `xl 32` + `FabClearance` |
+| المسافات | `core/ui/theme/TvSpacing.kt` | `xxs 4` · `xs 8` · `sm 12` · `md 16` · `lg 24` · `xl 32` + `touchTarget 48` + `FabClearance 96` |
 | ألوان المنتج الثابتة | `core/ui/theme/MediaPalette.kt` | تدرّج التقييم السباعي |
 
 **قاعدة الألوان:** لا `Color(0x…)` في `feature:*`. الاستثناءان اثنان فقط، وكلاهما مبرَّر بالمستند لا بالذوق:

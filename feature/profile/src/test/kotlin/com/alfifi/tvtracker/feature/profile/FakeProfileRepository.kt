@@ -71,6 +71,14 @@ internal class FakeProfileRepository : ProfileRepository {
         saved += imageUrl
     }
 
+    val savedNames = mutableListOf<String>()
+
+    override suspend fun updateDisplayName(displayName: String) {
+        saveFailure?.let { throw it }
+        savedNames += displayName
+        profile.value = profile.value.copy(displayName = displayName)
+    }
+
     override suspend fun prepareShare(name: String, scope: ProfileShareScope): PreparedProfileShare {
         sharedName = name
         sharedScope = scope
@@ -91,10 +99,10 @@ internal class FakeProfileRepository : ProfileRepository {
     override fun decodeShareLink(data: String): ProfileShare? = decoded
 
     override suspend fun fetchSharedCloudProfile(
-        username: String,
+        fileId: String,
         token: String,
     ): CloudResult<SharedCloudProfile> {
-        fetchedCloudUsername = username
+        fetchedCloudUsername = fileId
         fetchedCloudToken = token
         fetchCloudCount += 1
         return sharedCloud
@@ -104,7 +112,7 @@ internal class FakeProfileRepository : ProfileRepository {
     var importReport: WebImportReport? = null
 
     override suspend fun importSharedCloudList(
-        username: String,
+        fileId: String,
         token: String,
         listName: String,
         listId: String?,

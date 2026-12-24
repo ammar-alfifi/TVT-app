@@ -93,7 +93,7 @@ class PublicProfileViewModelTest {
     fun `loadLive publishes the fetched profile with its shelves`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
-                username = "ammar",
+                displayName = "ammar",
                 ratedCount = 3,
                 likedCount = 1,
                 watchlistCount = 2,
@@ -105,7 +105,7 @@ class PublicProfileViewModelTest {
             ),
         )
 
-        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("file-1", "token-1")
 
         val profile = viewModel.uiState.value.loadedOrNull
         assertThat(profile?.name).isEqualTo("ammar")
@@ -120,7 +120,7 @@ class PublicProfileViewModelTest {
             profile?.sections?.filterIsInstance<PublicProfileSection.Lists>()
                 ?.single()?.lists?.single()?.name,
         ).isEqualTo("قائمتي")
-        assertThat(profiles.fetchedCloudUsername).isEqualTo("ammar")
+        assertThat(profiles.fetchedCloudUsername).isEqualTo("file-1")
         assertThat(profiles.fetchedCloudToken).isEqualTo("token-1")
     }
 
@@ -128,7 +128,7 @@ class PublicProfileViewModelTest {
     fun `loadLive enriches shelf items with their tmdb titles and posters`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
-                username = "ammar",
+                displayName = "ammar",
                 ratedCount = 1,
                 likedCount = 1,
                 watchlistCount = 0,
@@ -147,7 +147,7 @@ class PublicProfileViewModelTest {
         details.put("movie", 603, "المصفوفة", "/f89.jpg", "1999-03-31")
         details.put("tv", 1396, "بوابة النجوم", "/stargate.jpg", "1997-07-27")
 
-        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("file-1", "token-1")
 
         val profile = viewModel.uiState.value.loadedOrNull
         assertThat(profile?.imageUrl).isEqualTo("data:image/jpeg;base64,AAAA")
@@ -165,7 +165,7 @@ class PublicProfileViewModelTest {
     fun `enrichment fills the wide row fields for every key of the work`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
-                username = "ammar",
+                displayName = "ammar",
                 ratedCount = 0,
                 likedCount = 2,
                 watchlistCount = 0,
@@ -192,7 +192,7 @@ class PublicProfileViewModelTest {
             runtimeMinutes = 44,
         )
 
-        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("file-1", "token-1")
 
         val profile = viewModel.uiState.value.loadedOrNull
         val liked = profile?.titles("liked")?.single()
@@ -219,7 +219,7 @@ class PublicProfileViewModelTest {
     fun `episodes and seasons draw as their own rows with their own ratings`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
-                username = "ammar",
+                displayName = "ammar",
                 ratedCount = 0,
                 likedCount = 3,
                 watchlistCount = 0,
@@ -233,7 +233,7 @@ class PublicProfileViewModelTest {
             ),
         )
 
-        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("file-1", "token-1")
 
         val liked = viewModel.uiState.value.loadedOrNull?.titles("liked")
         assertThat(liked?.map { it.key }).containsExactly(
@@ -278,7 +278,7 @@ class PublicProfileViewModelTest {
     fun `episode and season items enrich from their season`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
-                username = "ammar",
+                displayName = "ammar",
                 ratedCount = 0,
                 likedCount = 1,
                 watchlistCount = 0,
@@ -306,7 +306,7 @@ class PublicProfileViewModelTest {
         )
         seedSeason5()
 
-        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("file-1", "token-1")
 
         val profile = viewModel.uiState.value.loadedOrNull
         val episode = profile?.titles("liked")?.single()
@@ -331,7 +331,7 @@ class PublicProfileViewModelTest {
     fun `a title tmdb cannot answer keeps its openable key card`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
-                username = "ammar",
+                displayName = "ammar",
                 ratedCount = 0,
                 likedCount = 1,
                 watchlistCount = 0,
@@ -341,7 +341,7 @@ class PublicProfileViewModelTest {
             ),
         )
 
-        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("file-1", "token-1")
 
         val profile = viewModel.uiState.value.loadedOrNull
         assertThat(profile?.titles("liked")?.single()?.key).isEqualTo("movie:999999")
@@ -354,7 +354,7 @@ class PublicProfileViewModelTest {
     fun `a network failure is retryable, not invalid`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Failure(CloudFailure.NETWORK)
 
-        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("file-1", "token-1")
 
         assertThat(viewModel.uiState.value).isEqualTo(PublicProfileUiState.Retryable)
         assertThat(profiles.fetchCloudCount).isEqualTo(1)
@@ -363,12 +363,12 @@ class PublicProfileViewModelTest {
     @Test
     fun `retry refetches with the same credentials after a healable failure`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Failure(CloudFailure.SERVER)
-        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("file-1", "token-1")
         assertThat(viewModel.uiState.value).isEqualTo(PublicProfileUiState.Retryable)
 
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
-                username = "ammar",
+                displayName = "ammar",
                 ratedCount = 1,
                 likedCount = 0,
                 watchlistCount = 0,
@@ -379,7 +379,7 @@ class PublicProfileViewModelTest {
         viewModel.retry()
 
         assertThat(profiles.fetchCloudCount).isEqualTo(2)
-        assertThat(profiles.fetchedCloudUsername).isEqualTo("ammar")
+        assertThat(profiles.fetchedCloudUsername).isEqualTo("file-1")
         assertThat(profiles.fetchedCloudToken).isEqualTo("token-1")
         assertThat(viewModel.uiState.value.loadedOrNull?.name).isEqualTo("ammar")
     }
@@ -388,7 +388,7 @@ class PublicProfileViewModelTest {
     fun `refreshLive replaces the profile without blanking it`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
-                username = "ammar",
+                displayName = "ammar",
                 ratedCount = 1,
                 likedCount = 0,
                 watchlistCount = 0,
@@ -396,12 +396,12 @@ class PublicProfileViewModelTest {
                 listsHidden = true,
             ),
         )
-        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("file-1", "token-1")
         assertThat(viewModel.uiState.value.loadedOrNull?.stats?.firstOrNull()?.value).isEqualTo(1)
 
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
-                username = "ammar",
+                displayName = "ammar",
                 ratedCount = 7,
                 likedCount = 0,
                 watchlistCount = 0,
@@ -422,7 +422,7 @@ class PublicProfileViewModelTest {
     fun `a failed refresh keeps the standing profile`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
-                username = "ammar",
+                displayName = "ammar",
                 ratedCount = 4,
                 likedCount = 0,
                 watchlistCount = 0,
@@ -430,7 +430,7 @@ class PublicProfileViewModelTest {
                 listsHidden = true,
             ),
         )
-        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("file-1", "token-1")
 
         profiles.sharedCloud = CloudResult.Failure(CloudFailure.NETWORK)
         viewModel.refreshLive()
@@ -444,7 +444,7 @@ class PublicProfileViewModelTest {
     fun `loading the same live link twice fetches once`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
-                username = "ammar",
+                displayName = "ammar",
                 ratedCount = 1,
                 likedCount = 0,
                 watchlistCount = 0,
@@ -453,8 +453,8 @@ class PublicProfileViewModelTest {
             ),
         )
 
-        viewModel.loadLive("ammar", "token-1")
-        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("file-1", "token-1")
+        viewModel.loadLive("file-1", "token-1")
 
         assertThat(profiles.fetchCloudCount).isEqualTo(1)
         assertThat(viewModel.uiState.value.loadedOrNull?.name).isEqualTo("ammar")
@@ -478,7 +478,7 @@ class PublicProfileViewModelTest {
     fun `person items enrich with their name and portrait`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
-                username = "ammar",
+                displayName = "ammar",
                 ratedCount = 0,
                 likedCount = 1,
                 watchlistCount = 0,
@@ -514,7 +514,7 @@ class PublicProfileViewModelTest {
             ),
         )
 
-        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("file-1", "token-1")
 
         val profile = viewModel.uiState.value.loadedOrNull
         val liked = profile?.titles("liked")?.single()
@@ -537,7 +537,7 @@ class PublicProfileViewModelTest {
     fun `an episode keeps its own imdb score, never the series score`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
-                username = "ammar",
+                displayName = "ammar",
                 ratedCount = 0,
                 likedCount = 1,
                 watchlistCount = 0,
@@ -550,7 +550,7 @@ class PublicProfileViewModelTest {
         seedSeason5()
         resolver.seasonRatings[5] = mapOf(14 to 7.4)
 
-        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("file-1", "token-1")
 
         val episode = viewModel.uiState.value.loadedOrNull?.titles("liked")?.single()
         assertThat(episode?.imdbRating).isEqualTo(7.4)
@@ -561,7 +561,7 @@ class PublicProfileViewModelTest {
         runTest(testDispatcher) {
             profiles.sharedCloud = CloudResult.Success(
                 SharedCloudProfile(
-                    username = "ammar",
+                    displayName = "ammar",
                     ratedCount = 0,
                     likedCount = 0,
                     watchlistCount = 0,
@@ -578,7 +578,7 @@ class PublicProfileViewModelTest {
                 ),
             )
 
-            viewModel.loadLive("ammar", "token-1")
+            viewModel.loadLive("file-1", "token-1")
 
             val profile = viewModel.uiState.value.loadedOrNull
             assertThat(profile?.stats?.map { it.labelRes })
@@ -590,7 +590,7 @@ class PublicProfileViewModelTest {
     fun `a shelf with a zero count is not clickable`() = runTest(testDispatcher) {
         profiles.sharedCloud = CloudResult.Success(
             SharedCloudProfile(
-                username = "ammar",
+                displayName = "ammar",
                 ratedCount = 0,
                 likedCount = 1,
                 watchlistCount = 0,
@@ -600,7 +600,7 @@ class PublicProfileViewModelTest {
             ),
         )
 
-        viewModel.loadLive("ammar", "token-1")
+        viewModel.loadLive("file-1", "token-1")
 
         val stats = viewModel.uiState.value.loadedOrNull?.stats.orEmpty()
         assertThat(stats.first { it.labelRes == R.string.profile_stat_rated }.sectionKey).isNull()
@@ -610,9 +610,9 @@ class PublicProfileViewModelTest {
 
     @Test
     fun `a refused token lands on the invalid state`() = runTest(testDispatcher) {
-        profiles.sharedCloud = CloudResult.Failure(CloudFailure.INVALID_CREDENTIALS)
+        profiles.sharedCloud = CloudResult.Failure(CloudFailure.INVALID_SHARE)
 
-        viewModel.loadLive("ammar", "revoked")
+        viewModel.loadLive("file-1", "revoked")
 
         assertThat(viewModel.uiState.value).isEqualTo(PublicProfileUiState.Invalid)
     }

@@ -19,14 +19,17 @@ class FakeCloudAccountRepository : CloudAccountRepository {
     override val session: MutableStateFlow<CloudSession?> =
         FailingSessionFlow(sessionState) { sessionFailure }
 
-    override suspend fun register(username: String, password: String): CloudResult<CloudSession> =
+    override suspend fun startGoogleAuthorization(): CloudResult<String> =
+        CloudResult.Failure(CloudFailure.OAUTH_UNAVAILABLE)
+
+    override suspend fun completeGoogleAuthorization(callbackUri: String): CloudResult<CloudSession> =
+        CloudResult.Failure(CloudFailure.OAUTH_CANCELLED)
+
+    override suspend fun setupPassphrase(passphrase: String, displayName: String): CloudResult<CloudSession> =
         CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
-    override suspend fun login(
-        username: String,
-        password: String,
-        syncCode: Long?,
-    ): CloudResult<CloudSession> = CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
+    override suspend fun restoreWithPassphrase(passphrase: String): CloudResult<CloudSession> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 
     override suspend fun updateProfileImage(imageUrl: String?) {
         savedImages += imageUrl
@@ -34,11 +37,8 @@ class FakeCloudAccountRepository : CloudAccountRepository {
 
     override suspend fun logout() = Unit
 
-    override suspend fun recoverSyncCode(username: String): CloudResult<Long> =
-        CloudResult.Failure(CloudFailure.NOT_FOUND)
-
-    override suspend fun isUsernameTaken(username: String): CloudResult<Boolean> =
-        CloudResult.Success(false)
+    override suspend fun deleteDriveBackups(): CloudResult<Unit> =
+        CloudResult.Failure(CloudFailure.NOT_AUTHENTICATED)
 }
 
 /** Keeps [value] writable for existing tests while allowing an injected failure on subscribe. */

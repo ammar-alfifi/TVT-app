@@ -42,7 +42,7 @@ internal object SharedCloudProfileMapper {
         val listScoped = document.listName != null || document.listId != null
         val scopedListId = document.listId?.takeIf { it.isNotBlank() }
         return SharedCloudProfile(
-            username = displayName,
+            displayName = displayName,
             ratedCount = if (listScoped) 0 else countRated(),
             likedCount = if (listScoped) 0 else countLiked(),
             watchlistCount = if (listScoped) 0 else watchlistMovieIds.size + watchlistSeriesIds.size,

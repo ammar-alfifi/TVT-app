@@ -34,7 +34,7 @@ import javax.inject.Inject
  * State of the public-profile screen («ملف عامّ»): someone else's profile, opened read-only
  * from the link they shared. One state for both link kinds — the frozen snapshot card a
  * `…/profile?data=` link carries, and the live cloud profile behind
- * `?cloudProfile=…&token=…` — because the screen is one surface; only [PublicProfileView]
+ * `share?file=…&token=…` — because the screen is one surface; only [PublicProfileView]
  * differs, in its numbers and its shelves.
  *
  * The cloud credentials that opened the link are kept in the ViewModel only and never enter
@@ -167,7 +167,7 @@ class PublicProfileViewModel @Inject constructor(
 
     // Kept inside the ViewModel only: the token that opened the link is never put in the
     // UiState, so no composable, semantics tree or saved state can leak it.
-    private var lastUsername: String? = null
+    private var lastFileId: String? = null
     private var lastToken: String? = null
 
     private var liveJob: Job? = null
@@ -186,9 +186,9 @@ class PublicProfileViewModel @Inject constructor(
         }
     }
 
-    /** Fetches the live profile a `?cloudProfile=…&token=…` link points at. */
-    fun loadLive(username: String, token: String) {
-        val link = username to token
+    /** Fetches the live profile a `share?file=…&token=…` link points at. */
+    fun loadLive(fileId: String, token: String) {
+        val link = fileId to token
         val standing = _uiState.value
         if (link == activeLiveLink &&
             (standing is PublicProfileUiState.Loaded || standing is PublicProfileUiState.Loading)
@@ -197,13 +197,13 @@ class PublicProfileViewModel @Inject constructor(
         }
         activeLiveLink = link
         activeSnapshotPayload = null
-        lastUsername = username
+        lastFileId = fileId
         lastToken = token
         cancelLive()
         _uiState.value = PublicProfileUiState.Loading
         liveJob = viewModelScope.launch {
             val result = try {
-                profiles.fetchSharedCloudProfile(username, token)
+                profiles.fetchSharedCloudProfile(fileId, token)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -235,7 +235,7 @@ class PublicProfileViewModel @Inject constructor(
      */
     fun refreshLive() {
         val current = _uiState.value as? PublicProfileUiState.Loaded
-        val link = lastUsername?.let { username -> lastToken?.let { token -> username to token } }
+        val link = lastFileId?.let { fileId -> lastToken?.let { token -> fileId to token } }
         if (current == null || current.refreshing || link == null) return
         _uiState.value = current.copy(refreshing = true)
         cancelLive()
@@ -262,10 +262,10 @@ class PublicProfileViewModel @Inject constructor(
 
     /** Re-runs the last live fetch with the same credentials — the remedy for a healed network. */
     fun retry() {
-        val username = lastUsername ?: return
+        val fileId = lastFileId ?: return
         val token = lastToken ?: return
         activeLiveLink = null
-        loadLive(username, token)
+        loadLive(fileId, token)
     }
 
     /**
@@ -275,7 +275,7 @@ class PublicProfileViewModel @Inject constructor(
      */
     fun importSharedList(list: SharedCloudList) {
         val standing = _uiState.value as? PublicProfileUiState.Loaded
-        val link = lastUsername?.let { username -> lastToken?.let { token -> username to token } }
+        val link = lastFileId?.let { fileId -> lastToken?.let { token -> fileId to token } }
         val liveStanding = standing?.takeIf { it.profile.provenance is PublicProfileProvenance.Live }
         if (link == null || liveStanding == null) return
         viewModelScope.launch {
@@ -579,7 +579,7 @@ private fun SharedCloudProfile.toPublicView(
 ): PublicProfileView {
     val sections = LiveProfileProjection.sections(this)
     return PublicProfileView(
-        name = username,
+        name = displayName,
         imageUrl = imageUrl,
         provenance = PublicProfileProvenance.Live,
         pendingEnrichment = pendingEnrichment,

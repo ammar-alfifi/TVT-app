@@ -52,6 +52,9 @@
                     android:host="profile"
                     android:scheme="tvt" />
                 <data
+                    android:host="cloudAccount"
+                    android:scheme="tvt" />
+                <data
                     android:host="notifications"
                     android:scheme="tvt" />
                 <data
@@ -59,10 +62,22 @@
                     android:scheme="tvt" />
             </intent-filter>
 
+            <!-- OAuth redirect back from the Custom Tab: the build's custom scheme returns the
+                 authorization code to this singleTop activity, which hands the callback to the
+                 account ViewModel. No secret is embedded. -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="${oauthScheme}" />
+            </intent-filter>
+
             <!-- Every link the app hands out is a web URL on the site that also serves the web
                  build, so it opens here when installed and on the web otherwise. Verification
                  needs https://shownow.pages.dev/.well-known/assetlinks.json to list this package
-                 with its signing SHA-256 (release and debug) — see tvt-web/.well-known. -->
+                 with its signing SHA-256 (release and debug). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
 
@@ -80,6 +95,10 @@
                 <data
                     android:host="shownow.pages.dev"
                     android:path="/profile"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/share"
                     android:scheme="https" />
                 <data
                     android:host="shownow.pages.dev"
@@ -111,9 +130,9 @@
                     android:host="shownow.pages.dev"
                     android:path="/settings.html"
                     android:scheme="https" />
-                <!-- Cloud profile links live at the site root (/?cloudProfile=…&token=…) and on
-                     the web build's profile page, so both paths must verify into the app too:
-                     without them a shared cloud link always lands in the browser. -->
+                <!-- Legacy cloud profile links at the root/profile pages are still declared so the
+                     app can answer them with an explicit "no longer works" message; new public
+                     links live on /share with file+token parameters. -->
                 <data
                     android:host="shownow.pages.dev"
                     android:path="/"
@@ -145,6 +164,10 @@
                 <data
                     android:host="shownow.pages.dev"
                     android:path="/profile/"
+                    android:scheme="https" />
+                <data
+                    android:host="shownow.pages.dev"
+                    android:path="/share/"
                     android:scheme="https" />
                 <data
                     android:host="shownow.pages.dev"

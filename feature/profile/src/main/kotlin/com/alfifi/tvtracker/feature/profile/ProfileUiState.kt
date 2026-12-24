@@ -7,8 +7,8 @@ import com.alfifi.tvtracker.core.domain.model.UserProfile
 
 /**
  * Everything the account tab renders. The screen is identity-first: the header answers *who* the
- * user is, the dashboard answers *what their taste looks like* — the library owns the content
- * itself, so no media grid is streamed here.
+ * user is (a local editable display name), the dashboard answers *what their taste looks like* —
+ * the library owns the content itself, so no media grid is streamed here.
  */
 data class ProfileUiState(
     val profile: UserProfile = UserProfile(),
@@ -16,8 +16,10 @@ data class ProfileUiState(
     val dashboard: ProfileDashboard = ProfileDashboard(),
     /** True once the dashboard flow has emitted — keeps "no taste yet" from flashing on cold start. */
     val dashboardLoaded: Boolean = false,
-    /** The linked Telegram account, or null when the user keeps everything on the device. */
-    val cloudUsername: String? = null,
+    /** True when a configured Google Drive account is connected. */
+    val cloudLinked: Boolean = false,
+    /** Local-only account label (Google email/label) for the linked indicator, never shared. */
+    val cloudAccountLabel: String? = null,
     /** Portable avatar source used by the cloud document; the local profile keeps its file URI. */
     val cloudProfileImage: String? = null,
     /** Set when a profile stream fails, so the screen shows a failure instead of a skeleton or zeroes. */
@@ -37,7 +39,7 @@ data class ProfileUiState(
     val profileSaveCompleted: Int = 0,
 ) {
 
-    /** One name only: the account username, or the guest fallback before signing in. */
+    /** One local display name, with the neutral guest fallback when it is empty. */
     val displayName: String
-        get() = cloudUsername?.takeIf { it.isNotBlank() } ?: DEFAULT_PROFILE_NAME
+        get() = profile.displayName.takeIf { it.isNotBlank() } ?: DEFAULT_PROFILE_NAME
 }

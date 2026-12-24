@@ -97,6 +97,7 @@ fun SettingsRoute(
             onBackup = viewModel::backupNow,
             onRestore = viewModel::restore,
             onSignOut = viewModel::signOut,
+            onDeleteDriveBackups = viewModel::deleteDriveBackups,
             onExport = { exportPicker.launch(backupFileName()) },
             onImport = { importPicker.launch(BACKUP_MIME_TYPES) },
             onDismissMessage = viewModel::dismissMessage,
@@ -125,6 +126,7 @@ class SettingsActions(
     val onBackup: () -> Unit,
     val onRestore: () -> Unit,
     val onSignOut: () -> Unit,
+    val onDeleteDriveBackups: () -> Unit,
     val onExport: () -> Unit,
     val onImport: () -> Unit,
     val onDismissMessage: () -> Unit,
@@ -208,6 +210,7 @@ private fun messageText(message: SettingsMessage?): String? = when (message) {
         message.ratings,
     )
     SettingsMessage.BackedUp -> stringResource(R.string.settings_backed_up)
+    SettingsMessage.Deleted -> stringResource(R.string.settings_deleted)
     SettingsMessage.Failed -> stringResource(R.string.settings_failed)
     is SettingsMessage.Restored -> {
         stringResource(R.string.settings_restored, message.lists, message.items)

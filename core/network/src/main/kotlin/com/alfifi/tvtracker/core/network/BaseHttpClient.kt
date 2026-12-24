@@ -15,9 +15,6 @@ import javax.inject.Singleton
 
 private const val TIMEOUT = 30L
 
-/** Path segment of Telegram-hosted backup-document downloads (`telegram-file/{path}`). */
-private const val TELEGRAM_FILE_PATH = "telegram-file"
-
 /** On-disk HTTP cache: serves the published rating shards, `version.json` and Cinemeta. */
 private const val HTTP_CACHE_SIZE_BYTES = 25L * 1024 * 1024
 private const val HTTP_CACHE_DIR = "http_cache"
@@ -42,7 +39,7 @@ class BaseHttpClient @Inject constructor(
         // by the debug factory) is enough — BODY would re-serialise every payload.
         .addInterceptor(debugHttpLoggingInterceptor())
         .addInterceptor(chuckerInterceptor)
-        .addInterceptor(telegramCacheBypassInterceptor)
+        .addInterceptor(sensitiveCacheBypassInterceptor)
         .addInterceptor(TmdbLanguageInterceptor())
         .cache(Cache(File(appContext.cacheDir, HTTP_CACHE_DIR), HTTP_CACHE_SIZE_BYTES))
         .callTimeout(180L, TimeUnit.SECONDS)
@@ -81,19 +78,16 @@ object HttpCacheEvictor {
 }
 
 /**
- * Backup/index/public documents fetched via `telegram-file/{path}` must never be persisted
- * to (or served from) the shared on-disk HTTP cache: they carry session/backup content and a
- * cached copy would outlive logout and could be served after the document changed upstream.
- * Rewriting those requests with `Cache-Control: no-store` makes OkHttp's CacheInterceptor
- * neither read nor write the cache for the call, regardless of any `max-age` the origin sends.
- * Every other host/path (TMDB, Cinemeta, version.json, ...) is passed through untouched so
- * its caching is unchanged. Application interceptor: registered in BaseHttpClient, it runs
- * before the cache interceptor.
+ * Google OAuth/Drive requests carry tokens and encrypted backup bodies and must never be
+ * persisted to (or served from) an on-disk HTTP cache. Rewriting them with
+ * `Cache-Control: no-store` makes OkHttp's CacheInterceptor neither read nor write the cache,
+ * while every other host/path (TMDB, Cinemeta, version.json, ...) passes through untouched.
+ * Defense in depth: [GoogleHttpClient] has no cache at all and does not attach the logger.
  */
-internal val telegramCacheBypassInterceptor: Interceptor = object : Interceptor {
+internal val sensitiveCacheBypassInterceptor: Interceptor = object : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        if (!request.url.encodedPath.contains(TELEGRAM_FILE_PATH)) {
+        if (!isSensitiveGoogleRequest(request.url.host, request.url.encodedPath)) {
             return chain.proceed(request)
         }
         val bypass = request.newBuilder()
@@ -101,4 +95,15 @@ internal val telegramCacheBypassInterceptor: Interceptor = object : Interceptor 
             .build()
         return chain.proceed(bypass)
     }
+}
+
+@Suppress("ReturnCount")
+internal fun isSensitiveGoogleRequest(host: String, encodedPath: String): Boolean {
+    if (host.equals("drive.google.com", ignoreCase = true)) return true
+    if (host.equals("oauth2.googleapis.com", ignoreCase = true)) return true
+    if (host.equals("openidconnect.googleapis.com", ignoreCase = true)) return true
+    if (!host.equals("www.googleapis.com", ignoreCase = true)) return false
+    return encodedPath.startsWith("/drive/") ||
+        encodedPath.startsWith("/upload/drive/") ||
+        encodedPath.startsWith("/oauth2/")
 }

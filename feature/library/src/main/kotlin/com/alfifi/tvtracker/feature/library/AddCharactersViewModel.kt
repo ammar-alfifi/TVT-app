@@ -32,7 +32,7 @@ import javax.inject.Inject
  * flow starts from the work: pick a movie or series (search it, or use one already in this list),
  * see its cast, and multi-select the roles to add. Each row carries the role's TVmaze portrait, and
  * the key written to the list is the web's `character:<personId>:<workId>[:movie]`, so the item
- * survives an export or a Telegram sync.
+ * survives an export or a cloud backup.
  */
 @HiltViewModel
 @Suppress("TooManyFunctions") // one handler per picker interaction keeps the sheet's callbacks flat.

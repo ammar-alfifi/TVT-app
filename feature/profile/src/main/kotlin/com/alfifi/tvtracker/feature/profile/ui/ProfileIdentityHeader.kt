@@ -44,7 +44,8 @@ import com.alfifi.tvtracker.feature.profile.R
  */
 @Composable
 internal fun CloudAccountCard(
-    username: String?,
+    linked: Boolean,
+    accountLabel: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -59,7 +60,7 @@ internal fun CloudAccountCard(
             horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
             Icon(
-                imageVector = if (username == null) Icons.Filled.CloudOff else Icons.Filled.CloudDone,
+                imageVector = if (linked) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
             )
@@ -69,8 +70,13 @@ internal fun CloudAccountCard(
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
-                    text = username?.let { name -> stringResource(R.string.profile_cloud_linked, name) }
-                        ?: stringResource(R.string.profile_cloud_unlinked),
+                    text = if (linked) {
+                        accountLabel?.takeIf { it.isNotBlank() }?.let { name ->
+                            stringResource(R.string.profile_cloud_linked, name)
+                        } ?: stringResource(R.string.profile_cloud_linked_google)
+                    } else {
+                        stringResource(R.string.profile_cloud_unlinked)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

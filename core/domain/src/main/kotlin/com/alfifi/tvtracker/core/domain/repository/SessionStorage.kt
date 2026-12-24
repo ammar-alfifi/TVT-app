@@ -6,8 +6,9 @@ import kotlinx.coroutines.flow.Flow
 /**
  * The session's persistence surface.
  *
- * Split from [SessionStore] so the repositories can be exercised without an Android `DataStore`;
- * the production binding stores the derived key and sync code encrypted at rest.
+ * Split from SessionStore so the repositories can be exercised without an Android DataStore;
+ * the production binding stores derived keys, OAuth refresh tokens and pending payloads encrypted
+ * at rest with an AndroidKeyStore key.
  */
 interface SessionStorage {
 
@@ -22,12 +23,16 @@ interface SessionStorage {
     /** Updates only the avatar; null is an explicit cloud tombstone, not “keep the old one”. */
     suspend fun updateProfileImage(imageUrl: String?)
 
-    suspend fun updateSyncCode(syncCode: Long)
+    /** Updates the Drive handles / latest file only for the connected account. */
+    suspend fun updateDriveState(
+        backupsFolderId: String,
+        sharesFolderId: String,
+        latestFileId: String?,
+        refreshToken: String? = null,
+    )
 
-    /** Guarded variant: writes only while [username] is still the signed-in account. */
-    suspend fun updateSyncCodeFor(username: String, syncCode: Long) {
-        updateSyncCode(syncCode)
-    }
+    /** Clears legacy session keys from the previous transport without touching local data. */
+    suspend fun markLegacySessionLoggedOut()
 
     suspend fun markBackedUp(at: Long)
 

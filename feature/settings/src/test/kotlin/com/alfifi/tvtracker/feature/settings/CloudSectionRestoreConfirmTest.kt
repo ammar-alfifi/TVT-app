@@ -62,6 +62,7 @@ class CloudSectionRestoreConfirmTest {
             onBackup = { backupCalls++ },
             onRestore = { restoreCalls++ },
             onSignOut = {},
+            onDeleteDriveBackups = {},
             onExport = {},
             onImport = {},
             onDismissMessage = {},
@@ -73,9 +74,14 @@ class CloudSectionRestoreConfirmTest {
             CloudSection(
                 state = SettingsUiState(
                     session = CloudSession(
-                        username = "tester",
-                        encryptionKey = "hash",
-                        syncCode = 1L,
+                        accountLabel = "tester@example.com",
+                        accountBinding = "binding-tester",
+                        displayName = "tester",
+                        encryptionKey = "key",
+                        keySalt = "salt",
+                        iterations = 1_000,
+                        backupId = "backup-1",
+                        refreshToken = "refresh-1",
                     ),
                     busy = false,
                 ),

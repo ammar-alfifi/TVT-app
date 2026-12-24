@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +59,7 @@ import com.alfifi.tvtracker.core.ui.theme.PlexArabic
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
+import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 /** Where the artwork sits on the card — the source's Layout → Poster choice. */
 internal enum class SharePosterLayout {
@@ -617,12 +619,11 @@ internal fun ShareBrandRow(palette: ShareCardPalette) {
                 .background(palette.accent),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = BRAND_ICON_TEXT,
-                fontSize = BRAND_ICON_TEXT_SIZE.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.onAccent,
-                maxLines = 1,
+            Icon(
+                painter = painterResource(CoreUiR.drawable.ic_brand_bookmarks),
+                contentDescription = null,
+                tint = palette.onAccent,
+                modifier = Modifier.size(BRAND_ICON_GLYPH_SIZE),
             )
         }
         Text(
@@ -1222,8 +1223,7 @@ private val LEFT_COLUMN_WIDTH = 140.dp
 private val POSTER_HEIGHT = 210.dp
 private const val POSTER_PLACEHOLDER_ALPHA = 0.08f
 private val BRAND_ICON_SIZE = 20.dp
-private const val BRAND_ICON_TEXT = "TV"
-private const val BRAND_ICON_TEXT_SIZE = 8
+private val BRAND_ICON_GLYPH_SIZE = 14.dp
 
 private val TOP_CARD_MIN_WIDTH = 400.dp
 private val BACKGROUND_CARD_MIN_WIDTH = 640.dp

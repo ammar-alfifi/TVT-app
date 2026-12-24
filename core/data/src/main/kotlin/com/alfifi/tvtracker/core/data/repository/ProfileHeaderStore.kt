@@ -16,6 +16,9 @@ interface ProfileHeaderStore {
 
     suspend fun setProfile(imageUrl: String?)
 
-    /** Applies the web avatar from a restored document; the account name is the session name. */
+    /** Updates the local editable display name used on the profile, backups and public snapshots. */
+    suspend fun setDisplayName(displayName: String) = Unit
+
+    /** Applies the restored avatar; the account label never enters the public profile. */
     suspend fun syncCloud(imageUrl: String?)
 }

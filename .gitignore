@@ -69,6 +69,9 @@ captures/
 # Comment next line if keeping position of elements in Navigation Editor is relevant for you
 .idea/navEditor.xml
 
+# Public Google OAuth client id/redirect (never commit real values)
+google-oauth.properties
+
 # Keystore files
 # Never commit signing material: the keystore lives outside the tree and is referenced by
 # `keystore.properties` (see app/build.gradle.kts).

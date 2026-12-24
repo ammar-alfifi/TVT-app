@@ -55,7 +55,7 @@
 
     <!-- Cloud -->
     <string name="settings_cloud">الحساب</string>
-    <string name="settings_cloud_linked">مرتبط باسم %1$s</string>
+    <string name="settings_cloud_linked">متصل بـ%1$s</string>
     <string name="settings_cloud_unlinked">غير مرتبط</string>
     <string name="settings_cloud_last_backup">آخر نسخة احتياطية: %1$s</string>
     <string name="settings_cloud_never">لم تُحفظ نسخة بعد</string>
@@ -66,6 +66,9 @@
     <string name="settings_restore_confirm_title">تأكيد الاستعادة</string>
     <string name="settings_restore_confirm_body">ستُستبدل بيانات هذا الجهاز بالنسخة الاحتياطية الحالية. أي تغييرات لم تُرفع بعد ستُفقد.</string>
     <string name="settings_sign_out">تسجيل الخروج</string>
+    <string name="settings_delete_backups">حذف نسخي من Google Drive</string>
+    <string name="settings_delete_confirm_title">حذف نسخ Google Drive</string>
+    <string name="settings_delete_confirm_body">ستُحذف مجلدات وملفات النسخ والروابط التي أنشأها التطبيق من Google Drive، ويبقى ما على هذا الجهاز. لا يمكن التراجع.</string>
 
     <!-- Data -->
     <string name="settings_data">البيانات</string>
@@ -88,4 +91,5 @@
     <string name="settings_backed_up">حُفظت النسخة الاحتياطية.</string>
     <string name="settings_restored">اكتملت الاستعادة: القوائم %1$d، العناصر %2$d.</string>
     <string name="settings_failed">تعذّر إتمام الإجراء. أعد المحاولة.</string>
+    <string name="settings_deleted">حُذفت نسخك من Google Drive.</string>
 </resources>

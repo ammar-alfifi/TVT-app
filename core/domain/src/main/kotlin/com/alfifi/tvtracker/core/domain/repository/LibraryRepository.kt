@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.Flow
  * Read/write surface of "مكتبتي": the watchlist, ratings, the custom lists and the live counters.
  *
  * Every stream is a plain Room `Flow`, so any write from the details screen (or another device once
- * Telegram sync lands) is reflected immediately without a manual refresh.
+ * a cloud restore lands) is reflected immediately without a manual refresh.
  */
 @Suppress("TooManyFunctions") // cohesive library contract: 4 read streams + list CRUD + ordering.
 interface LibraryRepository {

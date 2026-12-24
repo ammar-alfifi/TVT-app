@@ -69,13 +69,14 @@ internal fun ProfileEditDialog(
     saving: Boolean,
     saveFailed: Boolean,
     onDismiss: () -> Unit,
-    onSave: (localImage: String?, cloudImage: String?) -> Unit,
+    onSave: (localImage: String?, cloudImage: String?, displayName: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val filesDir = context.filesDir
     val scope = rememberCoroutineScope()
     var localImage by rememberSaveable { mutableStateOf(profile.imageUrl.orEmpty()) }
+    var name by rememberSaveable { mutableStateOf(displayName) }
     var cloudImage by remember { mutableStateOf(initialCloudImage ?: profile.imageUrl.orEmpty()) }
     var imageUrl by rememberSaveable {
         mutableStateOf(if (profile.imageUrl?.startsWith("file://") == true) "" else profile.imageUrl.orEmpty())
@@ -134,9 +135,9 @@ internal fun ProfileEditDialog(
                             createdPath = null
                             localImage = ""
                             cloudImage = ""
-                            onSave(outcome.url, outcome.url)
+                            onSave(outcome.url, outcome.url, name.trim())
                         }
-                        is ProfileSaveOutcome.Local -> onSave(outcome.local, outcome.cloud)
+                        is ProfileSaveOutcome.Local -> onSave(outcome.local, outcome.cloud, name.trim())
                         ProfileSaveOutcome.Failed -> copyFailure = ProfileImageFailure.Failed
                     }
                 } finally {
@@ -153,6 +154,8 @@ internal fun ProfileEditDialog(
         text = {
             ProfileEditorBody(
                 displayName = displayName,
+                name = name,
+                onNameChange = { name = it },
                 preview = preview,
                 hasImage = hasImage,
                 busy = busy,
@@ -175,7 +178,7 @@ internal fun ProfileEditDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = save, enabled = !busy) {
+            TextButton(onClick = save, enabled = !busy && name.isNotBlank()) {
                 Text(
                     text = stringResource(
                         if (saving || preparing) R.string.profile_edit_saving else R.string.profile_edit_save,
@@ -211,6 +214,8 @@ private suspend fun copyPickedImage(
 @Suppress("LongMethod", "LongParameterList") // one scrollable editor body; splitting adds indirection.
 private fun ProfileEditorBody(
     displayName: String,
+    name: String,
+    onNameChange: (String) -> Unit,
     preview: String,
     hasImage: Boolean,
     busy: Boolean,
@@ -233,10 +238,19 @@ private fun ProfileEditorBody(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ProfileImagePreview(
-            displayName = displayName,
+            displayName = name.ifBlank { displayName },
             image = preview,
             busy = busy,
             onPick = onPick,
+        )
+        OutlinedTextField(
+            value = name,
+            onValueChange = onNameChange,
+            enabled = !busy,
+            label = { Text(text = stringResource(R.string.profile_edit_name)) },
+            supportingText = { Text(text = stringResource(R.string.profile_edit_name_hint)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
         )
         Text(
             text = stringResource(R.string.profile_edit_local_hint),

@@ -68,7 +68,7 @@ object WebPasswordHasher {
 
     /**
      * Derives a raw encryption key from a password with the same pure-Kotlin PBKDF2 implementation.
-     * Used by client-side backup encryption; the product never stores the returned key in Telegram.
+     * Used by client-side backup encryption; the product never stores the returned key remotely.
      */
     fun deriveKey(password: String, salt: ByteArray, iterations: Int = ITERATIONS): ByteArray =
         pbkdf2(password, salt, iterations, KEY_BYTES)

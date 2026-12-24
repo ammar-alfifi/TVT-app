@@ -61,7 +61,8 @@ class ProfileViewModel @Inject constructor(
                 .collect { session ->
                     _uiState.update {
                         it.copy(
-                            cloudUsername = session?.username,
+                            cloudLinked = session?.isConfigured == true,
+                            cloudAccountLabel = session?.accountLabel,
                             cloudProfileImage = session?.profileImage,
                             hasLoadedData = true,
                         )
@@ -94,13 +95,20 @@ class ProfileViewModel @Inject constructor(
         reload.value += 1
     }
 
-    fun onSaveProfile(imageUrl: String?, cloudImage: String? = imageUrl) {
+    fun onSaveProfile(
+        imageUrl: String?,
+        cloudImage: String? = imageUrl,
+        displayName: String? = null,
+    ) {
         if (uiState.value.profileSaving) return
         _uiState.update {
             it.copy(profileSaving = true, profileSaveFailed = false, profileCloudSyncFailed = false)
         }
         viewModelScope.launch {
-            val localSaved = runCatching { profiles.updateProfile(imageUrl) }
+            val localSaved = runCatching {
+                if (displayName != null) profiles.updateDisplayName(displayName.trim())
+                profiles.updateProfile(imageUrl)
+            }
             localSaved.exceptionOrNull()?.let { error ->
                 if (error is CancellationException) throw error
             }
@@ -137,7 +145,7 @@ class ProfileViewModel @Inject constructor(
      * going away, not the save failing.
      */
     private suspend fun cloudSyncFailed(cloudSaved: Result<Unit>): Boolean = runCatching {
-        if (cloudSaved.isSuccess && accounts.session.first() != null) {
+        if (cloudSaved.isSuccess && accounts.session.first()?.isConfigured == true) {
             backups.backupNow() is CloudResult.Failure
         } else {
             !cloudSaved.isSuccess

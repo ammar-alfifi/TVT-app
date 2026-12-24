@@ -9,7 +9,7 @@ import com.alfifi.tvtracker.core.domain.model.WebImportSource
  * Brings a web user's lists into the app without losing anything.
  *
  * Two payloads are accepted, both produced by the web itself:
- * - the Telegram **backup file** (`backup_<user>_<stamp>.json`) — every list, rating and poster,
+ * - the cloud **backup file** — every list, rating and poster,
  * - a **`?data=…` share link** (or its bare base64 payload) — one list, shared by another user.
  *
  * Importing the same payload twice must not duplicate anything: lists and folders are matched by

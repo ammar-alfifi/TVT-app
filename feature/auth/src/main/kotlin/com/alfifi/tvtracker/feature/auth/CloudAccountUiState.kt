@@ -3,50 +3,57 @@ package com.alfifi.tvtracker.feature.auth
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 
-/** Which half of the form the user is looking at. */
-enum class CloudFormMode { SIGN_IN, REGISTER }
-
 /** Client-side validation, checked before any request leaves the device. */
-enum class CloudValidation { USERNAME_REQUIRED, PASSWORD_TOO_SHORT, PASSWORD_NEEDS_DIGIT, SYNC_CODE_INVALID }
+enum class CloudValidation {
+    PASSPHRASE_TOO_SHORT,
+    PASSPHRASE_NEEDS_DIGIT,
+    PASSPHRASE_MISMATCH,
+    DISPLAY_NAME_REQUIRED,
+}
 
 /** What the last successful action was, so the screen can say something concrete. */
 sealed interface CloudNotice {
-    data object Registered : CloudNotice
-
-    data object SignedIn : CloudNotice
-
-    data object BackedUp : CloudNotice
-
+    data object Connected : CloudNotice
+    data object Configured : CloudNotice
+    data object RestoredSession : CloudNotice
     data class Restored(val lists: Int, val items: Int) : CloudNotice
-
+    data object BackedUp : CloudNotice
     data object SignedOut : CloudNotice
+    data object Deleted : CloudNotice
 }
 
 data class CloudAccountUiState(
-    val mode: CloudFormMode = CloudFormMode.SIGN_IN,
-    val username: String = "",
-    val password: String = "",
-    val syncCode: String = "",
-    val busy: Boolean = false,
     val session: CloudSession? = null,
     val lastBackupAt: Long? = null,
-    val error: CloudFailure? = null,
-    val validation: CloudValidation? = null,
-    val notice: CloudNotice? = null,
-) {
-    val signedIn: Boolean get() = session != null
-
-    val canSubmit: Boolean get() = !busy && username.isNotBlank() && password.isNotEmpty()
-}
-
-/** The editable half of the state; the session and the timestamp come from the repositories. */
-internal data class CloudForm(
-    val mode: CloudFormMode = CloudFormMode.SIGN_IN,
-    val username: String = "",
-    val password: String = "",
-    val syncCode: String = "",
+    val passphrase: String = "",
+    val confirmPassphrase: String = "",
+    val displayName: String = "",
     val busy: Boolean = false,
     val error: CloudFailure? = null,
     val validation: CloudValidation? = null,
     val notice: CloudNotice? = null,
+    /** One-shot OAuth URL to open in a Custom Tab; cleared once launched. */
+    val launchUrl: String? = null,
+) {
+    val connected: Boolean get() = session?.isConnected == true
+    val signedIn: Boolean get() = session?.isConfigured == true
+    val awaitingSetup: Boolean get() = session != null && !session.isConfigured && session.latestFileId == null
+    val awaitingRestore: Boolean get() = session != null && !session.isConfigured && session.latestFileId != null
+    val needsReconnect: Boolean get() = session != null && session.isConfigured && session.needsReconnect
+    val canConnect: Boolean get() = !busy
+    val canSubmitSetup: Boolean get() = !busy && passphrase.isNotEmpty() &&
+        confirmPassphrase.isNotEmpty() && displayName.isNotBlank()
+    val canSubmitRestore: Boolean get() = !busy && passphrase.isNotEmpty()
+}
+
+/** The editable half of the state; the session and timestamp come from the repositories. */
+internal data class CloudForm(
+    val passphrase: String = "",
+    val confirmPassphrase: String = "",
+    val displayName: String = "",
+    val busy: Boolean = false,
+    val error: CloudFailure? = null,
+    val validation: CloudValidation? = null,
+    val notice: CloudNotice? = null,
+    val launchUrl: String? = null,
 )

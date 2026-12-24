@@ -138,14 +138,14 @@ fun ProfileRoute(
             profile = state.profile,
             displayName = state.displayName,
             initialCloudImage = state.cloudProfileImage,
-            cloudLinked = state.cloudUsername != null,
+            cloudLinked = state.cloudLinked,
             saving = state.profileSaving,
             saveFailed = state.profileSaveFailed,
             onDismiss = { editOpen = false },
-            onSave = { localImage, cloudImage ->
+            onSave = { localImage, cloudImage, displayName ->
                 savePending = true
                 pendingAvatar = localImage
-                viewModel.onSaveProfile(localImage, cloudImage)
+                viewModel.onSaveProfile(localImage, cloudImage, displayName)
             },
         )
     }
@@ -158,7 +158,7 @@ fun ProfileRoute(
             shareRevoked = shareRevoked,
             shareBusy = shareBusy,
             scope = shareScope,
-            cloudLinked = state.cloudUsername != null,
+            cloudLinked = state.cloudLinked,
             tokenStatus = tokenStatus,
             onScopeChange = { shareScope = it },
             onRotate = {

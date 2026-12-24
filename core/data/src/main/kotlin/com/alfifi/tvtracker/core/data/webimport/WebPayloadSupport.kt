@@ -11,9 +11,10 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
-/** The web header value the app mirrors; the name comes from the session and the cover is raw-only. */
+/** The profile header values the app mirrors from a backup payload. */
 data class CloudProfile(
     val imageUrl: String?,
+    val displayName: String? = null,
 )
 
 /**
@@ -43,12 +44,13 @@ object WebPayloadSupport {
         val profile = root?.get(WebPayloadRules.KEY_PROFILE) as? JsonObject
         fun text(element: JsonElement?): String? =
             (element as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() && it != "null" }
+        val displayName = text(profile?.get("username"))
         val image = when {
             profile?.containsKey("profileImage") == true -> text(profile["profileImage"])
             root?.containsKey("cloud_profile_image") == true -> text(root["cloud_profile_image"])
-            else -> return null
+            else -> null
         }
-        return CloudProfile(image)
+        return if (image == null && displayName == null) null else CloudProfile(image, displayName)
     }
 
     /** A valid empty document the sync layer can enrich with an account-only avatar. */
@@ -68,7 +70,7 @@ object WebPayloadSupport {
     fun merge(payload: String, extra: Map<String, JsonElement>): String? {
         val backup = WebBackupReader.readBackupObject(payload) ?: return null
         // Nothing the web refuses to upload may leave the device either: a restored document that
-        // still carried `telegram_sync_code` or a cached detail would otherwise be forwarded.
+        // still carried a legacy sync code or a cached detail would otherwise be forwarded.
         val kept = backup.raw.filterKeys { key -> !WebPayloadRules.isExcluded(key) }
         val unmodelled = extra.filterKeys { key ->
             !WebPayloadRules.isModelled(key) && !WebPayloadRules.isExcluded(key)
@@ -222,9 +224,11 @@ object WebPayloadSupport {
         profileImage: String?,
         updatedAt: String,
         includeProfileImage: Boolean = true,
+        accountBinding: String? = null,
     ): JsonObject = buildJsonObject {
         put("username", username)
         if (includeProfileImage) put("profileImage", profileImage.orEmpty())
         put("updatedAt", updatedAt)
+        if (!accountBinding.isNullOrBlank()) put("accountBinding", accountBinding)
     }
 }

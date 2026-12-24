@@ -25,7 +25,7 @@ class WebPayloadRulesTest {
             "omdb_v2_",
             "cached_",
             "search_results_",
-            "telegram_sync_code",
+            "sync_code",
             "profile_data_changed",
             "profile_last_type",
             "profile_last_tab",
@@ -45,7 +45,7 @@ class WebPayloadRulesTest {
         // upload `my_omdb_cache` and would refuse to upload nothing else.
         assertThat(WebPayloadRules.isExcluded("my_omdb_cache")).isTrue()
         assertThat(WebPayloadRules.isExcluded("omdb_v2_603")).isTrue()
-        assertThat(WebPayloadRules.isExcluded("telegram_sync_code")).isTrue()
+        assertThat(WebPayloadRules.isExcluded("legacy_sync_code")).isTrue()
         assertThat(WebPayloadRules.isExcluded("theme")).isFalse()
         assertThat(WebPayloadRules.isExcluded("cloud_username")).isFalse()
     }

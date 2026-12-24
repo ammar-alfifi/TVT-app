@@ -14,9 +14,9 @@ import timber.log.Timber
 /**
  * One silent upload, triggered by the debounced write observer.
  *
- * A missing session or an empty library is not an error — the worker simply has nothing to do. A
- * rate limit or a network failure is retried by WorkManager's own backoff, which is why the gateway
- * also honours `retry_after`: the two backoffs must not fight each other.
+ * A missing session, an unconnected/unconfigured account, a reconnect-required state or an empty
+ * library is not an error — the worker simply has nothing to do. Rate limits and network failures
+ * retry with WorkManager's own backoff, which must not fight the gateway's Retry-After wait.
  */
 @HiltWorker
 class CloudBackupWorker @AssistedInject constructor(
@@ -31,7 +31,9 @@ class CloudBackupWorker @AssistedInject constructor(
             is CloudResult.Success -> Result.success()
             is CloudResult.Failure -> when (result.reason) {
                 CloudFailure.NOT_AUTHENTICATED,
+                CloudFailure.NOT_CONFIGURED,
                 CloudFailure.EMPTY_PAYLOAD,
+                CloudFailure.NEEDS_RECONNECT,
                 -> Result.success()
 
                 CloudFailure.RATE_LIMITED,

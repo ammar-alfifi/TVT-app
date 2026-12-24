@@ -1,6 +1,5 @@
 package com.alfifi.tvtracker.core.sync
 
-import com.alfifi.tvtracker.core.data.webimport.SharedDocumentScope
 import com.alfifi.tvtracker.core.data.webimport.WebPasswordHasher
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -13,6 +12,7 @@ import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Instant
+import java.util.UUID
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import javax.crypto.Cipher
@@ -21,47 +21,26 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
-/** Hash of the account name used as the index key; plaintext names never ride in the pinned index. */
-internal object CloudAccountKey {
-
-    private const val DOMAIN = "tvt-account-v2:"
-
-    fun of(username: String): String = hex(
-        MessageDigest.getInstance("SHA-256")
-            .digest((DOMAIN + username.trim()).toByteArray(Charsets.UTF_8)),
-    )
-
-    private fun hex(bytes: ByteArray): String = buildString(bytes.size * 2) {
-        bytes.forEach { byte ->
-            val value = byte.toInt() and 0xFF
-            append(HEX[value ushr 4])
-            append(HEX[value and 0x0F])
-        }
-    }
-
-    private const val HEX = "0123456789abcdef"
-}
-
 /**
- * Client-side encryption for cloud backups and public share links.
+ * Client-side encryption for Google Drive backups and public share files.
  *
- * The Telegram group only ever receives an opaque [CloudBackupCrypto.FORMAT] envelope:
- * - the private document is GZIP-compressed and AES-256-GCM sealed with a key derived from the
- *   user's password via PBKDF2-HMAC-SHA256 (random per-account salt stored in the header);
- * - no password hash is stored anywhere in the document; AEAD authentication proves the password
- *   when [open] succeeds, and a wrong password or tampered ciphertext returns `null`;
- * - public share links keep working without the owner's password because each live share token
- *   gets its own small scoped snapshot sealed with a key derived from the high-entropy token;
- *   revoked/expired tokens simply have no entry in the next envelope.
+ * The private backup envelope (`tvt-backup-v3`) is:
+ * - GZIP-compressed and AES-256-GCM sealed with a key derived from the user's independent
+ *   passphrase via PBKDF2-HMAC-SHA256 with a random per-account salt; no password verifier is
+ *   stored anywhere — opening the AEAD envelope proves the passphrase;
+ * - bound through AES-GCM AAD to a random `backupId` stored in the header, never to a Google
+ *   account name/email; the stable account-binding hash travels inside the encrypted payload.
  *
- * The envelope is bound to the account name / token through AES-GCM AAD, so moving ciphertext to
- * another account or token fails authentication.
+ * Public shares are separate files (`tvt-share-v3`) sealed with a key derived from the
+ * high-entropy capability token in the link; the expiry and scope ride inside the encrypted
+ * wrapper and an expired/revoked/tampered snapshot fails closed.
  */
 @OptIn(ExperimentalEncodingApi::class)
-@Suppress("TooManyFunctions") // one cohesive envelope codec: params, seal/open, shares, gzip, base64
+@Suppress("TooManyFunctions") // one cohesive envelope/snapshot codec
 internal object CloudBackupCrypto {
 
-    const val FORMAT = "tvt-backup-v2"
+    const val FORMAT = "tvt-backup-v3"
+    const val SHARE_FORMAT = "tvt-share-v3"
     const val ITERATIONS = WebPasswordHasher.ITERATIONS
     const val SALT_BYTES = 16
     const val KEY_BYTES = 32
@@ -70,14 +49,12 @@ internal object CloudBackupCrypto {
     private const val NONCE_BYTES = 12
     private const val TAG_BITS = 128
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
-    private const val MAIN_AAD_PREFIX = "tvt-backup-v2:"
-    private const val SHARE_AAD_PREFIX = "tvt-share-v2:"
-    private const val SHARE_KEY_DOMAIN = "tvt-share-key-v2:"
-    private const val SHARE_ID_DOMAIN = "tvt-share-id-v2:"
+    private const val MAIN_AAD_PREFIX = "tvt-backup-v3:"
+    private const val SHARE_AAD_PREFIX = "tvt-share-v3:"
+    private const val SHARE_KEY_DOMAIN = "tvt-share-key-v3:"
     private const val FORMAT_KEY = "format"
     private const val NONCE_KEY = "nonce"
     private const val CIPHERTEXT_KEY = "ciphertext"
-    private const val SHARES_KEY = "shares"
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -88,14 +65,16 @@ internal object CloudBackupCrypto {
     data class Envelope(
         val salt: ByteArray,
         val iterations: Int,
+        val backupId: String,
         val root: JsonObject,
     ) {
         override fun equals(other: Any?): Boolean = other is Envelope &&
             salt.contentEquals(other.salt) &&
             iterations == other.iterations &&
+            backupId == other.backupId &&
             root == other.root
 
-        override fun hashCode(): Int = listOf(salt.contentHashCode(), iterations, root).hashCode()
+        override fun hashCode(): Int = listOf(salt.contentHashCode(), iterations, backupId, root).hashCode()
     }
 
     data class ShareSnapshot(
@@ -103,10 +82,12 @@ internal object CloudBackupCrypto {
         val noLists: Boolean,
         val listName: String? = null,
         val listId: String? = null,
+        val expiresAt: String,
     )
 
-    /** A random 16-byte salt for a newly created or migrated account. */
     fun newSalt(): ByteArray = ByteArray(SALT_BYTES).also(random::nextBytes)
+
+    fun newBackupId(): String = UUID.randomUUID().toString()
 
     fun deriveKey(password: String, salt: ByteArray, iterations: Int = ITERATIONS): ByteArray {
         val safeIterations = iterations.coerceIn(1, WebPasswordHasher.ITERATIONS)
@@ -125,11 +106,7 @@ internal object CloudBackupCrypto {
 
     fun isEnvelope(text: String): Boolean = parse(text) != null
 
-    /**
-     * Parses an envelope header without touching the ciphertext. Returns null for a legacy
-     * plaintext document (so callers can still migrate it) or for malformed JSON.
-     */
-    @Suppress("ReturnCount") // one early exit per malformed envelope header field
+    @Suppress("ReturnCount")
     fun parse(text: String): Envelope? {
         val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
         if ((root[FORMAT_KEY] as? JsonPrimitive)?.content != FORMAT) return null
@@ -138,68 +115,88 @@ internal object CloudBackupCrypto {
             ?.takeIf { it in 1..ITERATIONS } ?: return null
         val salt = (root["salt"] as? JsonPrimitive)?.content?.let(::decode) ?: return null
         if (salt.size != SALT_BYTES) return null
-        return Envelope(salt = salt, iterations = iterations, root = root)
+        val backupId = (root["backupId"] as? JsonPrimitive)?.content
+            ?.takeIf { it.isNotBlank() } ?: return null
+        return Envelope(salt = salt, iterations = iterations, backupId = backupId, root = root)
     }
 
-    /**
-     * Seals [payload] into an envelope. [grants] are the live public share tokens currently in the
-     * payload; each gets a scoped, independently encrypted snapshot so recipient devices never need
-     * the owner's password and the private document never leaves the device in the clear.
-     */
     fun seal(
         payload: String,
         key: ByteArray,
-        username: String,
+        backupId: String,
         salt: ByteArray,
         iterations: Int = ITERATIONS,
-        grants: List<CloudShareTokens.ShareGrant>,
     ): String {
         val compressed = gzip(payload.toByteArray(Charsets.UTF_8))
-        val main = encrypt(compressed, key, MAIN_AAD_PREFIX + username.trim())
-        val shares = sharesObject(payload, grants)
+        val main = encrypt(compressed, key, MAIN_AAD_PREFIX + backupId)
         return buildJsonObject {
             put(FORMAT_KEY, FORMAT)
             put("kdf", KDF)
             put("iterations", iterations.coerceIn(1, ITERATIONS))
             put("salt", encode(salt))
+            put("backupId", backupId)
             put(NONCE_KEY, encode(main.first))
             put(CIPHERTEXT_KEY, encode(main.second))
-            if (shares.isNotEmpty()) put(SHARES_KEY, shares)
         }.toString()
     }
 
-    /** Opens an envelope with the password-derived [key]; null on wrong key, AAD mismatch or tamper. */
-    @Suppress("ReturnCount") // nonce, ciphertext, decrypt, gunzip
-    fun open(envelope: Envelope, key: ByteArray, username: String): String? {
+    @Suppress("ReturnCount")
+    fun open(envelope: Envelope, key: ByteArray): String? {
         val nonce = (envelope.root[NONCE_KEY] as? JsonPrimitive)?.content?.let(::decode) ?: return null
         val ciphertext = (envelope.root[CIPHERTEXT_KEY] as? JsonPrimitive)?.content?.let(::decode)
             ?: return null
-        val plain = decrypt(nonce, ciphertext, key, MAIN_AAD_PREFIX + username.trim()) ?: return null
+        val plain = decrypt(nonce, ciphertext, key, MAIN_AAD_PREFIX + envelope.backupId) ?: return null
         return runCatching { gunzip(plain).toString(Charsets.UTF_8) }.getOrNull()
     }
 
-    fun open(text: String, key: ByteArray, username: String): String? =
-        parse(text)?.let { envelope -> open(envelope, key, username) }
+    fun open(text: String, key: ByteArray): String? =
+        parse(text)?.let { envelope -> open(envelope, key) }
 
     /**
-     * Decrypts the scoped snapshot for [token] without the owner's key. The token itself is the
-     * capability; its random UUID gives the key its entropy, and the encrypted wrapper carries the
-     * grant's expiry/scope so an expired or revoked link fails closed.
+     * Seals one scoped public snapshot into its own file content. The capability token is the
+     * only key material; the wrapper carries the grant's expiry/scope so an expired or tampered
+     * snapshot fails closed without any server-side enforcement.
      */
-    @Suppress("ReturnCount", "CyclomaticComplexMethod") // one guard per malformed share field
+    fun sealShare(snapshot: ShareSnapshot, token: String): String {
+        val wrapper = buildJsonObject {
+            when {
+                snapshot.listName != null -> {
+                    put("kind", "list")
+                    put("listName", snapshot.listName)
+                    snapshot.listId?.let { put("listId", it) }
+                }
+                else -> {
+                    put("kind", "profile")
+                    put("noLists", snapshot.noLists)
+                }
+            }
+            put("expiresAt", snapshot.expiresAt)
+            put("text", snapshot.text)
+        }.toString()
+        val encrypted = encrypt(
+            gzip(wrapper.toByteArray(Charsets.UTF_8)),
+            shareKey(token),
+            SHARE_AAD_PREFIX + token,
+        )
+        return buildJsonObject {
+            put(FORMAT_KEY, SHARE_FORMAT)
+            put(NONCE_KEY, encode(encrypted.first))
+            put(CIPHERTEXT_KEY, encode(encrypted.second))
+        }.toString()
+    }
+
+    @Suppress("ReturnCount", "CyclomaticComplexMethod")
     fun openShare(text: String, token: String, now: Instant = Instant.now()): ShareSnapshot? {
-        val envelope = parse(text) ?: return null
-        val shares = envelope.root[SHARES_KEY] as? JsonObject ?: return null
-        val entry = shares[shareId(token)] as? JsonObject ?: return null
-        val nonce = (entry[NONCE_KEY] as? JsonPrimitive)?.content?.let(::decode) ?: return null
-        val ciphertext = (entry[CIPHERTEXT_KEY] as? JsonPrimitive)?.content?.let(::decode) ?: return null
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
+        if ((root[FORMAT_KEY] as? JsonPrimitive)?.content != SHARE_FORMAT) return null
+        val nonce = (root[NONCE_KEY] as? JsonPrimitive)?.content?.let(::decode) ?: return null
+        val ciphertext = (root[CIPHERTEXT_KEY] as? JsonPrimitive)?.content?.let(::decode) ?: return null
         val plain = decrypt(nonce, ciphertext, shareKey(token), SHARE_AAD_PREFIX + token) ?: return null
         val wrapper = runCatching {
             json.parseToJsonElement(gunzip(plain).toString(Charsets.UTF_8)).jsonObject
         }.getOrNull() ?: return null
-        val expiresAt = (wrapper["expiresAt"] as? JsonPrimitive)?.content
-            ?.let { raw -> runCatching { Instant.parse(raw) }.getOrNull() }
-            ?: return null
+        val expiresAtRaw = (wrapper["expiresAt"] as? JsonPrimitive)?.content ?: return null
+        val expiresAt = runCatching { Instant.parse(expiresAtRaw) }.getOrNull() ?: return null
         if (!expiresAt.isAfter(now)) return null
         val kind = (wrapper["kind"] as? JsonPrimitive)?.content ?: return null
         val textValue = (wrapper["text"] as? JsonPrimitive)?.content ?: return null
@@ -208,81 +205,22 @@ internal object CloudBackupCrypto {
                 text = textValue,
                 noLists = (wrapper["noLists"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
                     ?: false,
+                expiresAt = expiresAtRaw,
             )
-
             "list" -> ShareSnapshot(
                 text = textValue,
                 noLists = false,
                 listName = (wrapper["listName"] as? JsonPrimitive)?.content,
                 listId = (wrapper["listId"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() },
+                expiresAt = expiresAtRaw,
             )
-
             else -> null
         }
     }
 
-    private fun sharesObject(payload: String, grants: List<CloudShareTokens.ShareGrant>): JsonObject {
-        if (grants.isEmpty()) return JsonObject(emptyMap())
-        val entries = linkedMapOf<String, kotlinx.serialization.json.JsonElement>()
-        grants.forEach { grant ->
-            val scoped = scopedText(payload, grant) ?: return@forEach
-            val wrapper = buildJsonObject {
-                when (grant.kind) {
-                    CloudShareTokens.ShareGrant.Kind.PROFILE -> {
-                        put("kind", "profile")
-                        put("noLists", grant.noLists)
-                    }
-
-                    CloudShareTokens.ShareGrant.Kind.LIST -> {
-                        put("kind", "list")
-                        grant.listName?.let { put("listName", it) }
-                        grant.listId?.let { put("listId", it) }
-                    }
-                }
-                put("expiresAt", grant.expiresAt)
-                put("text", scoped)
-            }.toString()
-            val encrypted = encrypt(
-                gzip(wrapper.toByteArray(Charsets.UTF_8)),
-                shareKey(grant.token),
-                SHARE_AAD_PREFIX + grant.token,
-            )
-            entries[shareId(grant.token)] = buildJsonObject {
-                put(NONCE_KEY, encode(encrypted.first))
-                put(CIPHERTEXT_KEY, encode(encrypted.second))
-            }
-        }
-        return JsonObject(entries)
-    }
-
-    private fun scopedText(payload: String, grant: CloudShareTokens.ShareGrant): String? =
-        when (grant.kind) {
-            CloudShareTokens.ShareGrant.Kind.PROFILE ->
-                SharedDocumentScope.profile(payload, noLists = grant.noLists)
-
-            CloudShareTokens.ShareGrant.Kind.LIST ->
-                grant.listName?.let { name -> SharedDocumentScope.onlyList(payload, name, grant.listId) }
-        }
-
     private fun shareKey(token: String): ByteArray =
         MessageDigest.getInstance("SHA-256")
             .digest((SHARE_KEY_DOMAIN + token).toByteArray(Charsets.UTF_8))
-
-    /** The envelope stores only a token hash as the map key; the raw token stays in the link. */
-    private fun shareId(token: String): String = hex(
-        MessageDigest.getInstance("SHA-256")
-            .digest((SHARE_ID_DOMAIN + token).toByteArray(Charsets.UTF_8)),
-    )
-
-    private fun hex(bytes: ByteArray): String = buildString(bytes.size * 2) {
-        bytes.forEach { byte ->
-            val value = byte.toInt() and 0xFF
-            append(HEX[value ushr 4])
-            append(HEX[value and 0x0F])
-        }
-    }
-
-    private const val HEX = "0123456789abcdef"
 
     private fun encrypt(plain: ByteArray, key: ByteArray, aad: String): Pair<ByteArray, ByteArray> {
         val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)

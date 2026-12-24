@@ -9,7 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.alfifi.tvtracker.feature.auth.CloudAccountRoute
 
 /**
- * The cloud account screen shows a password field and a sync code: block screenshots,
+ * The cloud account screen shows the backup passphrase field: block screenshots,
  * screen recording and the Recents thumbnail while it is composed, and lift the block
  * as soon as the destination leaves composition. Kept in navigation (not in the auth
  * feature) so the window policy lives with the single-activity host that owns it.

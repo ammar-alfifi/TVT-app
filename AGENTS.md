@@ -100,9 +100,11 @@ Specific proofs, not optional:
   or one-off controls when a canonical token/component exists.
 - **Data safety.** Offline-first: Room is the local source; migrations must preserve data and never be
   destructive. The cloud/backup payload format is Android-owned, versioned, and encrypted on the device
-  before upload (no password verifier in the payload); the old web version is out of scope. Never commit,
-  paste, or print real user backups, share tokens, private URLs, keystores, or credentials;
-  use synthetic fixtures. Verify backup/restore and migrations with real tests.
+  before upload (no password verifier in the payload); storage is Google Drive through OAuth
+  (`drive.file` + `openid email`) directly from the device, with no server/secret of the owner; the public
+  client id/redirect come only from untracked config. Never commit, paste, or print real user backups, share
+  tokens, OAuth tokens, private URLs, keystores, or credentials; use synthetic fixtures. Verify
+  backup/restore and migrations with real tests.
 - **Spoiler protection is a hard constraint.** Read `docs/plans/SPOILER_PROTECTION.md` before touching details,
   seasons, library, notifications, widgets, share/export, or cloud-profile screens. Never leak unwatched
   episode titles, stills, summaries, or cast details in UI, tests, fixtures, demo data, commit messages, or

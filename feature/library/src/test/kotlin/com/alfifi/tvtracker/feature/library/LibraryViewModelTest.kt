@@ -178,7 +178,7 @@ class LibraryViewModelTest {
     @Test
     fun `sharing a list passes its stable id and revoking reports success`() = runTest(testDispatcher) {
         val backups = FakeCloudBackupRepository().apply {
-            listShareResult = CloudResult.Success("https://shownow.pages.dev/?cloudProfile=a&token=t")
+            listShareResult = CloudResult.Success("https://shownow.pages.dev/share?file=f&token=t")
             revokeListResult = CloudResult.Success(Unit)
         }
         repository.lists.value = listOf(customList(id = 5, name = "My list", itemCount = 1))

@@ -918,7 +918,7 @@ class CustomListDetailViewModelTest {
     fun `successful revoke clears the link and reports it revoked`() = runTest(testDispatcher) {
         repository.lists.value = listOf(customList(id = LIST_ID, name = "A", itemCount = 1))
         val backups = FakeCloudBackupRepository().apply {
-            listShareResult = CloudResult.Success("https://shownow.pages.dev/?cloudProfile=a&token=t")
+            listShareResult = CloudResult.Success("https://shownow.pages.dev/share?file=f&token=t")
             revokeListResult = CloudResult.Success(Unit)
         }
         val viewModel = viewModel(backups)
@@ -939,7 +939,7 @@ class CustomListDetailViewModelTest {
     fun `failed revoke keeps the link and says the revocation failed`() = runTest(testDispatcher) {
         repository.lists.value = listOf(customList(id = LIST_ID, name = "A", itemCount = 1))
         val backups = FakeCloudBackupRepository().apply {
-            listShareResult = CloudResult.Success("https://shownow.pages.dev/?cloudProfile=a&token=t")
+            listShareResult = CloudResult.Success("https://shownow.pages.dev/share?file=f&token=t")
             revokeListResult = CloudResult.Failure(CloudFailure.NETWORK)
         }
         val viewModel = viewModel(backups)

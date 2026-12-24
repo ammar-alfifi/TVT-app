@@ -23,7 +23,7 @@ object WebPayloadRules {
         "omdb_v2_",
         "cached_",
         "search_results_",
-        "telegram_sync_code",
+        "sync_code",
         "profile_data_changed",
         "profile_last_type",
         "profile_last_tab",

@@ -202,7 +202,8 @@ fun AppNavigation(
     // reported in Arabic instead of being swallowed in silence.
     val invalidLinkMessage = stringResource(R.string.deep_link_invalid)
     val largeLinkMessage = stringResource(R.string.deep_link_too_large)
-    val incompleteCloudLinkMessage = stringResource(R.string.deep_link_incomplete_cloud_profile)
+    val incompleteShareLinkMessage = stringResource(R.string.deep_link_incomplete_share)
+    val legacyCloudLinkMessage = stringResource(R.string.deep_link_legacy_cloud)
     val legacyListLinkMessage = stringResource(R.string.deep_link_legacy_list)
     val routeLinkTarget: (NavKey) -> Unit = { target ->
         if (target == Library) {
@@ -225,7 +226,8 @@ fun AppNavigation(
             is DeepLinkOutcome.Invalid -> snackbarHostState.showSnackbar(
                 when (outcome.reason) {
                     InvalidReason.TOO_LARGE -> largeLinkMessage
-                    InvalidReason.INCOMPLETE_CLOUD_PROFILE -> incompleteCloudLinkMessage
+                    InvalidReason.INCOMPLETE_SHARE -> incompleteShareLinkMessage
+                    InvalidReason.LEGACY_CLOUD_LINK -> legacyCloudLinkMessage
                     InvalidReason.LEGACY_LIST_LINK -> legacyListLinkMessage
                     InvalidReason.UNRECOGNIZED -> invalidLinkMessage
                 },

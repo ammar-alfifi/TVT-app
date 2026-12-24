@@ -18,7 +18,7 @@ class SharedDocumentScopeTest {
           "_profile": {"username": "ammar", "passwordHash": "secret", "profileImage": "data:image/jpeg;base64,AA"},
           "_shareTokens": {"t1": {"type": "profile", "nolists": false}},
           "cloud_password_hash": "hash",
-          "telegram_sync_code": "999",
+          "legacy_sync_code": "999",
           "customTabs": "[{\"id\":\"folder-a\",\"type\":\"folder\",\"tabName\":\"F\"},{\"id\":\"list-a\",\"type\":\"list\",\"tabName\":\"A\",\"parentId\":\"folder-a\"},{\"id\":\"folder-b\",\"type\":\"folder\",\"tabName\":\"G\"},{\"id\":\"list-b\",\"type\":\"list\",\"tabName\":\"B\",\"parentId\":\"folder-b\"}]",
           "customTabItems_list-a": "[\"movie:1\"]",
           "customTabItems_list-b": "[\"movie:2\"]",
@@ -39,7 +39,7 @@ class SharedDocumentScopeTest {
         assertThat(scoped).doesNotContain("secret")
         assertThat(scoped).doesNotContain("cloud_password_hash")
         assertThat(scoped).doesNotContain("_shareTokens")
-        assertThat(scoped).doesNotContain("telegram_sync_code")
+        assertThat(scoped).doesNotContain("legacy_sync_code")
         val root = json.parseToJsonElement(scoped).jsonObject
         val profile = root["_profile"]!!.jsonObject
         assertThat(profile["username"].toString()).contains("ammar")

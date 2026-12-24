@@ -8,18 +8,18 @@ import java.io.File
 /**
  * The `https` filter in `AndroidManifest.xml` and the path table in `DeepLinks.kt` must stay
  * equal: Android delivers only the manifest's exact paths, and the parser understands the page
- * stems in both spellings (bare, `.html`, each with a trailing slash). A path added to one side
- * only is a link that opens the browser instead of the app — or reaches the app and dies.
+ * stems in both spellings (bare, `.html`, each with a trailing slash).
  */
 class ManifestContractTest {
 
     @Test
-    fun `every manifest https path is a path the parser opens`() {
+    fun `every manifest https path reaches a destination or an explicit explanation`() {
         declaredPaths().forEach { path ->
             val query = SAMPLE_QUERY.getValue(path)
-            assertWithMessage("parser must open manifest path $path")
-                .that(deepLinkTarget("https://shownow.pages.dev$path$query"))
-                .isNotNull()
+            val outcome = deepLinkOutcome("https://shownow.pages.dev$path$query")
+            assertWithMessage("parser must not ignore manifest path $path: $outcome")
+                .that(outcome)
+                .isNotEqualTo(DeepLinkOutcome.Ignored)
         }
     }
 
@@ -53,6 +53,7 @@ class ManifestContractTest {
             "/details" to "?type=tv&id=1399",
             "/person" to "?id=31",
             "/profile" to "?data=abc",
+            "/share" to "?file=f1&token=t1",
             "/notifications" to "",
             "/settings" to "",
             "/details.html" to "?type=tv&id=1399",
@@ -67,6 +68,7 @@ class ManifestContractTest {
             "/details/" to "?type=tv&id=1399",
             "/person/" to "?id=31",
             "/profile/" to "?data=abc",
+            "/share/" to "?file=f1&token=t1",
             "/notifications/" to "",
             "/settings/" to "",
             "/details.html/" to "?type=tv&id=1399",

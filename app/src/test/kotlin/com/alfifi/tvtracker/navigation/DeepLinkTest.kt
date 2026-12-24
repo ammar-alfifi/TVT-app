@@ -8,7 +8,6 @@ class DeepLinkTest {
 
     @Test
     fun `an oversized share payload is refused instead of decoded`() {
-        // BUG-10: the payload lives in the URL, so a hostile link must be rejected by size first.
         val huge = "A".repeat(300 * 1024)
 
         assertThat(deepLinkTarget("https://shownow.pages.dev/list?data=$huge")).isNull()
@@ -17,37 +16,61 @@ class DeepLinkTest {
     }
 
     @Test
-    fun `parses a web details link`() {
+    fun `parses the web details, person and snapshot links`() {
         assertThat(deepLinkTarget("https://shownow.pages.dev/details?type=tv&id=1399"))
             .isEqualTo(Details(mediaType = "tv", mediaId = 1399))
-    }
-
-    @Test
-    fun `defaults the web details type to movie`() {
         assertThat(deepLinkTarget("https://shownow.pages.dev/details?id=278"))
             .isEqualTo(Details(mediaType = "movie", mediaId = 278))
-    }
-
-    @Test
-    fun `parses a web person link`() {
         assertThat(deepLinkTarget("https://shownow.pages.dev/person?id=31"))
             .isEqualTo(PersonDetails(31))
+        assertThat(deepLinkTarget("https://shownow.pages.dev/profile?data=abc"))
+            .isEqualTo(PublicProfile("abc"))
+        assertThat(deepLinkTarget("https://shownow.pages.dev/notifications")).isEqualTo(Notifications)
+        assertThat(deepLinkTarget("https://shownow.pages.dev/settings")).isEqualTo(Settings)
+        assertThat(deepLinkTarget("tvt://cloudAccount")).isEqualTo(CloudAccount)
     }
 
     @Test
-    fun `parses a web shared profile link`() {
-        assertThat(deepLinkTarget("https://shownow.pages.dev/profile?data=abc"))
-            .isEqualTo(PublicProfile("abc"))
+    fun `old cloud profile links answer with the explicit legacy message`() {
+        listOf(
+            "https://shownow.pages.dev/?cloudProfile=ammar&token=t1",
+            "https://shownow.pages.dev/profile.html?cloudProfile=a&token=b",
+            "https://shownow.pages.dev/index.html?cloudProfile=a&token=b",
+            "https://shownow.pages.dev/?cloudProfile=ammar",
+            "https://shownow.pages.dev/?token=t1",
+            "https://shownow.pages.dev/profile?cloudProfile=a&token=b",
+            "tvt://profile?cloudProfile=a&token=b",
+        ).forEach { uri ->
+            assertThat(deepLinkOutcome(uri))
+                .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.LEGACY_CLOUD_LINK))
+        }
+    }
+
+    @Test
+    fun `new share links carry a drive file id and token without a username`() {
+        assertThat(deepLinkTarget("https://shownow.pages.dev/share?file=drive-file-1&token=t1"))
+            .isEqualTo(PublicCloudProfile(fileId = "drive-file-1", token = "t1"))
+        assertThat(deepLinkTarget("https://shownow.pages.dev/share/?file=a&token=b"))
+            .isEqualTo(PublicCloudProfile(fileId = "a", token = "b"))
+        assertThat(deepLinkTarget("tvt://share?file=a&token=b"))
+            .isEqualTo(PublicCloudProfile(fileId = "a", token = "b"))
+    }
+
+    @Test
+    fun `a share link needs both halves`() {
+        assertThat(deepLinkOutcome("https://shownow.pages.dev/share?file=a"))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.INCOMPLETE_SHARE))
+        assertThat(deepLinkOutcome("https://shownow.pages.dev/share?token=t1"))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.INCOMPLETE_SHARE))
+        assertThat(deepLinkOutcome("https://shownow.pages.dev/share"))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.UNRECOGNIZED))
+        assertThat(deepLinkOutcome("https://shownow.pages.dev/share?file=&token="))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.UNRECOGNIZED))
     }
 
     @Test
     fun `a snapshot list link no longer lands anywhere`() {
         assertThat(deepLinkTarget("https://shownow.pages.dev/list?data=eyJpZCI6ImFiYyJ9")).isNull()
-    }
-
-    @Test
-    fun `parses a web notifications link`() {
-        assertThat(deepLinkTarget("https://shownow.pages.dev/notifications")).isEqualTo(Notifications)
     }
 
     @Test
@@ -94,30 +117,8 @@ class DeepLinkTest {
             .isEqualTo(BrowseGrid(kind = MediaKind.MOVIE))
         assertThat(deepLinkTarget("https://shownow.pages.dev/browse.html?type=tv"))
             .isEqualTo(BrowseGrid(kind = MediaKind.SERIES))
-    }
-
-    @Test
-    fun `cloud profile links open the shared cloud profile in the app`() {
-        // The app's own form lives at the root; the web build writes profile.html/index.html.
-        assertThat(deepLinkTarget("https://shownow.pages.dev/?cloudProfile=ammar&token=t1"))
-            .isEqualTo(PublicCloudProfile(username = "ammar", token = "t1"))
-        assertThat(deepLinkTarget("https://shownow.pages.dev/profile.html?cloudProfile=a&token=b"))
-            .isEqualTo(PublicCloudProfile(username = "a", token = "b"))
-        assertThat(deepLinkTarget("https://shownow.pages.dev/index.html?cloudProfile=a&token=b"))
-            .isEqualTo(PublicCloudProfile(username = "a", token = "b"))
-        assertThat(deepLinkTarget("tvt://profile?cloudProfile=a&token=b"))
-            .isEqualTo(PublicCloudProfile(username = "a", token = "b"))
-    }
-
-    @Test
-    fun `a cloud profile link needs both halves and decodes the account name`() {
-        assertThat(deepLinkTarget("https://shownow.pages.dev/?cloudProfile=ammar")).isNull()
-        assertThat(deepLinkTarget("https://shownow.pages.dev/?token=t1")).isNull()
-        assertThat(deepLinkTarget("https://shownow.pages.dev/")).isNull()
-        // Arabic account names arrive percent-encoded from both clients.
-        assertThat(
-            deepLinkTarget("https://shownow.pages.dev/?cloudProfile=%D8%B9%D9%85%D8%A7%D8%B1&token=t1"),
-        ).isEqualTo(PublicCloudProfile(username = "عمار", token = "t1"))
+        assertThat(deepLinkTarget("https://shownow.pages.dev/browse.html?type=anime"))
+            .isEqualTo(BrowseGrid(kind = MediaKind.SERIES, animeOnly = true))
     }
 
     @Test
@@ -125,11 +126,11 @@ class DeepLinkTest {
         assertThat(deepLinkTarget("https://example.com/details?id=1")).isNull()
         assertThat(deepLinkTarget("https://shownow.pages.dev/browse?personId=1")).isNull()
         assertThat(deepLinkTarget("tvt://unknown?id=1")).isNull()
+        assertThat(deepLinkTarget("https://shownow.pages.dev/details?type=anime&id=1")).isNull()
     }
 
     @Test
     fun `a trailing slash and letter case never change the destination`() {
-        // Links copied through chat apps arrive rewritten: a slash at the end, a shouty scheme.
         assertThat(deepLinkTarget("https://shownow.pages.dev/details/?type=tv&id=1399"))
             .isEqualTo(Details(mediaType = "tv", mediaId = 1399))
         assertThat(deepLinkOutcome("https://shownow.pages.dev/list.html/?data=abc"))
@@ -140,8 +141,8 @@ class DeepLinkTest {
 
     @Test
     fun `the root path may arrive empty and person has an html spelling like every page`() {
-        assertThat(deepLinkTarget("https://shownow.pages.dev?cloudProfile=a&token=b"))
-            .isEqualTo(PublicCloudProfile(username = "a", token = "b"))
+        assertThat(deepLinkTarget("https://shownow.pages.dev/share?file=a&token=b"))
+            .isEqualTo(PublicCloudProfile(fileId = "a", token = "b"))
         assertThat(deepLinkTarget("https://shownow.pages.dev/person.html?id=31"))
             .isEqualTo(PersonDetails(31))
         assertThat(deepLinkTarget("https://shownow.pages.dev/person.html/?id=31"))
@@ -150,12 +151,10 @@ class DeepLinkTest {
 
     @Test
     fun `our broken links are invalid, foreign and homepage links are ignored`() {
-        // The shell answers Invalid with a message and Ignored with silence, so the two must
-        // never be conflated: a bare homepage is a legitimate page, a half cloud link is not.
         assertThat(deepLinkOutcome("https://shownow.pages.dev/?cloudProfile=ammar"))
-            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.INCOMPLETE_CLOUD_PROFILE))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.LEGACY_CLOUD_LINK))
         assertThat(deepLinkOutcome("https://shownow.pages.dev/?token=t1"))
-            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.INCOMPLETE_CLOUD_PROFILE))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.LEGACY_CLOUD_LINK))
         assertThat(deepLinkOutcome("https://shownow.pages.dev/"))
             .isEqualTo(DeepLinkOutcome.Ignored)
         assertThat(deepLinkOutcome("https://shownow.pages.dev/index.html"))
@@ -167,6 +166,8 @@ class DeepLinkTest {
             .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.UNRECOGNIZED))
         assertThat(deepLinkOutcome("https://shownow.pages.dev/list?data="))
             .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.UNRECOGNIZED))
+        assertThat(deepLinkOutcome("not a uri at all maybe"))
+            .isEqualTo(DeepLinkOutcome.Ignored)
     }
 
     @Test
@@ -174,6 +175,8 @@ class DeepLinkTest {
         val huge = "A".repeat(300 * 1024)
 
         assertThat(deepLinkOutcome("https://shownow.pages.dev/list?data=$huge"))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.TOO_LARGE))
+        assertThat(deepLinkOutcome("tvt://details?x=$huge"))
             .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.TOO_LARGE))
     }
 
@@ -183,5 +186,7 @@ class DeepLinkTest {
         assertThat(deepLinkTarget("tvt://details?id=abc")).isNull()
         assertThat(deepLinkTarget("https://shownow.pages.dev/details?type=tv")).isNull()
         assertThat(deepLinkTarget(null)).isNull()
+        assertThat(deepLinkOutcome("https://shownow.pages.dev/details?type=tv"))
+            .isEqualTo(DeepLinkOutcome.Invalid(InvalidReason.UNRECOGNIZED))
     }
 }
