@@ -27,7 +27,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -82,9 +81,9 @@ fun ActivityRoute(
 /**
  * «النشاط»: every rating and review, newest first, with the category filters and their counts.
  *
- * The profile tab keeps only a single glance rail; the filters and the complete list live here
- * so the tab stays aligned with the rest of the account sections. Reads the same
- * [ProfileSections] projection as the rails, so there is no second data path.
+ * Every entry draws the app's canonical wide media row, the same component the lists and the
+ * public profile use. Reviews carry text through the row's own review slot, so neither the
+ * expanded screen nor the account rail invents a second card design.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,9 +138,9 @@ internal fun ActivityScreen(
 /**
  * One rail card shared by the account section's single activity rail.
  *
- * Every activity entry uses the same [ProfileMediaCard] as the other account rails, in one fixed
- * height. A review keeps the same card and puts its excerpt in the reserved caption slot; the full
- * text lives on the activity screen, so scrolled cards never change the rail's height.
+ * It is the same [ProfileMediaCard] every other account rail draws; the height is pinned and the
+ * title/caption line slots are reserved so the section below never shifts between a one-line and
+ * a two-line entry.
  */
 @Composable
 internal fun ActivityCard(
@@ -149,27 +148,14 @@ internal fun ActivityCard(
     coverLogos: Map<String, String>,
     onMediaClick: (MediaSummary) -> Unit,
 ) {
-    val cardHeight = activityRailCardHeight()
     val dateText = item.date?.takeIf { it > 0L }?.let(::formatWatchDate)
-    val type = typeLabel(item.isSeries)
-    val caption = when {
-        item.hasReview -> item.review
-        item.isEpisode -> item.episodeTitle.orEmpty()
-        else -> ""
-    }
-    val meta = if (item.isEpisode) {
-        dateText.orEmpty()
-    } else {
-        listOfNotNull(type, dateText).joinToString(" · ")
-    }
     ProfileMediaCard(
         media = item.media,
-        modifier = Modifier.height(cardHeight),
-        caption = caption,
-        meta = meta,
+        modifier = Modifier.height(activityRailCardHeight()),
+        caption = dateText.orEmpty(),
         titleMinLines = 2,
-        captionMinLines = 2,
-        metaMinLines = 1,
+        captionMinLines = 1,
+        captionMaxLines = 1,
         rating = item.rating,
         liked = item.liked,
         bottomBadge = item.episodeBadge(),
@@ -179,19 +165,17 @@ internal fun ActivityCard(
     )
 }
 
-/** The one height of every card in the activity rail, derived from the active font scale. */
+/** The shared footprint of every card in the activity rail, derived from the active font scale. */
 @Composable
 private fun activityRailCardHeight(): Dp {
     val density = LocalDensity.current
     val typography = MaterialTheme.typography
     return remember(density, typography) {
         with(density) {
-            val bodyLine = typography.bodySmall.lineHeight.toDp()
-            val labelLine = typography.labelSmall.lineHeight.toDp()
             PROFILE_CARD_WIDTH / PROFILE_CARD_ART_RATIO +
-                TvSpacing.xxs * 3 +
-                bodyLine * 2 +
-                labelLine * 3
+                TvSpacing.xxs * 2 +
+                typography.bodySmall.lineHeight.toDp() * 2 +
+                typography.labelSmall.lineHeight.toDp()
         }
     }
 }
@@ -334,7 +318,6 @@ private fun ActivityList(
             end = ActivitySpacing.Screen,
             bottom = ActivitySpacing.Bottom,
         ),
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
     ) {
         // The chips scroll with the list as its first row, matching the watch-log screen.
         item(key = "activity-filters") {
@@ -345,51 +328,8 @@ private fun ActivityList(
             )
         }
         items(items = items, key = { it.key }) { item ->
-            ActivityWideRow(item = item, onMediaClick = onMediaClick)
+            ActivityRow(item = item, onMediaClick = onMediaClick)
         }
-    }
-}
-
-/**
- * One list row, drawn by the canonical wide row the lists and public profile already share.
- * Wrapping surface, radius and spacing match that row 1:1 so reviews and ratings use one design.
- */
-@Composable
-private fun ActivityWideRow(
-    item: ActivityEntry,
-    onMediaClick: (MediaSummary) -> Unit,
-) {
-    val title = activityTitle(item)
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        TvWideMediaRow(
-            data = TvWideMediaRowData(
-                title = title,
-                subtitle = activityWideSubtitle(item, title),
-                dateText = item.date?.takeIf { it > 0L }?.let(::formatWatchDate),
-                review = item.review.takeIf { it.isNotBlank() },
-                posterPath = item.media.posterPath,
-                backdropPath = item.stillPath ?: item.media.backdropPath,
-                personalRating = item.rating,
-                isLiked = item.liked,
-            ),
-            onClick = { onMediaClick(item.media) },
-            likedDescription = if (item.liked) {
-                stringResource(CoreUiR.string.rating_sheet_liked)
-            } else {
-                null
-            },
-            ratingDescription = item.rating?.let { rating ->
-                stringResource(
-                    CoreUiR.string.card_rating_desc,
-                    RatingFormat.oneDecimal(rating),
-                ).withWesternDigits()
-            },
-        )
     }
 }
 
@@ -404,7 +344,7 @@ private fun activityTitle(item: ActivityEntry): String {
 }
 
 @Composable
-private fun activityWideSubtitle(item: ActivityEntry, title: String): String {
+private fun activitySubtitle(item: ActivityEntry, title: String): String {
     if (!item.isEpisode) return typeLabel(item.isSeries)
     val season = item.season
     val episode = item.episode
@@ -416,6 +356,38 @@ private fun activityWideSubtitle(item: ActivityEntry, title: String): String {
     val episodeName = item.episodeTitle?.takeIf { it.isNotBlank() && it != title }
     return listOfNotNull(position, episodeName).joinToString(" · ")
         .ifEmpty { stringResource(R.string.profile_episode_fallback) }
+}
+
+/** One entry in the full activity list: the same canonical wide row the lists already draw. */
+@Composable
+private fun ActivityRow(
+    item: ActivityEntry,
+    onMediaClick: (MediaSummary) -> Unit,
+) {
+    val title = activityTitle(item)
+    val ratingText = item.rating?.let { RatingFormat.profileDecimal(it) }
+    val dateText = item.date?.takeIf { it > 0L }?.let(::formatWatchDate)
+    TvWideMediaRow(
+        data = TvWideMediaRowData(
+            title = title,
+            subtitle = activitySubtitle(item, title),
+            dateText = dateText,
+            review = item.review.takeIf { it.isNotBlank() },
+            posterPath = item.media.posterPath,
+            backdropPath = item.stillPath ?: item.media.backdropPath,
+            personalRating = item.rating,
+            isLiked = item.liked,
+        ),
+        onClick = { onMediaClick(item.media) },
+        likedDescription = if (item.liked) {
+            stringResource(CoreUiR.string.rating_sheet_liked)
+        } else {
+            null
+        },
+        ratingDescription = ratingText?.let { rating ->
+            stringResource(CoreUiR.string.card_rating_desc, rating).withWesternDigits()
+        },
+    )
 }
 
 @Composable
