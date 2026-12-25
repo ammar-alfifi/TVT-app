@@ -87,6 +87,7 @@ class CloudAccountRepositoryImpl @Inject constructor(
                 needsReconnect = false,
             )
             sessions.save(updated)
+            folders.latestBackupAt?.let { sessions.markBackedUp(it) }
             CloudResult.Success(updated)
         }
 

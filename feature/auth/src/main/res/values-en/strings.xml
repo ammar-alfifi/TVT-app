@@ -42,6 +42,7 @@
     <string name="cloud_password_hide">Hide passphrase</string>
     <string name="cloud_restore_done">Restored %1$d lists and %2$d items.</string>
     <string name="cloud_error_password">Your passphrase needs at least 6 characters.</string>
+    <string name="cloud_error_wrong_passphrase">Incorrect passphrase.</string>
     <string name="cloud_error_digit">Add at least one digit to your passphrase.</string>
     <string name="cloud_error_passphrase_mismatch">The passphrases do not match.</string>
     <string name="cloud_error_display_name">Enter a display name.</string>

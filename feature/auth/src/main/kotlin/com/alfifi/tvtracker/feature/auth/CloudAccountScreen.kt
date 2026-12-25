@@ -564,7 +564,7 @@ private fun feedbackText(state: CloudAccountUiState): String? = when {
 private fun errorText(failure: CloudFailure): Int = when (failure) {
     CloudFailure.NOT_AUTHENTICATED -> R.string.cloud_error_not_authenticated
     CloudFailure.NOT_CONFIGURED -> R.string.cloud_error_not_configured
-    CloudFailure.INVALID_PASSWORD -> R.string.cloud_error_password
+    CloudFailure.INVALID_PASSWORD -> R.string.cloud_error_wrong_passphrase
     CloudFailure.ACCOUNT_MISMATCH -> R.string.cloud_error_account_mismatch
     CloudFailure.OAUTH_CANCELLED -> R.string.cloud_error_oauth_cancelled
     CloudFailure.OAUTH_UNAVAILABLE -> R.string.cloud_error_oauth_unavailable

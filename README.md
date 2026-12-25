@@ -70,9 +70,16 @@ LC_ALL=C.UTF-8 JAVA_HOME=$HOME/.local/share/jdk/current ANDROID_HOME=$HOME/Andro
 ```properties
 clientIdDebug=...apps.googleusercontent.com
 clientIdRelease=...apps.googleusercontent.com
-redirectUriDebug=com.alfifi.tvtracker.debug:/oauth2redirect
-redirectUriRelease=com.alfifi.tvtracker:/oauth2redirect
+# إن حُذف السطران التاليان يشتقهما Gradle تلقائيًا بصيغة Google العكسية من Client ID:
+redirectUriDebug=com.googleusercontent.apps.<debug-client-id-prefix>:/oauth2redirect
+redirectUriRelease=com.googleusercontent.apps.<release-client-id-prefix>:/oauth2redirect
 ```
+
+في Google Cloud: فعّل Google Drive API، وأنشئ **Android OAuth Client IDs** للحزمتين
+`com.alfifi.tvtracker.debug` (بصمة SHA-1 لـdebug) و`com.alfifi.tvtracker` (بصمة SHA-1 للإصدار)، ثم افتح
+**Advanced settings** لكل عميل وفعّل **Enable custom URI scheme**؛ لأن Google يعطّل الـcustom scheme
+افتراضيًا لعميل Android ويرفض الطلب بـ`invalid_request`. صيغة redirect هي
+`com.googleusercontent.apps.<client-id-prefix>:/oauth2redirect` (وليست scheme الحزمة).
 
 لا client secret ولا API key في التطبيق أو المستودع؛ النطاق `drive.file` مع `openid email` فقط. الرفع
 والاستعادة والروابط العامة والاختبار على المحاكي تحتاج حساب اختبار حقيقيًا (غير متوفر في المستودع).

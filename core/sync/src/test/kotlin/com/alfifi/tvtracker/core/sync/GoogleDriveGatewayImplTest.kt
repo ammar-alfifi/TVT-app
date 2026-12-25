@@ -52,6 +52,10 @@ class GoogleDriveGatewayImplTest {
         )
         assertThat((gateway.latestBackup(folders.backupsFolderId) as CloudResult.Success).value?.id)
             .isEqualTo("newer")
+        val discoveredAgain = (gateway.discover() as CloudResult.Success).value
+        assertThat(discoveredAgain.latestFileId).isEqualTo("newer")
+        assertThat(discoveredAgain.latestBackupAt)
+            .isEqualTo(java.time.Instant.parse("2026-05-02T00:00:00Z").toEpochMilli())
         val listed = (gateway.listBackupFiles(folders.backupsFolderId) as CloudResult.Success).value
         assertThat(listed.map { it.id }).containsExactly("newer", "older").inOrder()
     }

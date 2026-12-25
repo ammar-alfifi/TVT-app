@@ -11,6 +11,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import java.io.IOException
+import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -19,6 +20,7 @@ data class DriveFolders(
     val backupsFolderId: String,
     val sharesFolderId: String,
     val latestFileId: String?,
+    val latestBackupAt: Long? = null,
 )
 
 /** Drive operations against files created by this app under `drive.file`. */
@@ -81,11 +83,14 @@ class GoogleDriveGatewayImpl @Inject constructor(
             is CloudResult.Failure -> return folder
             is CloudResult.Success -> folder.value
         }
-        val latest = when (val newest = latestBackup(backups)) {
-            is CloudResult.Failure -> return newest
-            is CloudResult.Success -> newest.value?.id
+        val newest = when (val latest = latestBackup(backups)) {
+            is CloudResult.Failure -> return latest
+            is CloudResult.Success -> latest.value
         }
-        return CloudResult.Success(DriveFolders(backups, shares, latest))
+        val latestAt = (newest?.createdTime ?: newest?.modifiedTime)?.let { stamp ->
+            runCatching { Instant.parse(stamp).toEpochMilli() }.getOrNull()
+        }
+        return CloudResult.Success(DriveFolders(backups, shares, newest?.id, latestAt))
     }
 
     override suspend fun latestBackup(folderId: String): CloudResult<DriveFile?> =

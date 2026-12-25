@@ -52,6 +52,18 @@ class CloudSyncTest {
     }
 
     @Test
+    fun `connect exposes the newest Drive backup timestamp for the connected screen`() = runTest {
+        val fixture = Fixture()
+        fixture.gateway.addBackup("old", byteArrayOf(1), time = "2026-01-01T00:00:00Z")
+        fixture.gateway.addBackup("new", byteArrayOf(2), time = "2026-02-03T04:05:06Z")
+
+        val connected = fixture.accounts.completeGoogleAuthorization("any") as CloudResult.Success
+        assertThat(connected.value.latestFileId).isEqualTo("new")
+        assertThat(fixture.storage.lastBackupAt.first())
+            .isEqualTo(Instant.parse("2026-02-03T04:05:06Z").toEpochMilli())
+    }
+
+    @Test
     fun `connect failures and unconfigured oauth are typed`() = runTest {
         val fixture = Fixture()
         fixture.oauth.authUrl = CloudResult.Failure(CloudFailure.OAUTH_UNAVAILABLE)

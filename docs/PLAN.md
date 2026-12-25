@@ -32,7 +32,8 @@
    باتصال مباشر من التطبيق بخدمات Google OAuth/Drive (`oauth2.googleapis.com`، `www.googleapis.com`،
    `openidconnect.googleapis.com`، `drive.google.com`) بلا أي client secret؛ معرّف العميل العام
    (Client ID) وredirect URI يُحقنان من `google-oauth.properties` غير المتتبَّع أو متغيرات `TVT_GOOGLE_*`،
-   ولا قيمة حقيقية في Git. لا يمر أي طلب حساب/نسخ عبر وسيط المالك.
+   ولا قيمة حقيقية في Git. عميل Android يجب تفعيل **Enable custom URI scheme** فيه، وصيغة redirect
+   `com.googleusercontent.apps.<client-id-prefix>:/oauth2redirect`. لا يمر أي طلب حساب/نسخ عبر وسيط المالك.
 2. **أوفلاين أولًا:** كل شاشة تقرأ من Room بلا شبكة عدا ما هو بطبيعته شبكيًا (استكشاف/بحث/إشعارات).
 3. **سلامة البيانات:** لا ترحيل مدمر، ولا حفظ قبل انتهاء الاستعادة، ولا حفظ لحمولة فارغة. استعادة
    السحابة استبدالية (آخر رفع يفوز) ولا تُدمج بـ`updatedAt`.
@@ -78,8 +79,8 @@
 ### أمن وموثوقية Google Drive
 | # | البند | الخطورة | الإغلاق |
 |---|---|---|---|
-| 1 | إعداد Google Cloud/OAuth حقيقي (Client ID debug/release، OAuth consent، تحقق Google API User Data Policy) غير موجود في المستودع | Critical قبل التوزيع | المالك ينشئ مشروع Google Cloud وحساب اختبار ويضبط `google-oauth.properties` غير المتتبَّع؛ لا أسرار في Git |
-| 4 | لا اختبار E2E حقيقي على جهاز/حساب Google (OAuth → رفع → استعادة → رابط عام) | High | يحتاج Client ID وحساب اختبار ومحاكي متصل؛ اختبارات الوحدة تغطي المنطق ببوابة وهمية |
+| 1 | إعداد Google Cloud/OAuth الحقيقي غير موجود في Git (Client ID عام debug/release، OAuth consent، تحقق User Data Policy) | Critical قبل التوزيع | المالك يضبط `google-oauth.properties` غير المتتبَّع (Android clients مع Enable custom URI scheme)؛ لا أسرار في Git |
+| 4 | اختبار الجهاز الثاني/الحساب الثاني قبل التوزيع لم يُنفَّذ بعد | Medium | OAuth→رفع→استعادة→رابط عام أُثبت على المحاكي بحساب المالك؛ يلزم حساب اختبار ثانٍ ومراجعة متطلبات Google للتحقق العام |
 | 5 | نقطة فشل وسيط المزوّدين `shownow.pages.dev` + مزودو البيانات الخارجيون | Medium | مراقبة/رسائل فشل واضحة + اختبار تكامل اختياري؛ مسار الحساب/النسخ لم يعد يعتمد عليه |
 | 6 | إنفاذ انتهاء/إلغاء الروابط العامة لا يحدث من خادم Google؛ النسخة المنزّلة سابقًا تبقى قابلة للفتح بالرمز | Medium (مقبول بقرار ق2) | فحص `expiresAt` في التطبيق، إلغاء/تجديد يحذف/يستبدل الملف في Drive، تنظيف المنتهي عند أول نسخة لاحقة |
 

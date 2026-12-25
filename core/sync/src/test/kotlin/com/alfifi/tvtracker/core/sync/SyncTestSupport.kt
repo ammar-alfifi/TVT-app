@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.time.Instant
 
 /** Fixed synthetic key/salt/binding for tests that exercise the repository without OAuth. */
 internal val TEST_KEY: ByteArray = ByteArray(32) { 7 }
@@ -161,6 +162,11 @@ internal class FakeDriveGateway : GoogleDriveGateway {
                 backupsFolderId = "folder-backups",
                 sharesFolderId = "folder-shares",
                 latestFileId = if (latestInclude) latestBackupFile()?.id else null,
+                latestBackupAt = if (latestInclude) {
+                    latestBackupFile()?.createdTime?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+                } else {
+                    null
+                },
             ),
         )
 

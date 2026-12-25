@@ -42,6 +42,7 @@
     <string name="cloud_password_hide">إخفاء عبارة المرور</string>
     <string name="cloud_restore_done">اكتملت الاستعادة: القوائم %1$d، العناصر %2$d.</string>
     <string name="cloud_error_password">يجب أن تتكوّن عبارة المرور من 6 أحرف على الأقل.</string>
+    <string name="cloud_error_wrong_passphrase">عبارة المرور غير صحيحة.</string>
     <string name="cloud_error_digit">أضف رقماً واحداً على الأقل إلى عبارة المرور.</string>
     <string name="cloud_error_passphrase_mismatch">عبارتا المرور غير متطابقتين.</string>
     <string name="cloud_error_display_name">اكتب اسم العرض.</string>

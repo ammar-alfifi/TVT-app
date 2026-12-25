@@ -270,13 +270,14 @@ scripts/emu.sh crash
 
 > يحتاج إعدادًا خارج المستودع: `google-oauth.properties` (Client ID عام لنسختي debug/release) وحساب
 > Google اختباري مملوك للمالك. لا تكتب معرّفات/حسابات حقيقية أو رموز OAuth في المستودع أو اللقطات أو
-> `build/emu/`.
+> `build/emu/`. يجب أن يكون العميل من نوع **Android** ومُفعَّلًا فيه **Enable custom URI scheme**،
+> ويكون redirect بصيغة `com.googleusercontent.apps.<client-id-prefix>:/oauth2redirect`.
 
 ```bash
 scripts/emu.sh boot && scripts/emu.sh install
 scripts/emu.sh launch "tvt://cloudAccount"
 scripts/emu.sh texts                       # شاشة الحساب قبل الاتصال: «الاتصال بحساب Google» + تنبيه التشفير
-scripts/emu.sh sides "الحساب=L" "الاتصال بحساب Google=R"   # دليل RTL
+scripts/emu.sh sides "الحساب=R" "رجوع=R"   # دليل RTL
 scripts/emu.sh check "الاتصال بحساب Google" --clear-crash --timeout 8
 ```
 
