@@ -23,7 +23,8 @@ Only the documents listed here (and `docs/play/*` for release assets) are author
 research/review plans live in Git history. If docs and code disagree, report the contradiction; do not
 silently pick one. A skill never overrides this file or those documents (on terminology, `docs/TERMS.md`
 wins over `ux-araby` — in particular R5 Western digits 0–9 beats its «writer's call» guidance). Local skills
-live in `.agents/skills/` (`code-improvement`, `emulator-testing`, `ponytail`) as discovery hints.
+live in `.agents/skills/` as discovery hints: `code-improvement` (تحسين/إصلاح/تدقيق/خطة), `emulator-testing`
+(أي تغيير يمس واجهة/RTL/إشعارات/هجرة Room), and `ponytail` (أصغر تغيير كامل).
 
 ## Architecture
 
@@ -35,8 +36,8 @@ single-activity, unidirectional data flow.
 - **Dependency injection:** Hilt throughout the app.
 - **Navigation:** Navigation 3 for Compose, with deep links (`tvt://settings`, `tvt://notifications`, …).
 - **Data:** repository pattern. Local is Room + DataStore (the local source of truth); remote is Retrofit
-  and OkHttp through the owner's `shownow.pages.dev/api` proxy, except Cinemeta and Google OAuth/Drive,
-  which are called directly with no secret.
+  (OkHttp via its dependency) through the owner's `shownow.pages.dev/api` proxy, except Cinemeta,
+  TMDB/IMDb image URLs, and Google OAuth/Drive, which are called directly with no secret.
 - **Background processing:** WorkManager, plus an optional exact alarm for notification delivery.
 - **Account/backup:** Google Drive only, OAuth PKCE directly from the device (`drive.file` + `openid email`),
   client-side `tvt-backup-v3` encryption; no owner server and no client secret.
@@ -70,8 +71,9 @@ LC_ALL=C.UTF-8 JAVA_HOME=$HOME/.local/share/jdk/current ANDROID_HOME=$HOME/Andro
   smoke|install|launch|dump|texts|tap|shot|check|sides|compare|notify|androidtest|record|frames` — playbook
   in `docs/EMULATOR.md`. `scripts/emu.sh boot` keeps app data by default; use `reset-app` or `boot --wipe`
   for a clean app, and `boot --cold` only when you do not want a snapshot. Emulator only; a connected
-  physical device is ignored by policy. `androidtest` is not part of the gate; run it only for Room
-  schema/migration/query changes (`scripts/emu.sh androidtest core:database`) after the gate.
+  physical device is ignored by policy. `androidtest` is not part of the gate; run it after the gate for
+  Room schema/migration/query changes (`scripts/emu.sh androidtest [module]`; default = all modules with
+  androidTest).
 
 ## Working contract
 
