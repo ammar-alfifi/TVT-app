@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.sync
 
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.data.repository.ProfileHeaderStore
 import com.alfifi.tvtracker.core.data.webimport.SharedDocumentScope
 import com.alfifi.tvtracker.core.data.webimport.WebPayloadSupport
@@ -524,8 +525,13 @@ class CloudBackupRepositoryImpl @Inject constructor(
             .orEmpty()
         val carriedImage = pending?.let { WebPayloadSupport.cloudProfile(it)?.imageUrl }
         val localProfile = profiles.profile.first()
-        val image = if (session.profileImageSet) session.profileImage else carriedImage
-        val includeImage = session.profileImageSet || carriedImage != null
+        val rawImage = when {
+            session.profileImageSet -> session.profileImage
+            carriedImage != null -> carriedImage
+            else -> localProfile.imageUrl
+        }
+        val includeImage = session.profileImageSet || carriedImage != null || localProfile.imageUrl != null
+        val image = portableCloudImage(rawImage, session)
         val displayName = localProfile.displayName.takeIf { it.isNotBlank() }
             ?: session.displayName.takeIf { it.isNotBlank() }
             ?: DEFAULT_PROFILE_NAME
@@ -551,6 +557,25 @@ class CloudBackupRepositoryImpl @Inject constructor(
         extra["posterLanguage"] = JsonPrimitive(current.posterLanguage)
         extra["personalRatingScale"] = JsonPrimitive(WEB_RATING_SCALE.toString())
         return extra
+    }
+
+    /**
+     * Converts a legacy/remote avatar link into bytes before it enters the encrypted payload.
+     * The downloaded local copy replaces the device header too, so both the backup and this
+     * device keep the picture after the original link disappears. A link that cannot be
+     * fetched right now falls back to itself rather than blocking the whole backup.
+     */
+    private suspend fun portableCloudImage(raw: String?, session: CloudSession): String? {
+        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return raw
+        if (!value.startsWith("https://") && !value.startsWith("file://")) return value
+        val prepared = runCatchingCancellable { profiles.prepareProfileImage(value) }.getOrNull()
+            ?: return value.takeIf { it.startsWith("https://") }
+        // The backup still carries the portable bytes even if either local persistence fails.
+        runCatchingCancellable { profiles.setProfile(prepared.localImage) }
+        if (session.isConnected) {
+            runCatchingCancellable { sessions.updateProfileImage(prepared.cloudImage) }
+        }
+        return prepared.cloudImage
     }
 
     private fun sanitizeForUpload(payload: String): String {

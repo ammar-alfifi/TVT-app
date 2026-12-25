@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
+import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -204,6 +205,49 @@ class CloudSyncTest {
         cleared.export.payload = null
         assertThat(cleared.backups.backupNow()).isInstanceOf(CloudResult.Success::class.java)
         assertThat(cleared.lastPayload()).contains("\"profileImage\":\"\"")
+    }
+
+    @Test
+    fun `backup materializes a remote avatar as portable bytes and saves a local copy`() = runTest {
+        val fixture = Fixture()
+        fixture.storage.save(testCloudSession(profileImage = "https://host.example/avatar.png"))
+
+        assertThat(fixture.backups.backupNow()).isInstanceOf(CloudResult.Success::class.java)
+
+        assertThat(fixture.profiles.preparedRemoteSources).containsExactly("https://host.example/avatar.png")
+        assertThat(fixture.profiles.state.value.imageUrl).isEqualTo("file:///avatar.jpg")
+        assertThat(fixture.storage.current()!!.profileImage).isEqualTo("data:image/png;base64,AA")
+        val payload = fixture.lastPayload()
+        assertThat(payload).doesNotContain("https://host.example/avatar.png")
+        assertThat(payload).contains("\"profileImage\":\"data:image/png;base64,AA\"")
+        assertThat(payload).contains("\"cloud_profile_image\":\"data:image/png;base64,AA\"")
+    }
+
+    @Test
+    fun `backup includes a local device avatar even when the session never recorded one`() = runTest {
+        val fixture = Fixture()
+        fixture.profiles.state.value = UserProfile(displayName = "أمّار", imageUrl = "file:///device/avatar.png")
+        fixture.storage.save(testCloudSession(profileImage = null, profileImageSet = false))
+
+        assertThat(fixture.backups.backupNow()).isInstanceOf(CloudResult.Success::class.java)
+
+        assertThat(fixture.profiles.preparedRemoteSources).containsExactly("file:///device/avatar.png")
+        assertThat(fixture.storage.current()!!.profileImage).isEqualTo("data:image/png;base64,AA")
+        val payload = fixture.lastPayload()
+        assertThat(payload).doesNotContain("file:///device/avatar.png")
+        assertThat(payload).contains("\"profileImage\":\"data:image/png;base64,AA\"")
+        assertThat(payload).contains("\"cloud_profile_image\":\"data:image/png;base64,AA\"")
+    }
+
+    @Test
+    fun `a remote avatar that cannot be downloaded does not block the backup`() = runTest {
+        val fixture = Fixture()
+        fixture.profiles.preparedRemote = null
+        fixture.storage.save(testCloudSession(profileImage = "https://host.example/missing.png"))
+
+        assertThat(fixture.backups.backupNow()).isInstanceOf(CloudResult.Success::class.java)
+
+        assertThat(fixture.lastPayload()).contains("https://host.example/missing.png")
     }
 
     @Test

@@ -53,6 +53,15 @@ class WebImageStoreTest {
     }
 
     @Test
+    fun `portable data uri uses the detected mime and standard base64`() {
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3)
+
+        assertThat(store.encodeDataUri(png)).isEqualTo("data:image/png;base64,iVBORwECAw==")
+        assertThat(store.encodeDataUri(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0)))
+            .startsWith("data:image/jpeg;base64,")
+    }
+
+    @Test
     fun `a malformed data uri decodes to null`() {
         assertThat(store.decodeDataUri("data:image/png;base64")).isNull()
         assertThat(store.decodeDataUri("data:image/png;base64,***")).isNull()

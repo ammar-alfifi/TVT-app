@@ -105,8 +105,8 @@
     <string name="profile_edit_saving">جارٍ الحفظ</string>
     <string name="profile_edit_image_failed">تعذّرت قراءة الصورة. اختر صورة أخرى.</string>
     <string name="profile_edit_image_too_large">الصورة أكبر من الحد المسموح. اختر صورة أصغر.</string>
-    <string name="profile_edit_save_failed">تعذّر حفظ الصورة. حاول مرة أخرى.</string>
-    <string name="profile_edit_cloud_linked">ستُحفظ على جهازك وتُرفع تلقائياً إلى Google Drive.</string>
+    <string name="profile_edit_save_failed">تعذّر حفظ الصورة. إن كان رابطاً فتحقّق منه أو اختر صورة من الجهاز.</string>
+    <string name="profile_edit_cloud_linked">تُحفظ الصورة على جهازك وتُرفع تلقائياً إلى Google Drive، بما فيها الصورة نفسها حتى لو اختفى الرابط الأصلي.</string>
     <string name="profile_edit_cloud_local">ستُحفظ الصورة على هذا الجهاز.</string>
     <string name="profile_save_success">حُفظت صورة الملف الشخصي.</string>
     <string name="profile_save_cloud_failed">حُفظت الصورة على جهازك، وتعذّر رفعها إلى Google Drive. حاول حفظها لاحقاً.</string>

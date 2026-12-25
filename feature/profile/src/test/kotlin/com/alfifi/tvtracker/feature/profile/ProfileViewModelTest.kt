@@ -95,6 +95,34 @@ class ProfileViewModelTest {
     }
 
     @Test
+    fun `a URL avatar is downloaded before save so the cloud stores bytes not the link`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.onSaveProfile(imageUrl = "https://host.example/avatar.jpg")
+
+        assertThat(profiles.preparedRemoteSources).containsExactly("https://host.example/avatar.jpg")
+        assertThat(profiles.saved).containsExactly("file:///avatar.jpg")
+        assertThat(accounts.savedImages).containsExactly("data:image/jpeg;base64,REMOTE")
+        assertThat(viewModel.uiState.value.profileSaveFailed).isFalse()
+        assertThat(viewModel.uiState.value.profileSaveCompleted).isEqualTo(1)
+    }
+
+    @Test
+    fun `an unreachable URL avatar fails the save instead of storing the dead link`() = runTest(testDispatcher) {
+        profiles.preparedRemote = null
+        val viewModel = viewModel()
+
+        viewModel.onSaveProfile(imageUrl = "https://host.example/missing.jpg")
+
+        assertThat(profiles.saved).isEmpty()
+        assertThat(accounts.savedImages).isEmpty()
+        assertThat(backups.calls).isEqualTo(0)
+        assertThat(viewModel.uiState.value.profileSaving).isFalse()
+        assertThat(viewModel.uiState.value.profileSaveFailed).isTrue()
+        assertThat(viewModel.uiState.value.profileSaveCompleted).isEqualTo(0)
+    }
+
+    @Test
     fun `a second save tap while the first is running is ignored`() = runTest(testDispatcher) {
         val gate = CompletableDeferred<Unit>()
         profiles.saveGate = gate
@@ -104,8 +132,9 @@ class ProfileViewModelTest {
         viewModel.onSaveProfile(imageUrl = "https://second")
         gate.complete(Unit)
 
-        assertThat(profiles.saved).containsExactly("https://first")
-        assertThat(accounts.savedImages).containsExactly("https://first")
+        assertThat(profiles.preparedRemoteSources).containsExactly("https://first")
+        assertThat(profiles.saved).containsExactly("file:///avatar.jpg")
+        assertThat(accounts.savedImages).containsExactly("data:image/jpeg;base64,REMOTE")
         assertThat(viewModel.uiState.value.profileSaveCompleted).isEqualTo(1)
     }
 
@@ -116,7 +145,7 @@ class ProfileViewModelTest {
 
         viewModel.onSaveProfile(imageUrl = "https://i")
 
-        assertThat(accounts.savedImages).containsExactly("https://i")
+        assertThat(accounts.savedImages).containsExactly("data:image/jpeg;base64,REMOTE")
         assertThat(backups.calls).isEqualTo(1)
         assertThat(viewModel.uiState.value.profileCloudSyncFailed).isFalse()
     }
@@ -129,7 +158,7 @@ class ProfileViewModelTest {
 
         viewModel.onSaveProfile(imageUrl = "https://i")
 
-        assertThat(profiles.saved).containsExactly("https://i")
+        assertThat(profiles.saved).containsExactly("file:///avatar.jpg")
         assertThat(viewModel.uiState.value.profileSaveFailed).isFalse()
         assertThat(viewModel.uiState.value.profileCloudSyncFailed).isTrue()
         assertThat(viewModel.uiState.value.profileSaveCompleted).isEqualTo(1)
@@ -158,7 +187,7 @@ class ProfileViewModelTest {
 
             viewModel.onSaveProfile(imageUrl = "https://i")
 
-            assertThat(profiles.saved).containsExactly("https://i")
+            assertThat(profiles.saved).containsExactly("file:///avatar.jpg")
             assertThat(viewModel.uiState.value.profileSaving).isFalse()
             assertThat(viewModel.uiState.value.profileSaveFailed).isFalse()
             assertThat(viewModel.uiState.value.profileCloudSyncFailed).isTrue()
@@ -173,7 +202,7 @@ class ProfileViewModelTest {
 
         viewModel.onSaveProfile(imageUrl = "https://i")
 
-        assertThat(profiles.saved).containsExactly("https://i")
+        assertThat(profiles.saved).containsExactly("file:///avatar.jpg")
         assertThat(viewModel.uiState.value.profileSaving).isFalse()
         assertThat(viewModel.uiState.value.profileSaveFailed).isFalse()
         assertThat(viewModel.uiState.value.profileCloudSyncFailed).isTrue()

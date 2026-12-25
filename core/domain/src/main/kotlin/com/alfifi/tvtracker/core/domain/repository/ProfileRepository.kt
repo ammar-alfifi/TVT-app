@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.core.domain.repository
 
 import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.model.PreparedProfileImage
 import com.alfifi.tvtracker.core.domain.model.PreparedProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
@@ -30,6 +31,14 @@ interface ProfileRepository {
     fun observeDashboard(): Flow<ProfileDashboard>
 
     suspend fun updateProfile(imageUrl: String?)
+
+    /**
+     * Materializes a remote (`https`) avatar: downloads it once into app storage and returns
+     * the local file plus the portable `data:` value used by backups and public shares, or
+     * `null` when the link cannot be fetched as a valid bounded image. Non-remote values are
+     * passed through unchanged by callers that already have a local/data URI.
+     */
+    suspend fun prepareProfileImage(source: String?): PreparedProfileImage?
 
     /** Updates the local display name shown on the profile, backups and public snapshots. */
     suspend fun updateDisplayName(displayName: String)

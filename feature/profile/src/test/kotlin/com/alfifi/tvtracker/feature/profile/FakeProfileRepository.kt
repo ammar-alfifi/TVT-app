@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.feature.profile
 
 import com.alfifi.tvtracker.core.domain.model.CloudResult
+import com.alfifi.tvtracker.core.domain.model.PreparedProfileImage
 import com.alfifi.tvtracker.core.domain.model.PreparedProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
@@ -69,6 +70,17 @@ internal class FakeProfileRepository : ProfileRepository {
         saveFailure?.let { throw it }
         saveGate?.await()
         saved += imageUrl
+    }
+
+    var preparedRemote: PreparedProfileImage? = PreparedProfileImage(
+        localImage = "file:///avatar.jpg",
+        cloudImage = "data:image/jpeg;base64,REMOTE",
+    )
+    val preparedRemoteSources = mutableListOf<String?>()
+
+    override suspend fun prepareProfileImage(source: String?): PreparedProfileImage? {
+        preparedRemoteSources += source
+        return if (source?.trim()?.startsWith("http") == true) preparedRemote else null
     }
 
     val savedNames = mutableListOf<String>()

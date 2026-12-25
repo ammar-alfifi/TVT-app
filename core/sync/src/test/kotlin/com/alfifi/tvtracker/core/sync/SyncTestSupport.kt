@@ -7,6 +7,7 @@ import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.CloudSession
 import com.alfifi.tvtracker.core.domain.model.DEFAULT_PROFILE_NAME
+import com.alfifi.tvtracker.core.domain.model.PreparedProfileImage
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import com.alfifi.tvtracker.core.network.model.DriveFile
 import kotlinx.coroutines.flow.Flow
@@ -67,6 +68,18 @@ internal class FakeProfileHeaderStore(
 
     override suspend fun syncCloud(imageUrl: String?) {
         state.update { it.copy(imageUrl = imageUrl) }
+    }
+
+    var preparedRemote: PreparedProfileImage? = PreparedProfileImage(
+        localImage = "file:///avatar.jpg",
+        cloudImage = "data:image/png;base64,AA",
+    )
+    val preparedRemoteSources = mutableListOf<String?>()
+
+    override suspend fun prepareProfileImage(source: String?): PreparedProfileImage? {
+        preparedRemoteSources += source
+        val value = source?.trim().orEmpty()
+        return if (value.startsWith("https://") || value.startsWith("file://")) preparedRemote else null
     }
 
     override suspend fun clear() {

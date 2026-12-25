@@ -34,30 +34,75 @@ class WebImageStore @Inject constructor(
 ) {
 
     /** The local copy (a `file://` URI the image loader understands) plus what it came from. */
-    data class StoreResult(val localUri: String?, val source: String)
+    data class StoreResult(
+        val localUri: String?,
+        val source: String,
+        val dataUri: String? = null,
+    )
 
     private val directory: File
         get() = File(context.filesDir, DIRECTORY).apply { if (!exists()) mkdirs() }
 
     /** Stores [source]; returns `null` when the bytes could not be obtained. */
-    suspend fun store(source: String): StoreResult? = withContext(Dispatchers.IO) {
+    suspend fun store(source: String): StoreResult? = storeInternal(source, portable = false)
+
+    /**
+     * Stores [source] like [store] and also returns the bounded `data:` form. Profile avatars
+     * use this so a remote link is downloaded once and then travels as bytes inside the
+     * encrypted backup and public snapshots instead of remaining a link that can expire.
+     */
+    suspend fun storePortable(source: String): StoreResult? {
         val trimmed = source.trim()
-        if (trimmed.isEmpty()) return@withContext null
-        runCatching {
-            val bytes = when {
-                trimmed.startsWith(DATA_PREFIX) -> decodeDataUri(trimmed)
-                // BUG-11: TLS only. The address comes from an imported payload, so plain http
-                // would also let that payload make the device contact any host.
-                trimmed.startsWith(HTTPS_PREFIX) -> download(trimmed)
-                else -> null
-            } ?: return@withContext null
-            if (bytes.isEmpty() || bytes.size > MAX_BYTES) return@withContext null
-            val file = File(directory, fileName(trimmed, bytes))
-            if (!file.exists()) file.writeBytes(bytes)
-            StoreResult(Uri.fromFile(file).toString(), trimmed)
-        }.onFailure { Timber.w(it, "تعذّر تخزين صورة الويب") }
-            .getOrNull()
+        if (trimmed.startsWith(FILE_PREFIX)) {
+            return withContext(Dispatchers.IO) {
+                val file = ownedLocalFile(trimmed) ?: return@withContext null
+                val bytes = runCatching {
+                    file.inputStream().use { it.readWithinLimit(MAX_BYTES) }
+                }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@withContext null
+                StoreResult(
+                    localUri = Uri.fromFile(file).toString(),
+                    source = trimmed,
+                    dataUri = encodeDataUri(bytes),
+                )
+            }
+        }
+        return storeInternal(source, portable = true)
     }
+
+    private fun ownedLocalFile(uri: String): File? =
+        Uri.parse(uri).path?.let { path ->
+            val root = runCatching { context.filesDir.canonicalFile }.getOrNull()
+            val file = runCatching { File(path).canonicalFile }.getOrNull()
+            file?.takeIf { candidate ->
+                root != null &&
+                    candidate.path.startsWith(root.path + File.separator) &&
+                    candidate.isFile
+            }
+        }
+
+    private suspend fun storeInternal(source: String, portable: Boolean): StoreResult? =
+        withContext(Dispatchers.IO) {
+            val trimmed = source.trim()
+            if (trimmed.isEmpty()) return@withContext null
+            runCatching {
+                val bytes = when {
+                    trimmed.startsWith(DATA_PREFIX) -> decodeDataUri(trimmed)
+                    // BUG-11: TLS only. The address comes from an imported payload, so plain http
+                    // would also let that payload make the device contact any host.
+                    trimmed.startsWith(HTTPS_PREFIX) -> download(trimmed)
+                    else -> null
+                } ?: return@withContext null
+                if (bytes.isEmpty() || bytes.size > MAX_BYTES) return@withContext null
+                val file = File(directory, fileName(trimmed, bytes))
+                if (!file.exists()) file.writeBytes(bytes)
+                StoreResult(
+                    localUri = Uri.fromFile(file).toString(),
+                    source = trimmed,
+                    dataUri = if (portable) encodeDataUri(bytes) else null,
+                )
+            }.onFailure { Timber.w(it, "تعذّر تخزين صورة الويب") }
+                .getOrNull()
+        }
 
     /** `data:[<mime>][;base64],<payload>` → bytes (the web writes both base64 and URL-encoded). */
     @OptIn(ExperimentalEncodingApi::class)
@@ -150,6 +195,19 @@ class WebImageStore @Inject constructor(
         return buffer.toByteArray()
     }
 
+    /** Encodes stored image bytes as a bounded data URI with the detected mime type. */
+    @OptIn(ExperimentalEncodingApi::class)
+    internal fun encodeDataUri(bytes: ByteArray): String {
+        val mime = when {
+            bytes.size > 4 && bytes[0] == 0x89.toByte() -> "image/png"
+            bytes.size > 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() -> "image/jpeg"
+            bytes.size > 12 && String(bytes, 0, 4) == "RIFF" -> "image/webp"
+            bytes.size > 6 && String(bytes, 0, 3) == "GIF" -> "image/gif"
+            else -> "image/jpeg"
+        }
+        return "data:$mime;base64," + Base64.Default.encode(bytes)
+    }
+
     private fun fileName(source: String, bytes: ByteArray): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(source.toByteArray())
@@ -166,6 +224,7 @@ class WebImageStore @Inject constructor(
     private companion object {
         const val DIRECTORY = "list_images"
         const val DATA_PREFIX = "data:"
+        const val FILE_PREFIX = "file://"
         const val HTTPS_PREFIX = "https://"
         const val BASE64_FLAG = ";base64"
         const val TIMEOUT_MS = 15_000

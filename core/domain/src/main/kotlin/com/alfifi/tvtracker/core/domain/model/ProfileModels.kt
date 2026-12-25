@@ -6,6 +6,17 @@ data class UserProfile(
     val imageUrl: String? = null,
 )
 
+/**
+ * One avatar after it has been made self-contained: [localImage] is the app-owned file the
+ * device draws, and [cloudImage] is the bounded `data:image/...` value carried inside the
+ * encrypted Google Drive backup and public snapshots. Kept together so a URL avatar is never
+ * stored as a link that can disappear later.
+ */
+data class PreparedProfileImage(
+    val localImage: String,
+    val cloudImage: String,
+)
+
 /** The header stat cards of the profile screen. */
 data class ProfileStats(
     val watched: Int = 0,

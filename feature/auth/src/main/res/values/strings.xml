@@ -4,6 +4,9 @@
     <string name="cloud_subtitle">نسخة واحدة على كل أجهزتك.</string>
     <string name="cloud_connect_intro">اربط حساب Google Drive لحفظ نسخة مشفّرة على Google Drive وعلى جهازك في الوقت نفسه.</string>
     <string name="cloud_connect_privacy">تُشفَّر النسخة على جهازك بعبارة مرور لا تصل إلى Google Drive.</string>
+    <string name="cloud_connect_permission">قبل الاتصال: ماذا تطلب صفحة Google Drive</string>
+    <string name="cloud_connect_permission_body">تطلب «الاطّلاع على ملفات Google Drive المُستخدَمة في هذا التطبيق» فقط؛ أي الملفات التي ينشئها التطبيق في مجلّدَي النسخ والمشاركة الخاصّين به، وليس بقية ملفات Google Drive.</string>
+    <string name="cloud_connect_permission_step">في صفحة Google: أكمل تأكيد البريد، ثم ضع علامة في مربع إذن Google Drive قبل «متابعة».</string>
     <string name="cloud_action_connect">الاتصال بحساب Google</string>
     <string name="cloud_action_reconnect">إعادة الربط</string>
     <string name="cloud_action_backup">حفظ الآن</string>
@@ -51,7 +54,7 @@
     <string name="cloud_error_account_mismatch">هذه النسخة تخص حساب Google آخر.</string>
     <string name="cloud_error_oauth_cancelled">لم يكتمل الاتصال بحساب Google.</string>
     <string name="cloud_error_oauth_unavailable">تعذّر فتح صفحة تسجيل الدخول.</string>
-    <string name="cloud_error_scope">لم تُمنح صلاحية حفظ النسخة.</string>
+    <string name="cloud_error_scope">لم تُمنح صلاحية Google Drive. أعد المحاولة واختر مربع «الاطّلاع على ملفات Google Drive المُستخدَمة في هذا التطبيق» ثم «متابعة».</string>
     <string name="cloud_error_reconnect">انتهت صلاحية الاتصال. أعد الربط بحساب Google.</string>
     <string name="cloud_error_quota">مساحة Google Drive ممتلئة.</string>
     <string name="cloud_error_share">الرابط غير صالح أو أُلغي.</string>

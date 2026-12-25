@@ -7,6 +7,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.alfifi.tvtracker.core.common.base.retryWithDefault
 import com.alfifi.tvtracker.core.data.webimport.WebImageStore
 import com.alfifi.tvtracker.core.domain.model.DEFAULT_PROFILE_NAME
+import com.alfifi.tvtracker.core.domain.model.PreparedProfileImage
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -47,11 +48,17 @@ class ProfileStore @Inject constructor(
     }
 
     override suspend fun setProfile(imageUrl: String?) {
+        val raw = imageUrl?.trim().orEmpty()
+        val image = when {
+            raw.isEmpty() -> null
+            raw.startsWith("https://") -> localHeaderImage(raw)
+            else -> raw
+        }
         store.edit { preferences ->
-            if (imageUrl.isNullOrBlank()) {
+            if (image.isNullOrBlank()) {
                 preferences.remove(IMAGE_URL)
             } else {
-                preferences[IMAGE_URL] = imageUrl.trim()
+                preferences[IMAGE_URL] = image
             }
         }
     }
@@ -66,6 +73,19 @@ class ProfileStore @Inject constructor(
             }
         }
     }
+
+    override suspend fun prepareProfileImage(source: String?): PreparedProfileImage? =
+        source?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { imageStore.storePortable(it) }
+            ?.let { stored ->
+                val local = stored.localUri
+                val cloud = stored.dataUri
+                if (local != null && cloud != null) {
+                    PreparedProfileImage(localImage = local, cloudImage = cloud)
+                } else {
+                    null
+                }
+            }
 
     override suspend fun syncCloud(imageUrl: String?) {
         val image = imageUrl?.takeIf { it.isNotBlank() }?.let { localHeaderImage(it) }

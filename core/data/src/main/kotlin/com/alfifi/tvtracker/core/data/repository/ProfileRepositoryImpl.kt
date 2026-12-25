@@ -19,6 +19,7 @@ import com.alfifi.tvtracker.core.domain.model.DEFAULT_PROFILE_NAME
 import com.alfifi.tvtracker.core.domain.model.GenreTaste
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.PersonTaste
+import com.alfifi.tvtracker.core.domain.model.PreparedProfileImage
 import com.alfifi.tvtracker.core.domain.model.PreparedProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileDashboard
 import com.alfifi.tvtracker.core.domain.model.ProfileShare
@@ -346,6 +347,9 @@ class ProfileRepositoryImpl @Inject constructor(
     override suspend fun updateProfile(imageUrl: String?) =
         profileStore.setProfile(imageUrl)
 
+    override suspend fun prepareProfileImage(source: String?): PreparedProfileImage? =
+        profileStore.prepareProfileImage(source)
+
     override suspend fun updateDisplayName(displayName: String) =
         profileStore.setDisplayName(displayName)
 
@@ -492,17 +496,25 @@ class ProfileRepositoryImpl @Inject constructor(
      * keeps the final word on what may travel. Every failure degrades to no picture —
      * the card then keeps the owner's initial, never a broken link.
      */
+    @Suppress("ReturnCount") // empty, link materialization and source-shape guards.
     private suspend fun snapshotAvatar(raw: String?): String? {
         val value = raw?.trim().orEmpty()
+        if (value.isEmpty()) return null
+        // A remote link must not be frozen into a card as itself: download it once so the
+        // shared snapshot keeps the picture after the original link disappears.
+        val source = if (value.startsWith("https://")) {
+            profileStore.prepareProfileImage(value)?.cloudImage ?: return null
+        } else {
+            value
+        }
         val bytes = when {
-            value.isEmpty() -> null
-            value.startsWith("file://") -> runCatching {
-                java.io.File(android.net.Uri.parse(value).path.orEmpty()).readBytes()
+            source.startsWith("file://") -> runCatching {
+                java.io.File(android.net.Uri.parse(source).path.orEmpty()).readBytes()
             }.getOrNull()
-            value.startsWith("data:image/") -> runCatching {
-                android.util.Base64.decode(value.substringAfter(","), android.util.Base64.DEFAULT)
+            source.startsWith("data:image/") -> runCatching {
+                android.util.Base64.decode(source.substringAfter(","), android.util.Base64.DEFAULT)
             }.getOrNull()
-            else -> return value
+            else -> return source
         }
         val usable = bytes?.takeIf { it.isNotEmpty() && it.size <= MAX_AVATAR_SOURCE_BYTES }
         return if (usable == null) {

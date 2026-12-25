@@ -101,8 +101,8 @@
     <string name="profile_edit_saving">Saving…</string>
     <string name="profile_edit_image_failed">Could not read the picture. Choose another one.</string>
     <string name="profile_edit_image_too_large">The picture is too large. Choose a smaller one.</string>
-    <string name="profile_edit_save_failed">Could not save the picture. Try again.</string>
-    <string name="profile_edit_cloud_linked">It will be saved on your device and uploaded to Google Drive automatically.</string>
+    <string name="profile_edit_save_failed">Could not save the picture. If it is a link, check it or choose a picture from your device.</string>
+    <string name="profile_edit_cloud_linked">Saved on your device and uploaded to Google Drive, including the picture itself so it survives if the original link disappears.</string>
     <string name="profile_edit_cloud_local">The picture will be saved on this device.</string>
     <string name="profile_save_success">Profile picture saved.</string>
     <string name="profile_save_cloud_failed">The picture was saved locally, but the upload to Google Drive failed. Try saving it again later.</string>

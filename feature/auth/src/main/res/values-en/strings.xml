@@ -4,6 +4,9 @@
     <string name="cloud_subtitle">One library on all your devices.</string>
     <string name="cloud_connect_intro">Connect a Google Drive account to keep an encrypted backup in Google Drive as well as on this device.</string>
     <string name="cloud_connect_privacy">The backup is encrypted on your device with a passphrase that never reaches Google Drive.</string>
+    <string name="cloud_connect_permission">Before you connect: what does Google ask for?</string>
+    <string name="cloud_connect_permission_body">Google asks to “see, edit, create, and delete only the specific Google Drive files you use with this app” — just the files this app creates in TVT Backups and TVT Shares, never the rest of your Google Drive.</string>
+    <string name="cloud_connect_permission_step">On the Google page: confirm your email, tick the Google Drive permission checkbox, then tap Continue.</string>
     <string name="cloud_action_connect">Connect Google account</string>
     <string name="cloud_action_reconnect">Reconnect</string>
     <string name="cloud_action_backup">Back up now</string>
@@ -51,7 +54,7 @@
     <string name="cloud_error_account_mismatch">This backup belongs to another Google account.</string>
     <string name="cloud_error_oauth_cancelled">The Google connection was not completed.</string>
     <string name="cloud_error_oauth_unavailable">Could not open the sign-in page.</string>
-    <string name="cloud_error_scope">Permission to save the backup was not granted.</string>
+    <string name="cloud_error_scope">Google Drive access was not granted. Try again, tick the “See, edit, create, and delete only specific Google Drive files” checkbox, then tap Continue.</string>
     <string name="cloud_error_reconnect">The connection expired. Reconnect your Google account.</string>
     <string name="cloud_error_quota">Google Drive storage is full.</string>
     <string name="cloud_error_share">This link is invalid or was revoked.</string>

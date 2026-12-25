@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.domain.model.PreparedProfileImage
 import com.alfifi.tvtracker.core.domain.model.UserProfile
 import kotlinx.coroutines.flow.Flow
 
@@ -21,4 +22,11 @@ interface ProfileHeaderStore {
 
     /** Applies the restored avatar; the account label never enters the public profile. */
     suspend fun syncCloud(imageUrl: String?)
+
+    /**
+     * Downloads a remote `https`/data avatar into app storage and returns the local file plus
+     * the portable `data:` form; `null` when it cannot be fetched as a bounded image. The
+     * default is a no-op for test doubles that never exercise remote avatars.
+     */
+    suspend fun prepareProfileImage(source: String?): PreparedProfileImage? = null
 }

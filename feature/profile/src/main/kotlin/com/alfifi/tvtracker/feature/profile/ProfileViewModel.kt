@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.domain.model.CloudResult
 import com.alfifi.tvtracker.core.domain.model.PreparedProfileShare
 import com.alfifi.tvtracker.core.domain.model.ProfileShareScope
@@ -104,30 +105,45 @@ class ProfileViewModel @Inject constructor(
         _uiState.update {
             it.copy(profileSaving = true, profileSaveFailed = false, profileCloudSyncFailed = false)
         }
-        viewModelScope.launch {
-            val localSaved = runCatching {
-                if (displayName != null) profiles.updateDisplayName(displayName.trim())
-                profiles.updateProfile(imageUrl)
+        viewModelScope.launch { saveProfile(imageUrl, cloudImage, displayName) }
+    }
+
+    @Suppress("ReturnCount") // failed link download or local write exits before the cloud step.
+    private suspend fun saveProfile(
+        imageUrl: String?,
+        cloudImage: String?,
+        displayName: String?,
+    ) {
+        val remote = listOf(cloudImage, imageUrl)
+            .mapNotNull { source ->
+                source?.trim()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
             }
-            localSaved.exceptionOrNull()?.let { error ->
-                if (error is CancellationException) throw error
-            }
-            if (localSaved.isFailure) {
-                _uiState.update { it.copy(profileSaving = false, profileSaveFailed = true) }
-                return@launch
-            }
-            val cloudSaved = runCatching { accounts.updateProfileImage(cloudImage) }
-            cloudSaved.exceptionOrNull()?.let { error ->
-                if (error is CancellationException) throw error
-            }
-            val uploadFailed = cloudSyncFailed(cloudSaved)
-            _uiState.update {
-                it.copy(
-                    profileSaving = false,
-                    profileCloudSyncFailed = uploadFailed,
-                    profileSaveCompleted = it.profileSaveCompleted + 1,
-                )
-            }
+            .firstOrNull()
+        val prepared = remote?.let { source ->
+            runCatchingCancellable { profiles.prepareProfileImage(source) }.getOrNull()
+        }
+        if (remote != null && prepared == null) {
+            _uiState.update { it.copy(profileSaving = false, profileSaveFailed = true) }
+            return
+        }
+        val localSaved = runCatchingCancellable {
+            if (displayName != null) profiles.updateDisplayName(displayName.trim())
+            profiles.updateProfile(prepared?.localImage ?: imageUrl)
+        }
+        if (localSaved.isFailure) {
+            _uiState.update { it.copy(profileSaving = false, profileSaveFailed = true) }
+            return
+        }
+        val cloudSaved = runCatchingCancellable {
+            accounts.updateProfileImage(prepared?.cloudImage ?: cloudImage)
+        }
+        val uploadFailed = cloudSyncFailed(cloudSaved)
+        _uiState.update {
+            it.copy(
+                profileSaving = false,
+                profileCloudSyncFailed = uploadFailed,
+                profileSaveCompleted = it.profileSaveCompleted + 1,
+            )
         }
     }
 
