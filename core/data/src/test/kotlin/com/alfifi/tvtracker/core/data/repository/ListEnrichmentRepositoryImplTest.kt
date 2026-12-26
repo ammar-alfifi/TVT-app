@@ -327,6 +327,7 @@ class ListEnrichmentRepositoryImplTest {
             coverUrl: String?,
             updatedAt: Long,
         ) = unsupported()
+        override suspend fun updateSortMode(id: Long, sortMode: String, updatedAt: Long) = unsupported()
 
         override suspend fun rename(id: Long, name: String, updatedAt: Long) = unsupported()
         override suspend fun updateFieldsConfig(id: Long, config: String?, updatedAt: Long) = unsupported()

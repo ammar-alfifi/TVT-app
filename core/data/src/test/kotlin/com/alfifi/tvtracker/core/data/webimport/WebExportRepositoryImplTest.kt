@@ -746,6 +746,7 @@ private class ExportListDao(
         coverUrl: String?,
         updatedAt: Long,
     ) = unused()
+    override suspend fun updateSortMode(id: Long, sortMode: String, updatedAt: Long) = unused()
     override suspend fun rename(id: Long, name: String, updatedAt: Long) = unused()
     override suspend fun updateFieldsConfig(id: Long, config: String?, updatedAt: Long) = unused()
     override suspend fun updateDescription(id: Long, description: String?, updatedAt: Long) = unused()

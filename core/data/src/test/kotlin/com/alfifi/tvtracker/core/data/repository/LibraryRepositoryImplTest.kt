@@ -43,6 +43,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListStats
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
+import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
@@ -760,6 +761,58 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
+    fun `removing a special from the log keeps a completed series completed`() = runTest {
+        userMediaDao.upsert(
+            userRow(mediaId = SHOW_ID, mediaType = "tv", watched = true, watchedAt = 300L),
+        )
+        episodeDao.upsertAll(
+            listOf(episodeRow(901, 0, 1, watched = true, seasonTotal = 1)),
+        )
+
+        repository.removeWatchLogEntry(
+            WatchLogEntry(
+                mediaId = SHOW_ID,
+                mediaType = "tv",
+                title = "Title $SHOW_ID",
+                posterPath = null,
+                season = 0,
+                episode = 1,
+                watchedAt = 1L,
+            ),
+        )
+
+        assertThat(episodeDao.get(SHOW_ID, "tv", 0, 1)?.isWatched).isFalse()
+        assertThat(userMediaDao.get(SHOW_ID, "tv")?.isWatched).isTrue()
+        assertThat(userMediaDao.get(SHOW_ID, "tv")?.watchedAt).isEqualTo(300L)
+    }
+
+    @Test
+    fun `removing a counted episode from the log reopens a completed series`() = runTest {
+        userMediaDao.upsert(
+            userRow(mediaId = SHOW_ID, mediaType = "tv", watched = true, watchedAt = 300L),
+        )
+        episodeDao.upsertAll(
+            listOf(episodeRow(21, 1, 1, watched = true, seasonTotal = 8)),
+        )
+
+        repository.removeWatchLogEntry(
+            WatchLogEntry(
+                mediaId = SHOW_ID,
+                mediaType = "tv",
+                title = "Title $SHOW_ID",
+                posterPath = null,
+                season = 1,
+                episode = 1,
+                watchedAt = 1L,
+            ),
+        )
+
+        assertThat(episodeDao.get(SHOW_ID, "tv", 1, 1)?.isWatched).isFalse()
+        assertThat(userMediaDao.get(SHOW_ID, "tv")?.isWatched).isFalse()
+        assertThat(userMediaDao.get(SHOW_ID, "tv")?.watchedAt).isNull()
+    }
+
+    @Test
     fun `removing a watch log entry clears the watched flag`() = runTest {
         userMediaDao.upsert(userRow(mediaId = 5, watched = true, watchedAt = 123L))
         val entry = repository.observeWatchLog().first().single()
@@ -1124,6 +1177,11 @@ internal class StubCustomListDao : CustomListDao {
             }
         }
     }
+    override suspend fun updateSortMode(id: Long, sortMode: String, updatedAt: Long) {
+        listRows.value = listRows.value.map {
+            if (it.id == id) it.copy(sortMode = sortMode, updatedAt = updatedAt) else it
+        }
+    }
     override suspend fun updateFieldsConfig(id: Long, config: String?, updatedAt: Long) {
         listRows.value = listRows.value.map {
             if (it.id == id) it.copy(fieldsConfig = config, updatedAt = updatedAt) else it
@@ -1482,6 +1540,7 @@ internal class StubSmartListRepository : SmartListRepository {
         name: String,
         description: String?,
         definition: SmartListDefinition,
+        sort: SmartListSort,
     ): Long = 42L
     override suspend fun updateListAndDefinition(
         listId: Long,
@@ -1489,6 +1548,7 @@ internal class StubSmartListRepository : SmartListRepository {
         description: String?,
         coverUrl: String?,
         definition: SmartListDefinition,
+        sort: SmartListSort,
     ) = updateDefinition(listId, definition)
 
     override suspend fun updateDefinition(listId: Long, definition: SmartListDefinition) = Unit

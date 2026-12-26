@@ -842,6 +842,35 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun `a stale watched flag in the UI never skips completion after a late mark`() =
+        runTest(testDispatcher) {
+            repository.refreshResult = seriesDetails().copy(
+                numberOfEpisodes = SEASON_EPISODE_COUNT,
+                seasons = listOf(seasonSummary(number = 1, episodes = SEASON_EPISODE_COUNT)),
+            )
+            repository.episodeStates.value = listOf(watchedState(1, 1))
+            repository.seedUserState(
+                UserMediaState(
+                    mediaId = MEDIA_ID,
+                    mediaType = MEDIA_TYPE_TV,
+                    userRating = null,
+                    review = null,
+                    isLiked = false,
+                    isInWatchlist = false,
+                    isWatched = true,
+                    watchedAt = COMPLETION_DATE,
+                ),
+            )
+            val viewModel = viewModel()
+            viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+            viewModel.onToggleEpisodeWatch(episodeTwo())
+
+            // The screen's copy of the title says watched; the repository still gets the check.
+            assertThat(repository.watchedCalls).containsExactly(MEDIA_ID to true)
+        }
+
+    @Test
     fun `marking one season never completes a series with another season left`() =
         runTest(testDispatcher) {
             // The stored history already holds one episode; this season adds two more, so the

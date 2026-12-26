@@ -21,7 +21,7 @@ import java.time.ZoneId
  * One function per SQL fragment, deliberately split so each piece stays readable: the columns, the
  * personal expressions, the conditions and the order are the four things this plan is made of.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 object SmartListQuery {
 
     /**
@@ -38,7 +38,8 @@ object SmartListQuery {
         val kind = when (scope) {
             SmartListScope.MOVIES -> "movie"
             SmartListScope.SERIES -> "tv"
-            SmartListScope.WORKS, SmartListScope.EPISODES -> null
+            SmartListScope.WORKS, SmartListScope.EPISODES,
+            SmartListScope.CHARACTERS, SmartListScope.PERSONS, SmartListScope.SEASONS -> null
         }
         val args = if (kind == null) emptyList() else listOf(kind, kind, kind)
         val typeFilter = if (kind == null) "IN ('movie', 'tv')" else "= ?"
@@ -137,7 +138,8 @@ object SmartListQuery {
         COALESCE(${ownRow(listId, "addedAt", WORK_KEY)}, um.createdAt, 0) AS addedAt,
         m.genreIds AS genreIds, m.overview AS overview, um.runtimeMinutes AS runtimeMinutes,
         COALESCE(m.isAdult, 0) AS isAdult,
-        m.originCountries AS originCountries, m.originalLanguage AS originalLanguage
+        m.originCountries AS originCountries, m.originalLanguage AS originalLanguage,
+        NULL AS itemKey, NULL AS subtitle, 'POSTER' AS imageKind, NULL AS metaJson
     """
 
     private fun workFrom(catalog: String): String = """
@@ -151,6 +153,10 @@ object SmartListQuery {
         FROM episodes AS e
         LEFT JOIN ($catalog) AS s
                ON s.mediaType = e.mediaType AND s.mediaId = e.showId
+        LEFT JOIN external_ids_cache AS x
+               ON x.mediaId = e.showId AND x.mediaType = e.mediaType
+        LEFT JOIN episode_ratings AS er
+               ON er.showImdbId = x.imdbId AND er.season = e.season AND er.episode = e.episode
     """
 
     /**
@@ -165,7 +171,7 @@ object SmartListQuery {
         e.stillPath AS posterPath,
         -- The row's backdrop is its own still first, then the show's landscape art (D-I).
         COALESCE(e.stillPath, s.backdropPath) AS backdropPath,
-        s.releaseDate AS releaseDate, NULL AS imdbRating, NULL AS imdbVotes,
+        s.releaseDate AS releaseDate, er.rating AS imdbRating, NULL AS imdbVotes,
         ${episodeRating(listId)} AS userRating,
         e.isWatched AS isWatched,
         0 AS isInWatchlist, ${episodeLiked(listId)} AS isLiked,
@@ -185,7 +191,8 @@ object SmartListQuery {
         -- fills the episode's own summary and runtime (ع8).
         s.genreIds AS genreIds, NULL AS overview, NULL AS runtimeMinutes,
         COALESCE(s.isAdult, 0) AS isAdult,
-        s.originCountries AS originCountries, s.originalLanguage AS originalLanguage
+        s.originCountries AS originCountries, s.originalLanguage AS originalLanguage,
+        NULL AS itemKey, NULL AS subtitle, 'STILL' AS imageKind, NULL AS metaJson
     """
 
     /**
@@ -227,6 +234,80 @@ object SmartListQuery {
      */
     private fun workReview(listId: Long?): String =
         "COALESCE(NULLIF(${ownRow(listId, "review", WORK_KEY)}, ''), NULLIF(um.review, ''))"
+
+    /** A manual-item row's own score: this list's own row first, then the aggregated row. */
+    private fun manualItemRating(listId: Long?): String =
+        "COALESCE(${ownRow(listId, "personalRating", "mi.itemKey")}, mi.personalRating)"
+
+    /** A manual-item row's like: this list's own row first, then the aggregated row. */
+    private fun manualItemLiked(listId: Long?): String =
+        "COALESCE(${ownRow(listId, "isLiked", "mi.itemKey")}, mi.isLiked, 0)"
+
+    /** A manual-item row's note: this list's own row first, then the aggregated row. */
+    private fun manualItemReview(listId: Long?): String =
+        "COALESCE(NULLIF(${ownRow(listId, "review", "mi.itemKey")}, ''), NULLIF(mi.review, ''))"
+
+    /** A manual-item row's reviewed flag: this list's own row first, then the aggregated row. */
+    private fun manualItemReviewed(listId: Long?): String =
+        "COALESCE(${ownRow(listId, "reviewed", "mi.itemKey")}, mi.reviewed, 0)"
+
+    /**
+     * One identity per manual character/person/season row across the user's manual lists.
+     *
+     * Smart lists' own materialised rows are excluded: the source is the user's manual lists only,
+     * and this list's private edits come from [ownRow] like every other personal expression.
+     */
+    private fun manualItemsSource(itemType: String): Pair<String, List<Any>> {
+        val sql = """
+        SELECT itemKey,
+               MAX(NULLIF(title, '')) AS title,
+               MAX(NULLIF(subtitle, '')) AS subtitle,
+               MAX(NULLIF(workTitle, '')) AS workTitle,
+               MAX(NULLIF(imagePath, '')) AS imagePath,
+               MAX(NULLIF(imageKind, '')) AS imageKind,
+               MAX(personalRating) AS personalRating,
+               MAX(isLiked) AS isLiked,
+               MAX(NULLIF(review, '')) AS review,
+               MAX(watchedDate) AS watchedDate,
+               MAX(ratedAt) AS ratedAt,
+               MAX(reviewed) AS reviewed,
+               MAX(addedAt) AS addedAt,
+               MAX(NULLIF(metaJson, '')) AS metaJson
+        FROM custom_list_items
+        WHERE itemType = ?
+          AND EXISTS (SELECT 1 FROM custom_lists l WHERE l.id = custom_list_items.listId)
+          AND NOT EXISTS (
+              SELECT 1 FROM smart_list_definitions d WHERE d.listId = custom_list_items.listId
+          )
+        GROUP BY itemKey
+        """
+        return sql to listOf(itemType)
+    }
+
+    /** The columns of a manual-item row, keeping its real `ListItem` key and profile image kind. */
+    private fun manualItemColumns(scope: SmartListScope, listId: Long?): String {
+        val type = scope.listItemTypeRaw ?: error("A manual-item column set needs a list scope")
+        return """
+            '$type' AS mediaType, 0 AS mediaId, mi.itemKey AS itemKey,
+            mi.title AS title, mi.subtitle AS subtitle,
+            mi.imagePath AS posterPath, NULL AS backdropPath, NULL AS releaseDate,
+            NULL AS imdbRating, NULL AS imdbVotes,
+            ${manualItemRating(listId)} AS userRating,
+            0 AS isWatched, 0 AS isInWatchlist, ${manualItemLiked(listId)} AS isLiked,
+            NULL AS season, NULL AS episode, mi.workTitle AS showTitle, 'tv' AS showMediaType,
+            ${manualItemReview(listId)} AS review, ${manualItemReviewed(listId)} AS reviewed,
+            ${ownRow(listId, "customImagePath", "mi.itemKey")} AS customImagePath,
+            ${ownRow(listId, "customImageSource", "mi.itemKey")} AS customImageSource,
+            ${ownRow(listId, "secondaryImagePath", "mi.itemKey")} AS secondaryImagePath,
+            ${ownRow(listId, "secondaryImageSource", "mi.itemKey")} AS secondaryImageSource,
+            COALESCE(${ownRow(listId, "watchedDate", "mi.itemKey")}, mi.watchedDate) AS watchedDate,
+            COALESCE(${ownRow(listId, "ratedAt", "mi.itemKey")}, mi.ratedAt) AS ratedAt,
+            COALESCE(${ownRow(listId, "addedAt", "mi.itemKey")}, mi.addedAt, 0) AS addedAt,
+            NULL AS genreIds, NULL AS overview, NULL AS runtimeMinutes, 0 AS isAdult,
+            NULL AS originCountries, NULL AS originalLanguage,
+            mi.imageKind AS imageKind, mi.metaJson AS metaJson
+        """
+    }
 
     /**
      * This list's own row of one target, or `NULL` when the plan names no list.
@@ -270,6 +351,7 @@ object SmartListQuery {
         val yearFrom: Int? = null,
         val yearTo: Int? = null,
         val minImdb: Double? = null,
+        val maxImdb: Double? = null,
         val minMyRating: Double? = null,
         /** «المشاهدة»: unconstrained, unwatched, watched or «أتابعها الآن». */
         val watchState: SmartListWatchState = SmartListWatchState.ANY,
@@ -360,28 +442,33 @@ object SmartListQuery {
     )
 
     private fun pieceFor(params: Params): Piece {
-        val episodes = params.scope == SmartListScope.EPISODES
-        require(!(episodes && params.minImdb != null)) {
-            "An episode scope cannot carry an IMDb rule"
-        }
-        require(!(episodes && params.inWatchlist != null)) {
-            "An episode scope cannot carry a watchlist rule"
-        }
-        require(!(!episodes && params.seasonNumber != null)) {
-            "A season rule belongs to an episode scope"
-        }
+        validateScope(params)
         // The list id is inlined as a number, never bound: it appears inside correlated subqueries
         // (columns, order, conditions), and adding a parameter per appearance would renumber every
         // argument the plan already binds. It is an id of a row this process read, not user text.
         val listId = params.excludedListId?.also { require(it >= 0) { "A list id cannot be negative" } }
-        val (where, whereArgs) = conditions(params, episodes, listId)
-        val (sources, sourceArgs) = sources(params.scope)
+        val scope = params.scope
+        val (where, whereArgs) = conditions(params, scope, listId)
+        if (scope.isListItem) {
+            val itemType = scope.listItemTypeRaw
+                ?: error("A manual-item scope must name one item type")
+            val (source, sourceArgs) = manualItemsSource(itemType)
+            return Piece(
+                columns = manualItemColumns(scope, listId),
+                source = "FROM ($source) AS mi",
+                where = where,
+                order = order(params, scope, listId),
+                args = sourceArgs + whereArgs,
+            )
+        }
+        val (sources, sourceArgs) = sources(scope)
         val catalog = catalog(sources)
+        val episodes = scope == SmartListScope.EPISODES
         return Piece(
             columns = if (episodes) episodeColumns(listId) else workColumns(listId),
             source = if (episodes) episodeFrom(catalog) else workFrom(catalog),
             where = where,
-            order = order(params, episodes, listId),
+            order = order(params, scope, listId),
             // The sources are part of the statement, so their values come first, exactly as the
             // SQL reads them: the subquery is written before the outer WHERE.
             args = sourceArgs + whereArgs,
@@ -389,15 +476,55 @@ object SmartListQuery {
     }
 
     @Suppress("CyclomaticComplexMethod")
+    private fun validateScope(params: Params) {
+        val scope = params.scope
+        require(scope.supportsImdb || (params.minImdb == null && params.maxImdb == null)) {
+            "This scope cannot carry an IMDb rule"
+        }
+        require(scope.supportsWatchlist || params.inWatchlist == null) {
+            "This scope cannot carry a watchlist rule"
+        }
+        require(scope.supportsWatchState || params.watchState == SmartListWatchState.ANY) {
+            "This scope cannot carry a watch-state rule"
+        }
+        require(scope.supportsYear || (params.yearFrom == null && params.yearTo == null)) {
+            "This scope cannot carry a year rule"
+        }
+        require(scope.supportsLibrary || params.inLibrary == null) {
+            "This scope cannot carry a library rule"
+        }
+        require(scope.supportsWatchedWithin || params.watchedWithinDays == null) {
+            "This scope cannot carry a watched-within rule"
+        }
+        require(scope.supportsAddedWithin || params.addedWithinDays == null) {
+            "This scope cannot carry an added-within rule"
+        }
+        require(scope.genreSupported || params.genreIds.isEmpty()) {
+            "This scope cannot carry a genre rule"
+        }
+        require(scope.supportsShow || params.showId == null) {
+            "A show rule belongs to an episode scope"
+        }
+        require(scope.seasonSupported || params.seasonNumber == null) {
+            "A season rule belongs to an episode scope"
+        }
+        require(scope.animeSupported || !params.animeOnly) {
+            "An anime rule does not belong to this scope"
+        }
+    }
+
+    @Suppress("CyclomaticComplexMethod", "LongMethod")
     private fun conditions(
         params: Params,
-        episodes: Boolean,
+        scope: SmartListScope,
         listId: Long?,
     ): Pair<String, List<Any>> {
         val conditions = mutableListOf<String>()
         val args = mutableListOf<Any>()
+        val episodes = scope == SmartListScope.EPISODES
+        val listItems = scope.isListItem
 
-        when (params.scope) {
+        when (scope) {
             SmartListScope.MOVIES -> {
                 conditions += "m.mediaType = ?"
                 args += "movie"
@@ -406,73 +533,83 @@ object SmartListQuery {
                 conditions += "m.mediaType = ?"
                 args += "tv"
             }
-            SmartListScope.WORKS, SmartListScope.EPISODES -> Unit
+            else -> Unit
         }
-        if (params.hideAdult) {
+        if (!listItems && params.hideAdult) {
             conditions += if (episodes) {
                 "COALESCE(s.isAdult, 0) = 0"
             } else {
                 "COALESCE(m.isAdult, 0) = 0"
             }
         }
-        val year = if (episodes) "s.releaseDate" else "m.releaseDate"
-        params.yearFrom?.let {
-            conditions += "length($year) >= 4 AND CAST(substr($year, 1, 4) AS INTEGER) >= ?"
-            args += it.toLong()
-        }
-        params.yearTo?.let {
-            conditions += "length($year) >= 4 AND CAST(substr($year, 1, 4) AS INTEGER) <= ?"
-            args += it.toLong()
-        }
-        if (!episodes) {
+        if (!listItems) {
+            val year = if (episodes) "s.releaseDate" else "m.releaseDate"
+            params.yearFrom?.let {
+                conditions += "length($year) >= 4 AND CAST(substr($year, 1, 4) AS INTEGER) >= ?"
+                args += it.toLong()
+            }
+            params.yearTo?.let {
+                conditions += "length($year) >= 4 AND CAST(substr($year, 1, 4) AS INTEGER) <= ?"
+                args += it.toLong()
+            }
+            val imdb = if (episodes) "er.rating" else "m.imdbRating"
             params.minImdb?.let {
-                conditions += "m.imdbRating IS NOT NULL AND m.imdbRating >= ?"
+                conditions += "$imdb IS NOT NULL AND $imdb >= ?"
+                args += it
+            }
+            params.maxImdb?.let {
+                conditions += "$imdb IS NOT NULL AND $imdb <= ?"
                 args += it
             }
         }
-        membershipRules(params, episodes, conditions, args)
-        personalRules(params, episodes, listId, conditions, args)
+        membershipRules(params, scope, conditions, args)
+        personalRules(params, scope, listId, conditions, args)
         if (episodes) {
             episodeWatchState(params.watchState)?.let(conditions::add)
-        } else {
+        } else if (!listItems) {
             workWatchState(params.watchState)?.let(conditions::add)
         }
-        if (!episodes) {
+        if (!episodes && !listItems) {
             params.inWatchlist?.let { inWatchlist ->
                 conditions += "COALESCE(um.isInWatchlist, 0) = ${if (inWatchlist) 1 else 0}"
             }
         }
         params.liked?.let { liked ->
-            val expression = if (episodes) episodeLiked(listId) else workLiked(listId)
+            val expression = when {
+                listItems -> manualItemLiked(listId)
+                episodes -> episodeLiked(listId)
+                else -> workLiked(listId)
+            }
             conditions += "$expression = ${if (liked) 1 else 0}"
         }
-        params.excludedListId?.let { listId ->
+        params.excludedListId?.let { excluded ->
+            val key = when {
+                listItems -> "mi.itemKey"
+                episodes -> EPISODE_KEY
+                else -> WORK_KEY
+            }
             conditions += "NOT EXISTS (SELECT 1 FROM smart_list_exclusions x " +
-                "WHERE x.listId = ? AND x.targetKey = " +
-                (if (episodes) EPISODE_KEY else WORK_KEY) + ")"
-            args += listId
+                "WHERE x.listId = ? AND x.targetKey = $key)"
+            args += excluded
         }
         // A definition with everything off still needs a clause so the SQL stays valid.
         return (conditions.ifEmpty { listOf("1 = 1") }.joinToString(" AND ")) to args
     }
 
     /**
-     * The three rules about where a row already lives: which genres it carries, which show it
-     * belongs to, which library and which manual lists it is in.
+     * The rules about where a row already lives: genres, episode show/season, library membership
+     * and membership of a manual list.
      */
     private fun membershipRules(
         params: Params,
-        episodes: Boolean,
+        scope: SmartListScope,
         conditions: MutableList<String>,
         args: MutableList<Any>,
     ) {
-        // «أي من الأنواع»: `'%1,18,35,%'.contains(',18,')` on the comma-separated id list, once per
-        // id and ORed. An unknown genre (NULL) cannot match, which is the honest answer; several
-        // ids mean "one of these", never "all of them".
-        // «أنمي فقط»: genre 16 ∧ (origin JP or original language ja) over the row's stored
-        // raw origin — the SQL twin of AnimeClassification. Unknown origin never matches.
+        val episodes = scope == SmartListScope.EPISODES
+        val listItems = scope.isListItem
         if (params.animeOnly) {
-            require(!episodes) { "An anime rule belongs to a works scope" }
+            require(!episodes && !listItems) { "An anime rule belongs to a works scope" }
             args += "JP"
             args += "ja"
             conditions += "(instr(',' || COALESCE(m.genreIds, '') || ',', ',16,') > 0 " +
@@ -497,11 +634,15 @@ object SmartListQuery {
             args += it.toLong()
         }
         libraryMembership(params.inLibrary, episodes, conditions)
-        params.memberOfListId?.let { listId ->
-            val key = if (episodes) EPISODE_KEY else WORK_KEY
+        params.memberOfListId?.let { memberId ->
+            val key = when {
+                listItems -> "mi.itemKey"
+                episodes -> EPISODE_KEY
+                else -> WORK_KEY
+            }
             conditions += "EXISTS (SELECT 1 FROM custom_list_items i " +
                 "WHERE i.listId = ? AND i.itemKey = $key)"
-            args += listId
+            args += memberId
         }
     }
 
@@ -516,7 +657,6 @@ object SmartListQuery {
         episodes: Boolean,
         conditions: MutableList<String>,
     ) {
-        // A work is in the library when it has a row; an episode when its show has one.
         val present = if (!episodes) {
             "um.mediaId IS NOT NULL"
         } else {
@@ -539,12 +679,12 @@ object SmartListQuery {
      */
     private fun personalRules(
         params: Params,
-        episodes: Boolean,
+        scope: SmartListScope,
         listId: Long?,
         conditions: MutableList<String>,
         args: MutableList<Any>,
     ) {
-        val myRating = if (episodes) episodeRating(listId) else workMyRating(listId)
+        val myRating = ratingExpression(scope, listId)
         params.minMyRating?.let {
             conditions += "$myRating IS NOT NULL AND $myRating >= ?"
             args += it
@@ -556,10 +696,22 @@ object SmartListQuery {
         if (params.unratedOnly) conditions += "$myRating IS NULL"
         params.reviewed?.let { hasReview ->
             // The same expression the row draws: a note written on this list's card counts.
-            val review = if (episodes) episodeReview(listId) else workReview(listId)
+            val review = reviewExpression(scope, listId)
             conditions += if (hasReview) "$review IS NOT NULL" else "$review IS NULL"
         }
-        windowRules(params, episodes, listId, conditions, args)
+        windowRules(params, scope, listId, conditions, args)
+    }
+
+    private fun ratingExpression(scope: SmartListScope, listId: Long?): String = when {
+        scope.isListItem -> manualItemRating(listId)
+        scope == SmartListScope.EPISODES -> episodeRating(listId)
+        else -> workMyRating(listId)
+    }
+
+    private fun reviewExpression(scope: SmartListScope, listId: Long?): String = when {
+        scope.isListItem -> manualItemReview(listId)
+        scope == SmartListScope.EPISODES -> episodeReview(listId)
+        else -> workReview(listId)
     }
 
     /**
@@ -575,55 +727,53 @@ object SmartListQuery {
 
     /**
      * The three «خلال … يوم» windows, measured back from [Params.nowMillis]: watched, rated and
-     * added. An episode row has no «added» date, so that clause never grows for one.
-     *
-     * The windows are calendar days (owner-decided): "within 7 days" reaches back to the
-     * start of the day seven days ago counting today, not a sliding 7×24h from this instant.
-     *
-     * The watched/added windows read the same expressions the rows draw, this list's own row
-     * included: a watched date typed on this list's card counts for its rules too (the work's
-     * last-watched derivation from episodes stays, as the newer of the two).
+     * added. An episode row has no «added» date and a manual-item row has no watched flag; the
+     * domain/scope validation removes those clauses before they get here.
      */
     private fun windowRules(
         params: Params,
-        episodes: Boolean,
+        scope: SmartListScope,
         listId: Long?,
         conditions: MutableList<String>,
         args: MutableList<Any>,
     ) {
+        val episodes = scope == SmartListScope.EPISODES
+        val listItems = scope.isListItem
         params.watchedWithinDays?.let { days ->
-            val watchedAt = if (episodes) {
-                "COALESCE(${ownRow(listId, "watchedDate", EPISODE_KEY)}, e.watchedAt)"
-            } else {
-                "MAX(COALESCE(${ownRow(listId, "watchedDate", WORK_KEY)}, 0), $LAST_WATCHED_WORK)"
+            val watchedAt = when {
+                episodes -> "COALESCE(${ownRow(listId, "watchedDate", EPISODE_KEY)}, e.watchedAt)"
+                listItems -> error("A manual-item scope has no watched-within rule")
+                else -> "MAX(COALESCE(${ownRow(listId, "watchedDate", WORK_KEY)}, 0), " +
+                    "$LAST_WATCHED_WORK)"
             }
-            conditions += when {
-                // The work's expression is the scalar max of two timestamps; zero is "never" and
-                // is below every real instant, so it needs no null test of its own.
-                episodes -> "$watchedAt IS NOT NULL AND $watchedAt >= ?"
-                else -> "$watchedAt >= ?"
+            conditions += if (episodes) {
+                "$watchedAt IS NOT NULL AND $watchedAt >= ?"
+            } else {
+                "$watchedAt >= ?"
             }
             args += windowStartMillis(params.nowMillis, days)
         }
         params.ratedWithinDays?.let { days ->
-            // The score written on this list's own row counts for its own window, exactly as the
-            // watched/added windows and the row's precedence already do (D-J: no other list).
-            val ratedAt = if (episodes) {
-                "COALESCE(${ownRow(listId, "ratedAt", EPISODE_KEY)}, e.ratedAt)"
-            } else {
-                "COALESCE(${ownRow(listId, "ratedAt", WORK_KEY)}, um.ratedAt)"
+            val ratedAt = when {
+                listItems ->
+                    "COALESCE(${ownRow(listId, "ratedAt", "mi.itemKey")}, mi.ratedAt)"
+                episodes ->
+                    "COALESCE(${ownRow(listId, "ratedAt", EPISODE_KEY)}, e.ratedAt)"
+                else ->
+                    "COALESCE(${ownRow(listId, "ratedAt", WORK_KEY)}, um.ratedAt)"
             }
             conditions += "$ratedAt IS NOT NULL AND $ratedAt >= ?"
             args += windowStartMillis(params.nowMillis, days)
         }
-        // An episode row has no «added» date, so the plan never grows a clause for one.
-        // The own row's addedAt is the date the row draws; the library row's is the fallback.
-        if (!episodes) {
-            params.addedWithinDays?.let { days ->
-                val addedAt = "COALESCE(${ownRow(listId, "addedAt", WORK_KEY)}, um.createdAt)"
-                conditions += "$addedAt IS NOT NULL AND $addedAt >= ?"
-                args += windowStartMillis(params.nowMillis, days)
+        params.addedWithinDays?.let { days ->
+            val addedAt = when {
+                listItems ->
+                    "COALESCE(${ownRow(listId, "addedAt", "mi.itemKey")}, mi.addedAt)"
+                episodes -> error("An episode row has no added-within rule")
+                else -> "COALESCE(${ownRow(listId, "addedAt", WORK_KEY)}, um.createdAt)"
             }
+            conditions += "$addedAt IS NOT NULL AND $addedAt >= ?"
+            args += windowStartMillis(params.nowMillis, days)
         }
     }
 
@@ -653,35 +803,45 @@ object SmartListQuery {
     // episode's by [episodeLiked], so both the row and the rule read one expression.
 
     /** A total order with an identity tie-break: no row moves or repeats between pages. */
-    private fun order(params: Params, episodes: Boolean, listId: Long?): String {
-        val id = if (episodes) {
-            "e.mediaType, e.showId, e.season, e.episode"
-        } else {
-            "m.mediaType, m.mediaId"
+    @Suppress("CyclomaticComplexMethod")
+    private fun order(params: Params, scope: SmartListScope, listId: Long?): String {
+        val episodes = scope == SmartListScope.EPISODES
+        val listItems = scope.isListItem
+        val id = when {
+            listItems -> "mi.itemKey"
+            episodes -> "e.mediaType, e.showId, e.season, e.episode"
+            else -> "m.mediaType, m.mediaId"
         }
         val year = if (episodes) "s.releaseDate" else "m.releaseDate"
+        val rating = ratingExpression(scope, listId)
         val first = when (params.sort) {
-            SmartListSort.RELEVANCE -> if (episodes) {
-                "$year DESC"
-            } else {
-                "(m.imdbRating IS NULL), m.imdbRating DESC, $year DESC"
+            SmartListSort.RELEVANCE -> when {
+                listItems -> "($rating IS NULL), $rating DESC, mi.title COLLATE NOCASE ASC"
+                episodes -> "(er.rating IS NULL), er.rating DESC, $year DESC"
+                else -> "(m.imdbRating IS NULL), m.imdbRating DESC, $year DESC"
             }
 
             // Only the editor's live preview still reads this order: a saved list's rows are ranked
             // in Kotlin with the app's Arabic comparator (ع4), because SQL cannot fold أ/ا.
-            SmartListSort.NAME -> "title COLLATE NOCASE ASC"
-            SmartListSort.ADDED -> if (episodes) {
-                "COALESCE(e.watchedAt, 0) DESC"
+            SmartListSort.NAME -> if (listItems) {
+                "mi.title COLLATE NOCASE ASC"
             } else {
-                // The displayed date prefers this list's own row, so the order must read it too.
-                "COALESCE(${ownRow(listId, "addedAt", WORK_KEY)}, um.createdAt, 0) DESC"
+                "title COLLATE NOCASE ASC"
             }
-            SmartListSort.RATING -> {
-                val rating = if (episodes) episodeRating(listId) else workMyRating(listId)
-                "($rating IS NULL), $rating DESC"
+            SmartListSort.ADDED -> when {
+                listItems ->
+                    "COALESCE(${ownRow(listId, "addedAt", "mi.itemKey")}, mi.addedAt, 0) DESC"
+                episodes -> "COALESCE(e.watchedAt, 0) DESC"
+                else ->
+                    "COALESCE(${ownRow(listId, "addedAt", WORK_KEY)}, um.createdAt, 0) DESC"
             }
+            SmartListSort.RATING -> "($rating IS NULL), $rating DESC"
 
-            SmartListSort.YEAR -> "$year DESC"
+            SmartListSort.YEAR -> if (listItems) {
+                "mi.title COLLATE NOCASE ASC"
+            } else {
+                "$year DESC"
+            }
         }
         return "ORDER BY $first, $id ASC"
     }

@@ -11,12 +11,13 @@ package com.alfifi.tvtracker.core.domain.model
  * Version 2 added the genre rule; version 3 added the six rules of D-B (several genres, library
  * membership, membership of another list, one show, «أتابعها الآن» and «قيّمتها خلال»); version 4
  * added the anime rule (ANIME_SUPPORT Card 7); version 5 split watch progress, watchlist, likes
- * and reviews into independent dimensions, and added the season rule. Readers accept v1–v4 and
- * upgrade them on read: a saved list must never become «تحتاج إصلاح» because the app learned a new
- * rule (D9). A payload from a *newer* version is still refused, which is what keeps «تحتاج إصلاح»
- * honest when an older build opens a list written by a newer one.
+ * and reviews into independent dimensions, and added the season rule; version 6 added the IMDb
+ * ceiling, the result limit (Top N), and the characters/people/seasons scopes. Readers accept
+ * v1–v5 and upgrade them on read: a saved list must never become «تحتاج إصلاح» because the app
+ * learned a new rule (D9). A payload from a *newer* version is still refused, which is what keeps
+ * «تحتاج إصلاح» honest when an older build opens a list written by a newer one.
  */
-const val SMART_LIST_SCHEMA_VERSION = 5
+const val SMART_LIST_SCHEMA_VERSION = 6
 
 /** Years a release-date rule may name; anything else is a typo, not a silent widening of the list. */
 val SMART_LIST_YEAR_RANGE = 1900..2100
@@ -30,19 +31,52 @@ val SMART_LIST_DAYS_RANGE = 1..3650
 /** Season numbers an episode rule may name; season 0 is the specials season. */
 val SMART_LIST_SEASON_RANGE = 0..999
 
-/** What a definition is allowed to match. Episodes are a separate scope, never a work kind. */
+/** The most results a «أفضل N» / «أول N» rule may keep; a thousand is a full page-scale list. */
+val SMART_LIST_LIMIT_RANGE = 1..1000
+
+/** What a definition is allowed to match. Episodes and list-item kinds are separate scopes. */
+@Suppress("CyclomaticComplexMethod")
 enum class SmartListScope(val raw: String) {
     WORKS("works"),
     MOVIES("movies"),
     SERIES("series"),
     EPISODES("episodes"),
+
+    /** Characters added to the user's manual lists, read from their rows. */
+    CHARACTERS("characters"),
+
+    /** People added to the user's manual lists, read from their rows. */
+    PERSONS("persons"),
+
+    /** Seasons added to the user's manual lists, read from their rows. */
+    SEASONS("seasons"),
     ;
 
     val isEpisodes: Boolean get() = this == EPISODES
 
-    /** An episode has no public score and no watchlist row in the local store. */
-    val supportsImdb: Boolean get() = !isEpisodes
-    val supportsWatchlist: Boolean get() = !isEpisodes
+    /** A row that lives only inside `custom_list_items` (characters/people/seasons). */
+    val isListItem: Boolean get() = this == CHARACTERS || this == PERSONS || this == SEASONS
+
+    /** The `custom_list_items.itemType` value one list-item scope reads; null for media scopes. */
+    val listItemTypeRaw: String?
+        get() = when (this) {
+            CHARACTERS -> "character"
+            PERSONS -> "person"
+            SEASONS -> "season"
+            else -> null
+        }
+
+    /** IMDb exists for works and episodes (an episode's own score); not for list-item rows. */
+    val supportsImdb: Boolean get() = !isListItem
+
+    /** Watchlist is a library fact; episodes and manual-item rows have no watchlist row. */
+    val supportsWatchlist: Boolean get() = this == WORKS || this == MOVIES || this == SERIES
+
+    /** Watch progress is a library/episode fact; a list-item row has no watched flag. */
+    val supportsWatchState: Boolean get() = !isListItem
+
+    /** Release year comes from a work/episode; manual-item rows have no release date column. */
+    val supportsYear: Boolean get() = !isListItem
 
     /** Genre ids are per kind, so a genre rule needs a single kind: «أفلام» or «مسلسلات». */
     val genreSupported: Boolean get() = this == MOVIES || this == SERIES
@@ -53,11 +87,23 @@ enum class SmartListScope(val raw: String) {
     /** An episode row carries a season number; a work does not. */
     val seasonSupported: Boolean get() = isEpisodes
 
-    /**
-     * The anime rule reads a work's stored raw origin, so it spans movies and series alike —
-     * unlike the genre rule it crosses kinds. An episode row has no origin of its own.
-     */
-    val animeSupported: Boolean get() = !isEpisodes
+    /** «أنمي فقط» reads a work's stored raw origin; a list-item row has no origin of its own. */
+    val animeSupported: Boolean get() = this == WORKS || this == MOVIES || this == SERIES
+
+    /** «في مكتبتي» reads a library row; manual-item scopes have none. */
+    val supportsLibrary: Boolean get() = !isListItem
+
+    /** «شوهد خلال» reads a watch date on the library/episode record, not a manual-item row. */
+    val supportsWatchedWithin: Boolean get() = !isListItem
+
+    /** «أُضيفت خلال» reads an added date; episodes have none, works and list-item rows do. */
+    val supportsAddedWithin: Boolean get() = !isEpisodes
+
+    /** One show's episodes are an episode-scope rule alone. */
+    val supportsShow: Boolean get() = isEpisodes
+
+    /** TMDB can discover works and series only; episodes and manual-item scopes are local. */
+    val supportsCatalog: Boolean get() = this == WORKS || this == MOVIES || this == SERIES
 
     companion object {
         fun fromRaw(raw: String?): SmartListScope? = entries.firstOrNull { it.raw == raw }
@@ -91,6 +137,7 @@ enum class SmartListField {
     YEAR_FROM,
     YEAR_TO,
     MIN_IMDB,
+    MAX_IMDB,
     MIN_MY_RATING,
     WATCH_STATE,
     GENRE,
@@ -106,6 +153,7 @@ enum class SmartListField {
     LIKED,
     REVIEW,
     SEASON,
+    LIMIT,
 }
 
 /** The conditions of a definition. All active conditions are ANDed; null means "not constrained". */
@@ -113,6 +161,8 @@ data class SmartListConditions(
     val yearFrom: Int? = null,
     val yearTo: Int? = null,
     val minImdbRating: Double? = null,
+    /** The other end of IMDb: at most this score; both bounds are inclusive. */
+    val maxImdbRating: Double? = null,
     val minMyRating: Double? = null,
     /** «المشاهدة»: unconstrained, unwatched, watched or «أتابعها الآن». */
     val watchState: SmartListWatchState = SmartListWatchState.ANY,
@@ -141,6 +191,8 @@ data class SmartListConditions(
     val addedWithinDays: Int? = null,
     /** «قيّمتها خلال» — I scored it within this many days (a work's or an episode's own date). */
     val ratedWithinDays: Int? = null,
+    /** «أفضل N» / «أول N»: keeps only the first N rows under the list's own order; null = all. */
+    val limit: Int? = null,
     /** «في مكتبتي» / «ليست في مكتبتي»: null leaves the dimension alone. */
     val inLibrary: Boolean? = null,
     /**
@@ -160,26 +212,44 @@ data class SmartListConditions(
 ) {
 
     /** The fields that hold a value this form cannot save. Never drop one silently: that widens the list. */
-    @Suppress("CyclomaticComplexMethod")
+    @Suppress("CyclomaticComplexMethod", "ComplexCondition", "LongMethod")
     fun invalidFields(scope: SmartListScope): Set<SmartListField> = buildSet {
-        if (yearFrom != null && yearFrom !in SMART_LIST_YEAR_RANGE) add(SmartListField.YEAR_FROM)
-        if (yearTo != null && yearTo !in SMART_LIST_YEAR_RANGE) add(SmartListField.YEAR_TO)
+        if (yearFrom != null && (!scope.supportsYear || yearFrom !in SMART_LIST_YEAR_RANGE)) {
+            add(SmartListField.YEAR_FROM)
+        }
+        if (yearTo != null && (!scope.supportsYear || yearTo !in SMART_LIST_YEAR_RANGE)) {
+            add(SmartListField.YEAR_TO)
+        }
         if (yearFrom != null && yearTo != null && yearFrom > yearTo) {
             add(SmartListField.YEAR_FROM)
             add(SmartListField.YEAR_TO)
         }
         // An active rule on a dimension the scope does not have would promise a result it cannot
         // honour. The editor removes these controls; the domain remains the last line of defence.
-        if (!scope.supportsImdb && minImdbRating != null) add(SmartListField.MIN_IMDB)
-        if (!scope.supportsWatchlist && inWatchlist != null) add(SmartListField.WATCHLIST)
-        if (minImdbRating != null && minImdbRating !in SMART_LIST_RATING_RANGE) {
+        if (minImdbRating != null && (
+                !scope.supportsImdb || minImdbRating !in SMART_LIST_RATING_RANGE ||
+                    !minImdbRating.isFinite()
+                )
+        ) {
             add(SmartListField.MIN_IMDB)
         }
-        if (minMyRating != null && minMyRating !in SMART_LIST_RATING_RANGE) {
+        if (maxImdbRating != null && (
+                !scope.supportsImdb || maxImdbRating !in SMART_LIST_RATING_RANGE ||
+                    !maxImdbRating.isFinite()
+                )
+        ) {
+            add(SmartListField.MAX_IMDB)
+        }
+        if (minMyRating != null && (
+                minMyRating !in SMART_LIST_RATING_RANGE || !minMyRating.isFinite()
+                )
+        ) {
             add(SmartListField.MIN_MY_RATING)
         }
-        if (minImdbRating?.isFinite() == false) add(SmartListField.MIN_IMDB)
-        if (minMyRating?.isFinite() == false) add(SmartListField.MIN_MY_RATING)
+        if (!scope.supportsWatchlist && inWatchlist != null) add(SmartListField.WATCHLIST)
+        if (!scope.supportsWatchState && watchState != SmartListWatchState.ANY) {
+            add(SmartListField.WATCH_STATE)
+        }
         // TMDB genre ids are per kind (`28` is Action for films, `10759` for series), so a genre rule
         // lives inside one kind: «أفلام» or «مسلسلات». A wider scope removes the control, and the
         // domain keeps the promise that no rule is stored that cannot be honoured.
@@ -190,23 +260,29 @@ data class SmartListConditions(
             val unusable = maxMyRating !in SMART_LIST_RATING_RANGE || !maxMyRating.isFinite()
             if (unusable) add(SmartListField.MAX_MY_RATING)
         }
-        if (watchedWithinDays != null && watchedWithinDays !in SMART_LIST_DAYS_RANGE) {
-            add(SmartListField.WATCHED_WITHIN)
+        if (watchedWithinDays != null) {
+            if (!scope.supportsWatchedWithin || watchedWithinDays !in SMART_LIST_DAYS_RANGE) {
+                add(SmartListField.WATCHED_WITHIN)
+            }
         }
         if (addedWithinDays != null) {
-            // An episode row has no «added» date: it exists because it was watched or scored.
-            if (scope.isEpisodes || addedWithinDays !in SMART_LIST_DAYS_RANGE) {
+            if (!scope.supportsAddedWithin || addedWithinDays !in SMART_LIST_DAYS_RANGE) {
                 add(SmartListField.ADDED_WITHIN)
             }
         }
         if (ratedWithinDays != null && ratedWithinDays !in SMART_LIST_DAYS_RANGE) {
             add(SmartListField.RATED_WITHIN)
         }
+        if (limit != null && limit !in SMART_LIST_LIMIT_RANGE) add(SmartListField.LIMIT)
+        if (!scope.supportsLibrary && inLibrary != null) add(SmartListField.LIBRARY_MEMBERSHIP)
         if (memberOfListId != null && memberOfListId <= 0) add(SmartListField.MEMBER_OF_LIST)
         // One show's episodes are an episode-scope rule; on a works scope it would promise a
         // filter the plan does not apply.
         if (showId != null && (showId <= 0 || !scope.isEpisodes)) add(SmartListField.SHOW)
-        if (seasonNumber != null && (seasonNumber !in SMART_LIST_SEASON_RANGE || !scope.seasonSupported)) {
+        if (seasonNumber != null && (
+                seasonNumber !in SMART_LIST_SEASON_RANGE || !scope.seasonSupported
+                )
+        ) {
             add(SmartListField.SEASON)
         }
         if (animeOnly && !scope.animeSupported) add(SmartListField.ANIME)
@@ -235,6 +311,10 @@ data class SmartListConditions(
             add(SmartListField.RATED_WITHIN)
         }
         // A floor above the ceiling: no value can satisfy both.
+        if (minImdbRating != null && maxImdbRating != null && minImdbRating > maxImdbRating) {
+            add(SmartListField.MIN_IMDB)
+            add(SmartListField.MAX_IMDB)
+        }
         if (minMyRating != null && maxMyRating != null && minMyRating > maxMyRating) {
             add(SmartListField.MIN_MY_RATING)
             add(SmartListField.MAX_MY_RATING)
@@ -286,6 +366,7 @@ data class SmartListDefinition(
             conditions.yearFrom,
             conditions.yearTo,
             conditions.minImdbRating,
+            conditions.maxImdbRating,
             conditions.minMyRating,
         ).size +
             (if (conditions.watchState == SmartListWatchState.ANY) 0 else 1) +
@@ -298,6 +379,7 @@ data class SmartListDefinition(
             (if (conditions.watchedWithinDays == null) 0 else 1) +
             (if (conditions.addedWithinDays == null) 0 else 1) +
             (if (conditions.ratedWithinDays == null) 0 else 1) +
+            (if (conditions.limit == null) 0 else 1) +
             (if (conditions.inLibrary == null) 0 else 1) +
             (if (conditions.memberOfListId == null) 0 else 1) +
             (if (conditions.showId == null) 0 else 1) +
@@ -348,6 +430,9 @@ data class SmartListDefinition(
                     SmartListScope.MOVIES -> SmartListNamePart.Movies
                     SmartListScope.SERIES -> SmartListNamePart.Series
                     SmartListScope.EPISODES -> SmartListNamePart.Episodes
+                    SmartListScope.CHARACTERS -> SmartListNamePart.Characters
+                    SmartListScope.PERSONS -> SmartListNamePart.Persons
+                    SmartListScope.SEASONS -> SmartListNamePart.Seasons
                 },
             )
         }
@@ -387,7 +472,9 @@ data class SmartListDefinition(
         conditions.addedWithinDays?.let { add(SmartListNamePart.AddedWithin(it)) }
         conditions.ratedWithinDays?.let { add(SmartListNamePart.RatedWithin(it)) }
         conditions.minImdbRating?.let { add(SmartListNamePart.ImdbFloor(it)) }
+        conditions.maxImdbRating?.let { add(SmartListNamePart.ImdbCeiling(it)) }
         conditions.minMyRating?.let { add(SmartListNamePart.MyRatingFloor(it)) }
+        conditions.limit?.let { add(SmartListNamePart.Limit(it)) }
     }
 
     companion object {
@@ -409,6 +496,9 @@ sealed interface SmartListNamePart {
     data object Movies : SmartListNamePart
     data object Series : SmartListNamePart
     data object Episodes : SmartListNamePart
+    data object Characters : SmartListNamePart
+    data object Persons : SmartListNamePart
+    data object Seasons : SmartListNamePart
     data class Year(val year: Int) : SmartListNamePart
     data class YearFrom(val year: Int) : SmartListNamePart
     data class YearUntil(val year: Int) : SmartListNamePart
@@ -428,6 +518,7 @@ sealed interface SmartListNamePart {
     /** A manual list's rows, by that list's id; the UI owns its name. */
     data class MemberOfList(val listId: Long) : SmartListNamePart
     data class ImdbFloor(val rating: Double) : SmartListNamePart
+    data class ImdbCeiling(val rating: Double) : SmartListNamePart
     data class MyRatingFloor(val rating: Double) : SmartListNamePart
     data class MyRatingCeiling(val rating: Double) : SmartListNamePart
     data object Unrated : SmartListNamePart
@@ -439,6 +530,9 @@ sealed interface SmartListNamePart {
 
     /** «أنمي فقط» — Japanese anime. */
     data object Anime : SmartListNamePart
+
+    /** «أفضل N» / «أول N» — the result cap; the UI picks the word from the list's order. */
+    data class Limit(val count: Int) : SmartListNamePart
 }
 
 /** The separator of the language-free name pieces; the UI joins the localized pieces with it. */
@@ -462,6 +556,9 @@ sealed interface SmartListTarget {
         // external, renumberable episode id takes part in the identity.
         override val key: String get() = "$showMediaType:$showId:s$season:e$episode"
     }
+
+    /** A season, person or character row kept by its own `ListItemRef` key. */
+    data class Other(override val key: String) : SmartListTarget
 
     companion object {
         private val EPISODE_KEY_REGEX = Regex("^([a-z]+):(\\d+):s(\\d+):e(\\d+)$")
@@ -489,7 +586,7 @@ sealed interface SmartListTarget {
                     return Work(type, mediaId)
                 }
             }
-            return null
+            return if (parseListItemKey(key) != null) Other(key) else null
         }
     }
 }

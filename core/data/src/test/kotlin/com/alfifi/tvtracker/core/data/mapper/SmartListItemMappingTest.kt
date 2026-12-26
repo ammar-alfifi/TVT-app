@@ -31,8 +31,8 @@ class SmartListItemMappingTest {
         assertThat(item.workTitle).isEqualTo("مسلسل أ")
         assertThat(item.imageKind).isEqualTo(ListImageKind.STILL)
         assertThat(item.imagePath).isEqualTo("/still.jpg")
-        // The show's score is not an episode score; never paint it on an episode's chip.
-        assertThat(item.meta?.rating).isNull()
+        // The episode's own cached IMDb score is its score now; never the show's.
+        assertThat(item.meta?.rating).isEqualTo(8.5)
         assertThat(item.position).isEqualTo(3)
     }
 
@@ -176,6 +176,39 @@ class SmartListItemMappingTest {
         assertThat(item.effectiveImagePath).isEqualTo("/mine.jpg")
         assertThat(item.secondaryImagePath).isEqualTo("/second.jpg")
         assertThat(item.showsSecondaryPoster).isTrue()
+    }
+
+    @Test
+    fun `a character row keeps its full key profile image subtitle and snapshot`() {
+        val item = SmartListItemRow(
+            mediaType = "character",
+            mediaId = 0L,
+            itemKey = "character:1:5",
+            title = "Character A",
+            subtitle = "Actor A",
+            posterPath = "/profile.jpg",
+            backdropPath = null,
+            releaseDate = null,
+            imdbRating = null,
+            userRating = 9.0,
+            isWatched = false,
+            isInWatchlist = false,
+            isLiked = true,
+            showTitle = "Show",
+            imageKind = "PROFILE",
+            metaJson = ListMetaCodec.encode(ListMeta(rating = 8.1, year = 2020)),
+        ).toListItem(4)
+
+        assertThat(parseListItemKey(item.itemKey))
+            .isEqualTo(ListItemRef.Character(personId = 1L, workId = 5L))
+        assertThat(item.itemType).isEqualTo(ListItemType.CHARACTER)
+        assertThat(item.subtitle).isEqualTo("Actor A")
+        assertThat(item.workTitle).isEqualTo("Show")
+        assertThat(item.imageKind).isEqualTo(ListImageKind.PROFILE)
+        assertThat(item.personalRating).isEqualTo(9.0)
+        assertThat(item.isLiked).isTrue()
+        assertThat(item.meta?.rating).isEqualTo(8.1)
+        assertThat(item.position).isEqualTo(4)
     }
 
     private fun row(

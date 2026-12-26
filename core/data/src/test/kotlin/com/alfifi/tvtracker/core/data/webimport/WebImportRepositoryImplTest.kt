@@ -1435,6 +1435,7 @@ private class ImportListDao : CustomListDao {
         coverUrl: String?,
         updatedAt: Long,
     ) = importUnused()
+    override suspend fun updateSortMode(id: Long, sortMode: String, updatedAt: Long) = importUnused()
 
     override suspend fun rename(id: Long, name: String, updatedAt: Long) = importUnused()
     override suspend fun updateViewConfig(id: Long, sortMode: String, typeFilter: String) =
@@ -1872,6 +1873,7 @@ private class ImportSmartLists : SmartListRepository {
         name: String,
         description: String?,
         definition: SmartListDefinition,
+        sort: SmartListSort,
     ): Long = 0L
 
     override suspend fun updateListAndDefinition(
@@ -1880,6 +1882,7 @@ private class ImportSmartLists : SmartListRepository {
         description: String?,
         coverUrl: String?,
         definition: SmartListDefinition,
+        sort: SmartListSort,
     ) = updateDefinition(listId, definition)
 
     override suspend fun updateDefinition(listId: Long, definition: SmartListDefinition) = Unit

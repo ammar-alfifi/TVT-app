@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.data.repository
 
+import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
 import com.alfifi.tvtracker.core.database.dao.SpineCompletionRow
 import com.alfifi.tvtracker.core.domain.format.AirTimeFormatter
 import java.time.ZoneId
@@ -21,3 +22,19 @@ internal fun List<SpineCompletionRow>.completedSeasonsCount(
 ): Int = filter { AirTimeFormatter.hasAired(it.airDate, now, zone) }
     .groupBy { Triple(it.showId, it.mediaType, it.season) }
     .count { (_, episodes) -> episodes.all { it.isWatched } }
+
+/**
+ * Whether this episode counts toward its series' completion: a regular season (not specials),
+ * and — once the season has a sealed spine — a number inside that spine. The same predicate
+ * [com.alfifi.tvtracker.core.database.dao.EpisodeDao.countWatched] applies to the watched count.
+ */
+internal suspend fun SeasonNumberingDao.countsTowardCompletion(
+    showId: Long,
+    mediaType: String,
+    season: Int,
+    episode: Int,
+): Boolean = when {
+    season <= 0 -> false
+    seal(showId, mediaType, season)?.sealedAt == null -> true
+    else -> numbers(showId, mediaType, season).any { it.episode == episode }
+}

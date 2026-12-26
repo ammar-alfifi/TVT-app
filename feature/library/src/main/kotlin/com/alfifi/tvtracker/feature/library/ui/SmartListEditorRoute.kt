@@ -36,6 +36,7 @@ fun SmartListEditorRoute(
         onWatchlistSelect = viewModel::onWatchlistSelect,
         onLikedSelect = viewModel::onLikedSelect,
         onReviewSelect = viewModel::onReviewSelect,
+        onSortSelect = viewModel::onSortSelect,
         onGenreSelect = viewModel::onGenreSelect,
         onLibraryMembershipSelect = viewModel::onLibraryMembershipSelect,
         onMemberListSelect = viewModel::onMemberListSelect,

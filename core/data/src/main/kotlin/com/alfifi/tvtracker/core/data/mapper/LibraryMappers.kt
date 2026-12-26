@@ -329,19 +329,39 @@ internal fun CustomListSummary.toCustomList(
  * from the same priority the plan uses — this list's own row first, then the library/episode record
  * — so what the card draws is what its rules matched.
  */
+@Suppress("CyclomaticComplexMethod")
 internal fun SmartListItemRow.toListItem(position: Int): ListItem {
+    val explicitKey = itemKey?.takeIf { it.isNotBlank() }
     // An episode's identity is (show, season, number); a `tv:showId` key would open the series and
     // silently lose which episode the row meant. Works keep their ordinary library key.
-    val episodeRef = season?.let { s -> episode?.let { e -> ListItemRef.Episode(mediaId, s, e) } }
+    val episodeRef = if (explicitKey == null) {
+        season?.let { s -> episode?.let { e -> ListItemRef.Episode(mediaId, s, e) } }
+    } else {
+        null
+    }
     return ListItem(
-        itemKey = episodeRef?.itemKey ?: libraryKey(mediaType, mediaId),
-        itemType = episodeRef?.itemType ?: (ListItemType.fromRaw(mediaType) ?: ListItemType.MOVIE),
+        itemKey = explicitKey ?: episodeRef?.itemKey ?: libraryKey(mediaType, mediaId),
+        itemType = if (explicitKey != null) {
+            ListItemType.fromRaw(mediaType) ?: ListItemType.MOVIE
+        } else {
+            episodeRef?.itemType ?: (ListItemType.fromRaw(mediaType) ?: ListItemType.MOVIE)
+        },
         // Blank, not invented: the row renderer falls back to its own localized wording.
         title = title.orEmpty(),
-        subtitle = null,
-        workTitle = episodeRef?.let { showTitle },
+        subtitle = subtitle,
+        workTitle = when {
+            explicitKey != null -> showTitle
+            episodeRef != null -> showTitle
+            else -> null
+        },
         imagePath = posterPath,
-        imageKind = if (episodeRef != null) ListImageKind.STILL else ListImageKind.POSTER,
+        imageKind = when {
+            explicitKey != null -> imageKind?.let { raw ->
+                runCatching { ListImageKind.valueOf(raw) }.getOrDefault(ListImageKind.POSTER)
+            } ?: ListImageKind.POSTER
+            episodeRef != null -> ListImageKind.STILL
+            else -> ListImageKind.POSTER
+        },
         personalRating = userRating,
         customImagePath = customImagePath,
         position = position,
@@ -356,20 +376,24 @@ internal fun SmartListItemRow.toListItem(position: Int): ListItem {
         secondaryImagePath = secondaryImagePath,
         customImageSource = customImageSource,
         secondaryImageSource = secondaryImageSource,
-        meta = ListMeta(
-            // The local store has no per-episode IMDb score; the show's score would be a lie here.
-            rating = if (episodeRef != null) null else imdbRating,
-            votes = if (episodeRef != null) null else imdbVotes,
-            year = releaseDate?.take(4)?.toIntOrNull(),
-            runtimeMinutes = runtimeMinutes,
-            genreIds = parseGenreIds(genreIds),
-            overview = overview,
-            stillPath = backdropPath,
-            isAdult = isAdult,
-            originCountries = originCountries?.split(',')
-                ?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList(),
-            originalLanguage = originalLanguage,
-        ),
+        meta = if (explicitKey != null) {
+            ListMetaCodec.decode(metaJson)
+        } else {
+            ListMeta(
+                // An episode's own IMDb score (from its cached episode rating), never the show's.
+                rating = imdbRating,
+                votes = if (episodeRef != null) null else imdbVotes,
+                year = releaseDate?.take(4)?.toIntOrNull(),
+                runtimeMinutes = runtimeMinutes,
+                genreIds = parseGenreIds(genreIds),
+                overview = overview,
+                stillPath = backdropPath,
+                isAdult = isAdult,
+                originCountries = originCountries?.split(',')
+                    ?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList(),
+                originalLanguage = originalLanguage,
+            )
+        },
     )
 }
 

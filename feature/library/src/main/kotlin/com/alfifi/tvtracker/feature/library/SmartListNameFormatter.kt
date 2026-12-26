@@ -4,6 +4,7 @@ import android.content.Context
 import com.alfifi.tvtracker.core.domain.model.SMART_LIST_NAME_SEPARATOR
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListNamePart
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.smartRatingText
 import dagger.Binds
 import dagger.Module
@@ -26,6 +27,8 @@ data class SmartListNameSource(
     val listNames: Map<Long, String> = emptyMap(),
     /** Show id → the show's title. */
     val showTitles: Map<Long, String> = emptyMap(),
+    /** The list's saved order, so «أفضل N» reads as Top N only when the order is a rating order. */
+    val sort: SmartListSort = SmartListSort.RELEVANCE,
 )
 
 /**
@@ -85,6 +88,9 @@ class AndroidSmartListNameFormatter @Inject constructor(
         SmartListNamePart.Movies -> context.getString(R.string.smart_list_name_movies)
         SmartListNamePart.Series -> context.getString(R.string.smart_list_name_series)
         SmartListNamePart.Episodes -> context.getString(R.string.smart_list_name_episodes)
+        SmartListNamePart.Characters -> context.getString(R.string.smart_list_name_characters)
+        SmartListNamePart.Persons -> context.getString(R.string.smart_list_name_persons)
+        SmartListNamePart.Seasons -> context.getString(R.string.smart_list_name_seasons)
         is SmartListNamePart.Year ->
             context.getString(R.string.smart_list_name_year, part.year.toString())
 
@@ -114,6 +120,10 @@ class AndroidSmartListNameFormatter @Inject constructor(
             R.string.smart_list_name_imdb,
             smartRatingText(part.rating),
         )
+        is SmartListNamePart.ImdbCeiling -> context.getString(
+            R.string.smart_list_name_imdb_max,
+            smartRatingText(part.rating),
+        )
 
         is SmartListNamePart.MyRatingCeiling -> context.getString(
             R.string.smart_list_name_my_rating_max,
@@ -136,6 +146,14 @@ class AndroidSmartListNameFormatter @Inject constructor(
         is SmartListNamePart.MyRatingFloor -> context.getString(
             R.string.smart_list_name_my_rating,
             smartRatingText(part.rating),
+        )
+        is SmartListNamePart.Limit -> context.getString(
+            if (source.sort == SmartListSort.RATING || source.sort == SmartListSort.RELEVANCE) {
+                R.string.smart_list_name_top
+            } else {
+                R.string.smart_list_name_first
+            },
+            part.count.toString(),
         )
     }
 }

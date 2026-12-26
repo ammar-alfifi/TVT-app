@@ -48,7 +48,7 @@ class SmartListCatalogRulesTest {
     @Test
     fun `any of the three scopes with a fetchable status is fetched`() {
         SmartListScope.entries
-            .filterNot { it == SmartListScope.EPISODES }
+            .filter { it.supportsCatalog }
             .forEach { scope ->
                 listOf(SmartListWatchState.ANY, SmartListWatchState.UNWATCHED).forEach { status ->
                     val definition = SmartListDefinition(

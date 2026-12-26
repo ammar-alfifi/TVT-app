@@ -91,7 +91,12 @@ interface SmartListRepository {
      * Creates the list row and its definition in one transaction. Only the definition part is
      * owned here; the row's other fields follow the library contract.
      */
-    suspend fun create(name: String, description: String?, definition: SmartListDefinition): Long
+    suspend fun create(
+        name: String,
+        description: String?,
+        definition: SmartListDefinition,
+        sort: SmartListSort = SmartListSort.RELEVANCE,
+    ): Long
 
     /** Replaces a valid definition; a definition that fails validation is rejected. */
     suspend fun updateDefinition(listId: Long, definition: SmartListDefinition)
@@ -103,6 +108,7 @@ interface SmartListRepository {
         description: String?,
         coverUrl: String?,
         definition: SmartListDefinition,
+        sort: SmartListSort = SmartListSort.RELEVANCE,
     )
 
     /**

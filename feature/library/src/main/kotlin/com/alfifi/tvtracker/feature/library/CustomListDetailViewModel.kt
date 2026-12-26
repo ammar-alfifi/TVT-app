@@ -451,8 +451,11 @@ class CustomListDetailViewModel @Inject constructor(
             season = ref.seasonNumber,
             episode = ref.episodeNumber,
         )
-
-        else -> null
+        is ListItemRef.Season,
+        is ListItemRef.Person,
+        is ListItemRef.Character,
+        -> SmartListTarget.Other(itemKey)
+        null -> null
     }
 
     /** «إخفاء المحدد»: the selection mode's action on a list whose rows the rules own. */

@@ -274,4 +274,28 @@ class SmartListDefinitionCodecTest {
         val invalidSeason = """{"schemaVersion":5,"scope":"works","conditions":{"seasonNumber":2}}"""
         assertThat(SmartListDefinitionCodec.decode(invalidSeason)).isNull()
     }
+
+    @Test
+    fun `version 6 adds the imdb ceiling and the result limit and older payloads read them off`() {
+        val definition = SmartListDefinition(
+            scope = SmartListScope.MOVIES,
+            conditions = SmartListConditions(
+                minImdbRating = 9.0,
+                maxImdbRating = 9.5,
+                limit = 5,
+            ),
+        )
+        val raw = SmartListDefinitionCodec.encode(definition)
+        assertThat(raw).contains("\"maxImdbRating\":9.5")
+        assertThat(raw).contains("\"limit\":5")
+        assertThat(SmartListDefinitionCodec.decode(raw)).isEqualTo(definition)
+
+        val v5 = """{"schemaVersion":5,"scope":"series","conditions":{""" +
+            """"minMyRating":7.0,"watchState":"watched"}}"""
+        val upgraded = SmartListDefinitionCodec.decode(v5)
+        assertThat(upgraded?.conditions?.maxImdbRating).isNull()
+        assertThat(upgraded?.conditions?.limit).isNull()
+        assertThat(upgraded?.conditions?.watchState).isEqualTo(SmartListWatchState.WATCHED)
+        assertThat(upgraded?.isValid).isTrue()
+    }
 }

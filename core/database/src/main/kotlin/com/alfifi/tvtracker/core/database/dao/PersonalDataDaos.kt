@@ -300,6 +300,10 @@ interface CustomListDao {
     )
     suspend fun updateListFields(id: Long, name: String, description: String?, coverUrl: String?, updatedAt: Long)
 
+    /** The smart-list editor's own save also persists the chosen order on the list row. */
+    @Query("UPDATE custom_lists SET sortMode = :sortMode, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateSortMode(id: Long, sortMode: String, updatedAt: Long)
+
     @Query("UPDATE custom_lists SET name = :name, updatedAt = :updatedAt WHERE id = :id")
     suspend fun rename(id: Long, name: String, updatedAt: Long)
 

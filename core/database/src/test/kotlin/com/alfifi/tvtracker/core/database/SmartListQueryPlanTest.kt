@@ -67,13 +67,25 @@ class SmartListQueryPlanTest {
     }
 
     @Test
-    fun `an episode scope cannot carry an IMDb rule`() {
-        val params = SmartListQuery.Params(
-            scope = SmartListScope.EPISODES,
-            minImdb = 7.0,
+    fun `an episode IMDb rule uses the episode's own cached score range`() {
+        val plan = SmartListQuery.pagePlan(
+            SmartListQuery.Params(
+                scope = SmartListScope.EPISODES,
+                minImdb = 9.0,
+                maxImdb = 9.5,
+            ),
         )
-        assertThat(runCatching { SmartListQuery.page(params) }.exceptionOrNull())
-            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(plan.sql).contains("er.rating IS NOT NULL AND er.rating >= ?")
+        assertThat(plan.sql).contains("er.rating IS NOT NULL AND er.rating <= ?")
+        assertThat(plan.args).containsExactly(9.0, 9.5, 200L, 0L).inOrder()
+        // An IMDb rule is refused on a scope that has no IMDb column at all.
+        assertThat(
+            runCatching {
+                SmartListQuery.page(
+                    SmartListQuery.Params(scope = SmartListScope.CHARACTERS, minImdb = 8.0),
+                )
+            }.exceptionOrNull(),
+        ).isInstanceOf(IllegalArgumentException::class.java)
     }
 
     @Test
@@ -482,7 +494,8 @@ class SmartListQueryPlanTest {
         fun episodes(sort: SmartListSort): String =
             SmartListQuery.page(SmartListQuery.Params(scope = SmartListScope.EPISODES, sort = sort)).sql
         assertThat(episodes(SmartListSort.RELEVANCE)).contains(
-            "ORDER BY s.releaseDate DESC, e.mediaType, e.showId, e.season, e.episode ASC",
+            "ORDER BY (er.rating IS NULL), er.rating DESC, s.releaseDate DESC, " +
+                "e.mediaType, e.showId, e.season, e.episode ASC",
         )
         assertThat(episodes(SmartListSort.ADDED)).contains(
             "ORDER BY COALESCE(e.watchedAt, 0) DESC, e.mediaType, e.showId, e.season, e.episode ASC",
@@ -611,6 +624,48 @@ class SmartListQueryPlanTest {
             "smart_list_definitions",
         ).forEach { table ->
             assertThat(SmartListQuery.REVISION_SQL).contains("FROM $table")
+        }
+    }
+
+    @Test
+    fun `a characters plan reads manual character rows with their own key and profile image`() {
+        val plan = SmartListQuery.pagePlan(
+            SmartListQuery.Params(
+                scope = SmartListScope.CHARACTERS,
+                minMyRating = 9.0,
+                maxMyRating = 9.5,
+                limit = 5,
+                sort = SmartListSort.RATING,
+                excludedListId = 7,
+            ),
+        )
+        assertThat(plan.sql).contains("FROM (")
+        assertThat(plan.sql).contains("FROM custom_list_items")
+        assertThat(plan.sql).contains("WHERE itemType = ?")
+        assertThat(plan.sql).contains("'character' AS mediaType")
+        assertThat(plan.sql).contains("mi.itemKey AS itemKey")
+        assertThat(plan.sql).contains("mi.imageKind AS imageKind")
+        assertThat(plan.sql).contains("i.listId = 7 AND i.itemKey = mi.itemKey")
+        assertThat(plan.sql).contains("ORDER BY (COALESCE((SELECT i.personalRating")
+        assertThat(plan.sql).contains("mi.itemKey ASC")
+        // personal rating floor/ceiling + excluded list + itemType + LIMIT/OFFSET.
+        assertThat(plan.args).contains("character")
+        assertThat(plan.sql).doesNotContain("JOIN user_media")
+    }
+
+    @Test
+    fun `list-item scopes reject rules they have no column for`() {
+        listOf(
+            SmartListQuery.Params(scope = SmartListScope.CHARACTERS, yearFrom = 2000) to "year",
+            SmartListQuery.Params(scope = SmartListScope.SEASONS, genreIds = listOf(28)) to "genre",
+            SmartListQuery.Params(scope = SmartListScope.CHARACTERS, inLibrary = true) to "library",
+            SmartListQuery.Params(
+                scope = SmartListScope.CHARACTERS,
+                watchState = SmartListWatchState.WATCHED,
+            ) to "watch",
+        ).forEach { (params, _) ->
+            assertThat(runCatching { SmartListQuery.page(params) }.exceptionOrNull())
+                .isInstanceOf(IllegalArgumentException::class.java)
         }
     }
 }

@@ -15,6 +15,9 @@ private data class SmartConditionDto(
     val yearFrom: Int? = null,
     val yearTo: Int? = null,
     val minImdbRating: Double? = null,
+    /** Added in schema v6: the inclusive IMDb ceiling and the Top-N result cap. */
+    val maxImdbRating: Double? = null,
+    val limit: Int? = null,
     val minMyRating: Double? = null,
     /** Legacy v1–v4 field; mapped into [watchState] / [inWatchlist] / [liked] when read. */
     val personalStatus: String? = null,
@@ -67,6 +70,8 @@ object SmartListDefinitionCodec {
                 yearFrom = definition.conditions.yearFrom,
                 yearTo = definition.conditions.yearTo,
                 minImdbRating = definition.conditions.minImdbRating,
+                maxImdbRating = definition.conditions.maxImdbRating,
+                limit = definition.conditions.limit,
                 minMyRating = definition.conditions.minMyRating,
                 watchState = definition.conditions.watchState.raw,
                 inWatchlist = definition.conditions.inWatchlist,
@@ -90,7 +95,7 @@ object SmartListDefinitionCodec {
     /**
      * Null means the payload is unreadable, from an unsupported version or illegal.
      *
-     * A **v1–v4** payload is upgraded on read (D9): the fields it has are kept, the rules it never
+     * A **v1–v5** payload is upgraded on read (D9): the fields it has are kept, the rules it never
      * knew stay off, and the result is a current definition giving exactly the same rows it gave
      * before. v2's single `genreId` becomes a one-element [SmartListConditions.genreIds]; v1–v4's
      * single `personalStatus` becomes the matching watch state, watchlist or like dimension; v4's
@@ -114,6 +119,8 @@ object SmartListDefinitionCodec {
                 yearFrom = dto.conditions.yearFrom,
                 yearTo = dto.conditions.yearTo,
                 minImdbRating = dto.conditions.minImdbRating,
+                maxImdbRating = dto.conditions.maxImdbRating,
+                limit = dto.conditions.limit,
                 minMyRating = dto.conditions.minMyRating,
                 watchState = dimensions.watchState,
                 inWatchlist = dimensions.inWatchlist,
@@ -203,6 +210,8 @@ object SmartListDefinitionCodec {
                 yearFrom = dto.conditions.yearFrom?.takeIf { it > 0 },
                 yearTo = dto.conditions.yearTo?.takeIf { it > 0 },
                 minImdbRating = dto.conditions.minImdbRating?.takeIf { it.isFinite() },
+                maxImdbRating = dto.conditions.maxImdbRating?.takeIf { it.isFinite() },
+                limit = dto.conditions.limit?.takeIf { it > 0 },
                 minMyRating = dto.conditions.minMyRating?.takeIf { it.isFinite() },
                 watchState = dimensions.watchState,
                 inWatchlist = dimensions.inWatchlist,

@@ -451,17 +451,18 @@ class DetailsRepositoryImpl @Inject constructor(
         transactionRunner.run {
             val existing = episodeDao.allForShow(showId, mediaType)
                 .associateBy { it.season to it.episode }
-            // Only a real transition un-completes the series: re-dating an episode that was
-            // already watched used to clear the series' watched flag and its date, so editing a
-            // watch date silently removed the show from the watched counters.
-            val newlyWatched = episodes.any { mark ->
-                existing[mark.season to mark.number]?.isWatched != true
-            }
-            // The same invalidation in the other direction: unchecking an episode means the series
-            // is not complete. Only the mark path called this, so an unticked episode left the
-            // show «مكتمل» and still counted in «الأعمال».
-            val newlyUnwatched = !watched && episodes.any { mark ->
-                existing[mark.season to mark.number]?.isWatched == true
+            // Only unchecking an episode that counts toward completion reopens the series.
+            // Marking an episode never un-completes it: the contract says a mark after finishing
+            // leaves the title flag alone. Specials and rows outside a sealed spine never counted
+            // toward completion, so touching them cannot break it either.
+            val completionBroken = !watched && episodes.any { mark ->
+                existing[mark.season to mark.number]?.isWatched == true &&
+                    seasonNumberingDao.countsTowardCompletion(
+                        showId,
+                        mediaType,
+                        mark.season,
+                        mark.number,
+                    )
             }
             val rows = episodes.map { mark ->
                 val current = existing[mark.season to mark.number]
@@ -490,7 +491,7 @@ class DetailsRepositoryImpl @Inject constructor(
                 )
             }
             episodeDao.upsertAll(rows)
-            if ((watched && newlyWatched) || newlyUnwatched) reopenCompletedSeries(showId, mediaType)
+            if (completionBroken) reopenCompletedSeries(showId, mediaType)
         }
     }
 
@@ -504,9 +505,11 @@ class DetailsRepositoryImpl @Inject constructor(
     override suspend fun completeIfAllEpisodesWatched(media: MediaSummary, totalEpisodes: Int?) {
         val total = totalEpisodes?.takeIf { it > 0 } ?: return
         transactionRunner.run {
-            if (episodeDao.countWatched(media.mediaId) >= total) {
-                setWatched(media, watched = true)
-            }
+            if (episodeDao.countWatched(media.mediaId) < total) return@run
+            // A series already completed keeps its own completion date: marking a special or a
+            // rewatch must not restamp it with «now».
+            if (userMediaDao.get(media.mediaId, media.mediaType)?.isWatched == true) return@run
+            setWatched(media, watched = true)
         }
     }
 
@@ -521,11 +524,10 @@ class DetailsRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Touching an episode invalidates a whole-series completion: unchecking one means the series is
-     * not complete, and checking a new one (a new season, or a premature completion) means it is
-     * being followed again. Clearing the title also removes the single aggregated series entry from
-     * the watch log, so its episodes can be shown individually. Bulk completion sets the title after
-     * its episodes, so the finish action still ends with a completed series.
+     * Unchecking a counted episode invalidates a whole-series completion: the series is no longer
+     * complete, so its title flag and date are cleared (and the aggregated series entry in the
+     * watch log gives way to its episodes again). Marking an episode after finishing never clears
+     * the title flag, and bulk completion sets the title after its episodes either way.
      */
     private suspend fun reopenCompletedSeries(showId: Long, mediaType: String) {
         // Same read-modify-write as updateUserMedia: one transaction (joining the caller's when

@@ -848,3 +848,14 @@ val MIGRATION_36_37 = object : Migration(36, 37) {
         SmartListDerivedSchema.create(db)
     }
 }
+
+/**
+ * Room 37 → 38: refresh the derived smart-list triggers so episode IMDb cache and external-id
+ * mapping writes bump the list revision too. No table or user row changes; the derived tables are
+ * rebuilt on demand from the same query plan.
+ */
+val MIGRATION_37_38 = object : Migration(37, 38) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        SmartListDerivedSchema.create(db)
+    }
+}

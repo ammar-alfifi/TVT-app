@@ -18,6 +18,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemRef
 import com.alfifi.tvtracker.core.domain.model.ListItemSnapshot
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
+import com.alfifi.tvtracker.core.domain.model.SmartListConditions
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
@@ -504,6 +505,7 @@ class SmartListSnapshotFreshnessTest {
                     yearFrom = definition.conditions.yearFrom,
                     yearTo = definition.conditions.yearTo,
                     minImdb = definition.conditions.minImdbRating,
+                    maxImdb = definition.conditions.maxImdbRating,
                     minMyRating = definition.conditions.minMyRating,
                     watchState = definition.conditions.watchState,
                     inWatchlist = definition.conditions.inWatchlist,
@@ -529,6 +531,26 @@ class SmartListSnapshotFreshnessTest {
                 ),
             ),
         )
+    }
+
+    @Test
+    fun a_top_n_definition_materialises_and_counts_only_its_first_rows() = runBlocking {
+        feed(id = 1, type = "movie", title = "A")
+        feed(id = 2, type = "movie", title = "B")
+        feed(id = 3, type = "movie", title = "C")
+        val definition = SmartListDefinition(
+            scope = SmartListScope.MOVIES,
+            conditions = SmartListConditions(limit = 2),
+        )
+        val listId = list(definition, name = "أفضل 2")
+
+        val page = repository.observePage(listId).first()
+        assertEquals(2, page.totalCount)
+        assertEquals(listOf("movie:1", "movie:2"), page.items.map { it.itemKey })
+        val preview = repository.preview(definition, listId, SmartListSort.RELEVANCE)
+        assertEquals(2, preview.itemCount)
+        val stats = repository.stats(listId)
+        assertEquals(2, stats?.totalCount)
     }
 
     private suspend fun list(

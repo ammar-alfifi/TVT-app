@@ -80,7 +80,9 @@ import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
+import com.alfifi.tvtracker.core.domain.model.toSmartSort
 import com.alfifi.tvtracker.core.ui.component.ListItemImage
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.core.ui.component.genreLabel
@@ -1201,11 +1203,13 @@ private fun smartRulesSummary(
         val title = state.showTitle
         if (showId != null && title != null) mapOf(showId to title) else emptyMap()
     }
-    val source = remember(genreLabels, state.listNames, showTitles) {
+    val sort = state.sortMode.toSmartSort() ?: SmartListSort.RELEVANCE
+    val source = remember(genreLabels, state.listNames, showTitles, sort) {
         SmartListNameSource(
             genreLabels = genreLabels,
             listNames = state.listNames,
             showTitles = showTitles,
+            sort = sort,
         )
     }
     val formatter = remember(context) { AndroidSmartListNameFormatter(context) }

@@ -617,6 +617,73 @@ class SmartListQueryEngineTest {
         assertEquals(3, rows(base.copy(reviewed = false)).size)
     }
 
+    @Test
+    fun characters_read_manual_character_rows_aggregated_by_identity_with_own_row_override() =
+        runBlocking {
+            list(id = 9)
+            list(id = 10)
+            list(id = 11)
+            // 11 is a smart list: its own materialised row is private to it, never part of the
+            // manual-list source; its rating arrives through the own-row override only.
+            db.openHelper.writableDatabase.execSQL(
+                "INSERT INTO `smart_list_definitions` (`listId`, `schemaVersion`, `payload`, " +
+                    "`needsRepair`, `sourcePayload`, `createdAt`, `updatedAt`) " +
+                    "VALUES (11, 6, '{}', 0, NULL, 1, 1)",
+            )
+            fun character(listId: Long, rating: Double) = db.openHelper.writableDatabase.execSQL(
+                "INSERT INTO `custom_list_items` (`listId`, `itemKey`, `itemType`, `position`, " +
+                    "`title`, `subtitle`, `workTitle`, `imagePath`, `imageKind`, `personalRating`, " +
+                    "`addedAt`, `isLiked`, `reviewed`) VALUES " +
+                    "(?, 'character:1:5', 'character', 0, 'Character A', 'Actor A', 'Show', " +
+                    "'/a.jpg', 'PROFILE', ?, 10, 0, 0)",
+                arrayOf<Any?>(listId, rating),
+            )
+            character(9, 7.0)
+            character(10, 9.0)
+            character(11, 10.5)
+            val base = SmartListQuery.Params(scope = SmartListScope.CHARACTERS)
+
+            val row = rows(base.copy(minMyRating = 8.0)).single()
+            assertEquals("character:1:5", row.itemKey)
+            assertEquals("character", row.mediaType)
+            assertEquals("Character A", row.title)
+            assertEquals("Actor A", row.subtitle)
+            assertEquals("Show", row.showTitle)
+            assertEquals("PROFILE", row.imageKind)
+            // The smart-list row (10.5) is not in the manual source; the manual maximum is 9.0.
+            assertEquals(9.0, row.userRating ?: 0.0, 0.0)
+
+            // The smart list 11 sees its own 10.5 override; every other reader sees the manual 10.
+            val own = rows(base.copy(excludedListId = 11, minMyRating = 10.5)).single()
+            assertEquals(10.5, own.userRating ?: 0.0, 0.0)
+            assertEquals(emptyList<Long>(), rows(base.copy(minMyRating = 10.5)).map { it.mediaId })
+        }
+
+    @Test
+    fun episode_imdb_range_reads_the_cached_episode_rating_range() = runBlocking {
+        episode(show = 5, season = 1, number = 1, watched = true)
+        episode(show = 5, season = 1, number = 2, watched = true)
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `external_ids_cache` (`mediaId`, `mediaType`, `imdbId`, `fetchedAt`) " +
+                "VALUES (5, 'tv', 'tt5', 1)",
+        )
+        fun imdb(episode: Int, rating: Double) = db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `episode_ratings` (`showImdbId`, `season`, `episode`, `imdbId`, " +
+                "`rating`, `fetchedAt`) VALUES ('tt5', 1, ?, 'tt$episode', ?, 1)",
+            arrayOf<Any?>(episode, rating),
+        )
+        imdb(1, 9.2)
+        imdb(2, 7.8)
+        val base = SmartListQuery.Params(scope = SmartListScope.EPISODES)
+
+        assertEquals(
+            listOf(1),
+            rows(base.copy(minImdb = 9.0, maxImdb = 9.5)).map { it.episode },
+        )
+        assertEquals(9.2, rows(base.copy(minImdb = 9.0)).single().imdbRating ?: 0.0, 0.0)
+        assertEquals(emptyList<Int>(), rows(base.copy(minImdb = 9.5)).map { it.episode })
+    }
+
     private suspend fun rows(params: SmartListQuery.Params) =
         db.smartListDao().readPage(SmartListQuery.page(params))
 

@@ -15,7 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The whole shipped chain in one open: a version-10 database to version 37.
+ * The whole shipped chain in one open: a version-10 database to version 38.
  *
  * Version 10 is the oldest materializable schema (its export was recovered from the
  * historical v10 tree for this card; 12 was the previous floor, and the first tagged
@@ -49,7 +49,7 @@ class FullUpgradePathTest {
     }
 
     @Test
-    fun v10DatabaseReaches37WithRepresentativeRowsIntact() {
+    fun v10DatabaseReaches38WithRepresentativeRowsIntact() {
         helper.createDatabase(TEST_DB, 10).use { db ->
             db.execSQL(
                 "INSERT INTO `custom_lists` (`id`, `name`, `createdAt`, `sortOrder`) " +
@@ -80,7 +80,7 @@ class FullUpgradePathTest {
 
         helper.runMigrationsAndValidate(
             TEST_DB,
-            37,
+            38,
             true,
             *ALL_MIGRATIONS,
         ).use { db ->
@@ -156,6 +156,7 @@ class FullUpgradePathTest {
             com.alfifi.tvtracker.core.database.migration.MIGRATION_34_35,
             com.alfifi.tvtracker.core.database.migration.MIGRATION_35_36,
             com.alfifi.tvtracker.core.database.migration.MIGRATION_36_37,
+            com.alfifi.tvtracker.core.database.migration.MIGRATION_37_38,
         )
     }
 }

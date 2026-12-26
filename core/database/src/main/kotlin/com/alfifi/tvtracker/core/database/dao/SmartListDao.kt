@@ -54,6 +54,14 @@ data class SmartListItemRow(
     val overview: String? = null,
     val runtimeMinutes: Int? = null,
     val isAdult: Boolean = false,
+    /** Explicit `ListItemRef` key for character/person/season rows; null for works/episodes. */
+    val itemKey: String? = null,
+    /** The character's actor or a person's subtitle; null for works/episodes. */
+    val subtitle: String? = null,
+    /** The manual row's own image kind (`PROFILE`/`POSTER`); null for works/episodes. */
+    val imageKind: String? = null,
+    /** The manual row's captured `ListMeta`; null for works/episodes. */
+    val metaJson: String? = null,
 )
 
 /** How many works match, and the poster of the first one under the list's chosen order. */

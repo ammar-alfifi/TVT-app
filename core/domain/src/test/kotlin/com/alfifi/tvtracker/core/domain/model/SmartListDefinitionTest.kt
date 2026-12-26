@@ -67,7 +67,6 @@ class SmartListDefinitionTest {
         assertThat(bad.conditions.invalidFields(bad.scope)).containsExactly(
             SmartListField.YEAR_FROM,
             SmartListField.YEAR_TO,
-            SmartListField.MIN_IMDB,
             SmartListField.MIN_MY_RATING,
             SmartListField.WATCH_STATE,
         )
@@ -470,5 +469,94 @@ class SmartListDefinitionTest {
                 conditions = SmartListConditions(seasonNumber = 0),
             ).isValid,
         ).isTrue()
+    }
+
+    @Test
+    fun `imdb ceiling and result limit are validated and named`() {
+        val definition = SmartListDefinition(
+            scope = SmartListScope.WORKS,
+            conditions = SmartListConditions(
+                minImdbRating = 9.0,
+                maxImdbRating = 9.5,
+                limit = 5,
+            ),
+        )
+        assertThat(definition.isValid).isTrue()
+        assertThat(definition.activeConditionCount).isEqualTo(3)
+        assertThat(definition.nameParts()).containsAtLeast(
+            SmartListNamePart.ImdbFloor(9.0),
+            SmartListNamePart.ImdbCeiling(9.5),
+            SmartListNamePart.Limit(5),
+        ).inOrder()
+
+        // A floor above the ceiling is a contradiction, never an empty saved list.
+        val inverted = SmartListDefinition(
+            scope = SmartListScope.MOVIES,
+            conditions = SmartListConditions(minImdbRating = 9.5, maxImdbRating = 9.0),
+        )
+        assertThat(inverted.conditions.contradictions(SmartListScope.MOVIES))
+            .containsExactly(SmartListField.MIN_IMDB, SmartListField.MAX_IMDB)
+        // A zero / over-cap limit is a typo, not "everything".
+        listOf(0, 1001).forEach { limit ->
+            assertThat(
+                SmartListDefinition(
+                    scope = SmartListScope.MOVIES,
+                    conditions = SmartListConditions(limit = limit),
+                ).conditions.invalidFields(SmartListScope.MOVIES),
+            ).containsExactly(SmartListField.LIMIT)
+        }
+    }
+
+    @Test
+    fun `characters people and seasons validate only the personal rules they carry`() {
+        listOf(
+            SmartListScope.CHARACTERS to SmartListNamePart.Characters,
+            SmartListScope.PERSONS to SmartListNamePart.Persons,
+            SmartListScope.SEASONS to SmartListNamePart.Seasons,
+        ).forEach { (scope, part) ->
+            val valid = SmartListDefinition(
+                scope = scope,
+                conditions = SmartListConditions(
+                    minMyRating = 8.0,
+                    maxMyRating = 9.5,
+                    liked = true,
+                    reviewed = false,
+                    addedWithinDays = 30,
+                    ratedWithinDays = 7,
+                    limit = 5,
+                ),
+            )
+            assertThat(valid.isValid).isTrue()
+            assertThat(valid.nameParts()).contains(part)
+            // A list-item scope has no work-only columns: those rules are refused, not ignored.
+            assertThat(
+                SmartListDefinition(
+                    scope = scope,
+                    conditions = SmartListConditions(
+                        yearFrom = 2000,
+                        minImdbRating = 8.0,
+                        watchState = SmartListWatchState.WATCHED,
+                        watchedWithinDays = 7,
+                        inLibrary = true,
+                    ),
+                ).conditions.invalidFields(scope),
+            ).containsExactly(
+                SmartListField.YEAR_FROM,
+                SmartListField.MIN_IMDB,
+                SmartListField.WATCH_STATE,
+                SmartListField.WATCHED_WITHIN,
+                SmartListField.LIBRARY_MEMBERSHIP,
+            )
+        }
+    }
+
+    @Test
+    fun `episode scope now accepts its own IMDb range`() {
+        val definition = SmartListDefinition(
+            scope = SmartListScope.EPISODES,
+            conditions = SmartListConditions(minImdbRating = 9.0, maxImdbRating = 9.5),
+        )
+        assertThat(definition.isValid).isTrue()
+        assertThat(definition.conditions.invalidFields(SmartListScope.EPISODES)).isEmpty()
     }
 }

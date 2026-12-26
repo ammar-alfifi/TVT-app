@@ -69,7 +69,7 @@ class SmartListCatalogSource @Inject constructor(
         return mutex.withLock { fetchLocked(definition, sort) }
     }
 
-    @Suppress("ReturnCount") // two failure exits (network, proxy) and one result; each is clear.
+    @Suppress("ReturnCount", "LongMethod") // failure exits (network, proxy) and one result; each is clear.
     private suspend fun fetchLocked(
         definition: SmartListDefinition,
         sort: SmartListSort,
@@ -124,7 +124,9 @@ class SmartListCatalogSource @Inject constructor(
             .distinctBy { summary -> summary.mediaType to summary.mediaId }
         // A relevance page is ordered by the very score the plan sorts on, and rows fetched without
         // it land under every scored local work: «تحميل المزيد» would add rows nobody sees on top.
-        val needsScores = definition.conditions.minImdbRating != null || sort == SmartListSort.RELEVANCE
+        val needsScores = definition.conditions.minImdbRating != null ||
+            definition.conditions.maxImdbRating != null ||
+            sort == SmartListSort.RELEVANCE
         val ratings = if (needsScores) resolveRatings(summaries) else emptyMap()
         val items = summaries.map { summary ->
             summary.toBrowseItem(
@@ -247,7 +249,7 @@ internal object SmartListCatalogRules {
      */
     fun supports(definition: SmartListDefinition): Boolean {
         val conditions = definition.conditions
-        return definition.scope != SmartListScope.EPISODES &&
+        return definition.scope.supportsCatalog &&
             conditions.minMyRating == null &&
             conditions.maxMyRating == null &&
             conditions.reviewed != true &&
@@ -268,7 +270,11 @@ internal object SmartListCatalogRules {
         SmartListScope.MOVIES -> listOf(MediaKind.MOVIE)
         SmartListScope.SERIES -> listOf(MediaKind.SERIES)
         SmartListScope.WORKS -> listOf(MediaKind.MOVIE, MediaKind.SERIES)
-        SmartListScope.EPISODES -> emptyList()
+        SmartListScope.EPISODES,
+        SmartListScope.CHARACTERS,
+        SmartListScope.PERSONS,
+        SmartListScope.SEASONS,
+        -> emptyList()
     }
 
     /**
@@ -362,7 +368,11 @@ internal object SmartListCatalogRules {
                 }
                 // A definition that resolves IMDb scores stores them on its rows; one that does not
                 // stores them empty. Sharing a label would let one overwrite the other's rows.
-                if (definition.conditions.minImdbRating != null) append(";imdb")
+                if (definition.conditions.minImdbRating != null ||
+                    definition.conditions.maxImdbRating != null
+                ) {
+                    append(";imdb")
+                }
                 // The order is part of the page, so it is part of the label: a name-ordered list
                 // must not serve the best-rated page stored by another list's fetch.
                 append(';').append(order.sortBy)

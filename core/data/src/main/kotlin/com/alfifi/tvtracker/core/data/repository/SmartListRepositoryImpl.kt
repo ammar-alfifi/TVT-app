@@ -213,16 +213,17 @@ class SmartListRepositoryImpl @Inject constructor(
         // A name order is not an SQL order: «أ» and «ا» are one letter to a reader, and `COLLATE`
         // cannot know that. The ranks are assigned here with the very comparator the manual lists
         // sort by, so the same titles read in the same order on both kinds of list (ع4).
-        val rows = if (sort == SmartListSort.NAME) {
+        val sorted = if (sort == SmartListSort.NAME) {
             planRows.sortedWith(compareBy(arabicCollator) { it.title.orEmpty() })
         } else {
             planRows
         }
+        val rows = definition.conditions.limit?.let(sorted::take) ?: sorted
         val snapshot = SmartListStatsEntity(
             listId = listId,
             totalCount = rows.size,
             movieCount = rows.count { it.season == null && it.mediaType == "movie" },
-            seriesCount = rows.count { it.season == null && it.mediaType != "movie" },
+            seriesCount = rows.count { it.season == null && it.mediaType == "tv" },
             episodeCount = rows.count { it.season != null },
             coverPath = rows.firstOrNull()?.posterPath,
             refreshedAt = System.currentTimeMillis(),
@@ -282,13 +283,15 @@ class SmartListRepositoryImpl @Inject constructor(
             hideAdult = contentFilter.hideAdult.value,
         )
         val row = smartListDao.readPreview(SmartListQuery.preview(params))
-        return SmartListPreview(row?.itemCount ?: 0, row?.coverPath)
+        val cap = definition.conditions.limit ?: Int.MAX_VALUE
+        return SmartListPreview(row?.itemCount?.coerceAtMost(cap) ?: 0, row?.coverPath)
     }
 
     override suspend fun create(
         name: String,
         description: String?,
         definition: SmartListDefinition,
+        sort: SmartListSort,
     ): Long {
         requireDefinition(definition)
         var id = 0L
@@ -302,7 +305,7 @@ class SmartListRepositoryImpl @Inject constructor(
                     createdAt = stamp,
                     sortOrder = customListDao.maxSortOrder() + 1,
                     updatedAt = stamp,
-                    sortMode = SmartListSort.RELEVANCE.toViewSort().raw,
+                    sortMode = sort.toViewSort().raw,
                     // The same identity rule every other list row follows: a smart list is a list.
                     sourceId = UUID.randomUUID().toString(),
                 ),
@@ -324,18 +327,21 @@ class SmartListRepositoryImpl @Inject constructor(
         description: String?,
         coverUrl: String?,
         definition: SmartListDefinition,
+        sort: SmartListSort,
     ) {
         requireDefinition(definition)
         requireNotNewerStoredPayload(listId)
         transactionRunner.run {
+            val stamp = System.currentTimeMillis()
             customListDao.updateListFields(
                 listId,
                 name.trim(),
                 description?.trim()?.takeIf { it.isNotEmpty() },
                 coverUrl?.trim()?.takeIf { it.isNotEmpty() },
-                System.currentTimeMillis(),
+                stamp,
             )
-            smartListDao.upsertDefinition(definition.toEntity(listId, System.currentTimeMillis()))
+            customListDao.updateSortMode(listId, sort.toViewSort().raw, stamp)
+            smartListDao.upsertDefinition(definition.toEntity(listId, stamp))
         }
     }
 
@@ -469,6 +475,7 @@ class SmartListRepositoryImpl @Inject constructor(
             yearFrom = conditions.yearFrom,
             yearTo = conditions.yearTo,
             minImdb = conditions.minImdbRating,
+            maxImdb = conditions.maxImdbRating,
             minMyRating = conditions.minMyRating,
             watchState = conditions.watchState,
             inWatchlist = conditions.inWatchlist,

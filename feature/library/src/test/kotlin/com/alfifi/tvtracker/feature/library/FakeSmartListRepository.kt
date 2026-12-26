@@ -19,6 +19,7 @@ internal class FakeSmartListRepository : SmartListRepository {
     val page = MutableStateFlow(SmartListPage(emptyList(), 7, null))
     val preview = MutableStateFlow(SmartListPreview(7, null))
     val previews = mutableListOf<Pair<SmartListDefinition, Long?>>()
+    val previewSorts = mutableListOf<SmartListSort>()
 
     /** The counts and cover the derived table would hold, one row per list (ك6). */
     val snapshot = MutableStateFlow<Map<Long, SmartListStats>>(emptyMap())
@@ -26,7 +27,9 @@ internal class FakeSmartListRepository : SmartListRepository {
     /** Every page read as (offset, limit), so a test can prove the window only grows forward. */
     val pageRequests = mutableListOf<Pair<Int, Int>>()
     val created = mutableListOf<Triple<String, String?, SmartListDefinition>>()
+    val createdSorts = mutableListOf<SmartListSort>()
     val updated = mutableListOf<Pair<Long, SmartListDefinition>>()
+    val updatedSorts = mutableListOf<SmartListSort>()
     val hidden = mutableListOf<Pair<Long, SmartListTarget>>()
     val unhidden = mutableListOf<Pair<Long, SmartListTarget>>()
     val targets = MutableStateFlow<List<SmartListTarget>>(emptyList())
@@ -74,6 +77,7 @@ internal class FakeSmartListRepository : SmartListRepository {
     ): SmartListPreview {
         if (failPreview) error("wired preview failure")
         previews += definition to listId
+        previewSorts += sort
         return preview.value
     }
 
@@ -81,8 +85,10 @@ internal class FakeSmartListRepository : SmartListRepository {
         name: String,
         description: String?,
         definition: SmartListDefinition,
+        sort: SmartListSort,
     ): Long {
         created += Triple(name, description, definition)
+        createdSorts += sort
         return 100L
     }
 
@@ -96,8 +102,10 @@ internal class FakeSmartListRepository : SmartListRepository {
         description: String?,
         coverUrl: String?,
         definition: SmartListDefinition,
+        sort: SmartListSort,
     ) {
         updated += listId to definition
+        updatedSorts += sort
     }
 
     override suspend fun restoreDefinition(

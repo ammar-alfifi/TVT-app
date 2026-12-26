@@ -4,6 +4,7 @@ package com.alfifi.tvtracker.feature.library.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.SMART_LIST_NAME_SEPARATOR
 import com.alfifi.tvtracker.core.domain.model.SmartListField
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
@@ -69,6 +71,7 @@ private enum class SmartEditorSection {
     STATUS,
     LIBRARY,
     HISTORY,
+    ORDERING,
     SHOW,
 }
 
@@ -98,6 +101,7 @@ internal fun SmartListEditorContent(
     onWatchlistSelect: (Boolean?) -> Unit,
     onLikedSelect: (Boolean?) -> Unit,
     onReviewSelect: (Boolean?) -> Unit,
+    onSortSelect: (SmartListSort) -> Unit,
     onGenreSelect: (Int?) -> Unit,
     onLibraryMembershipSelect: (Boolean?) -> Unit,
     onMemberListSelect: (Long?) -> Unit,
@@ -146,6 +150,7 @@ internal fun SmartListEditorContent(
                 onWatchlistSelect = onWatchlistSelect,
                 onLikedSelect = onLikedSelect,
                 onReviewSelect = onReviewSelect,
+                onSortSelect = onSortSelect,
                 onGenreSelect = onGenreSelect,
                 onLibraryMembershipSelect = onLibraryMembershipSelect,
                 onMemberListSelect = onMemberListSelect,
@@ -269,6 +274,7 @@ private fun SmartEditorForm(
     onWatchlistSelect: (Boolean?) -> Unit,
     onLikedSelect: (Boolean?) -> Unit,
     onReviewSelect: (Boolean?) -> Unit,
+    onSortSelect: (SmartListSort) -> Unit,
     onGenreSelect: (Int?) -> Unit,
     onLibraryMembershipSelect: (Boolean?) -> Unit,
     onMemberListSelect: (Long?) -> Unit,
@@ -289,12 +295,14 @@ private fun SmartEditorForm(
     val librarySummary = librarySummary(state)
     val historySummary = historySummary(state)
     val showSummary = showSummary(state)
+    val orderingSummary = orderingSummary(state)
     val errors = SmartEditorErrors(
         years = SmartListField.YEAR_FROM in fieldsWithErrors ||
             SmartListField.YEAR_TO in fieldsWithErrors,
         genre = SmartListField.GENRE in fieldsWithErrors,
         anime = SmartListField.ANIME in fieldsWithErrors,
         ratings = SmartListField.MIN_IMDB in fieldsWithErrors ||
+            SmartListField.MAX_IMDB in fieldsWithErrors ||
             SmartListField.MIN_MY_RATING in fieldsWithErrors ||
             SmartListField.MAX_MY_RATING in fieldsWithErrors,
         status = SmartListField.WATCH_STATE in fieldsWithErrors ||
@@ -305,6 +313,7 @@ private fun SmartEditorForm(
         history = SmartListField.WATCHED_WITHIN in fieldsWithErrors ||
             SmartListField.ADDED_WITHIN in fieldsWithErrors ||
             SmartListField.RATED_WITHIN in fieldsWithErrors,
+        ordering = SmartListField.LIMIT in fieldsWithErrors,
         show = SmartListField.SHOW in fieldsWithErrors ||
             SmartListField.SEASON in fieldsWithErrors,
     )
@@ -332,15 +341,17 @@ private fun SmartEditorForm(
             SmartTemplates(onTemplateSelect)
         }
 
-        SmartSectionGroup(
-            title = stringResource(R.string.library_smart_section_years),
-            summary = yearSummary,
-            expanded = isOpen(SmartEditorSection.YEARS, yearSummary != null, errors.years),
-            onToggle = {
-                toggle(SmartEditorSection.YEARS, yearSummary != null, errors.years)
-            },
-        ) {
-            SmartYearFields(state, onNumberChange)
+        if (state.scope.supportsYear) {
+            SmartSectionGroup(
+                title = stringResource(R.string.library_smart_section_years),
+                summary = yearSummary,
+                expanded = isOpen(SmartEditorSection.YEARS, yearSummary != null, errors.years),
+                onToggle = {
+                    toggle(SmartEditorSection.YEARS, yearSummary != null, errors.years)
+                },
+            ) {
+                SmartYearFields(state, onNumberChange)
+            }
         }
 
         if (state.genreAvailable) {
@@ -420,19 +431,21 @@ private fun SmartEditorForm(
             )
         }
 
-        SmartSectionGroup(
-            title = stringResource(R.string.library_smart_section_library),
-            summary = librarySummary,
-            expanded = isOpen(SmartEditorSection.LIBRARY, librarySummary != null, errors.library),
-            onToggle = {
-                toggle(SmartEditorSection.LIBRARY, librarySummary != null, errors.library)
-            },
-        ) {
-            SmartMembershipRules(
-                state = state,
-                onLibraryMembershipSelect = onLibraryMembershipSelect,
-                onMemberListSelect = onMemberListSelect,
-            )
+        if (state.scope.supportsLibrary || state.lists.isNotEmpty()) {
+            SmartSectionGroup(
+                title = stringResource(R.string.library_smart_section_library),
+                summary = librarySummary,
+                expanded = isOpen(SmartEditorSection.LIBRARY, librarySummary != null, errors.library),
+                onToggle = {
+                    toggle(SmartEditorSection.LIBRARY, librarySummary != null, errors.library)
+                },
+            ) {
+                SmartMembershipRules(
+                    state = state,
+                    onLibraryMembershipSelect = onLibraryMembershipSelect,
+                    onMemberListSelect = onMemberListSelect,
+                )
+            }
         }
 
         SmartSectionGroup(
@@ -444,6 +457,21 @@ private fun SmartEditorForm(
             },
         ) {
             SmartHistoryRules(state, onNumberChange)
+        }
+
+        SmartSectionGroup(
+            title = stringResource(R.string.library_smart_section_ordering),
+            summary = orderingSummary,
+            expanded = isOpen(SmartEditorSection.ORDERING, orderingSummary != null, errors.ordering),
+            onToggle = {
+                toggle(SmartEditorSection.ORDERING, orderingSummary != null, errors.ordering)
+            },
+        ) {
+            SmartOrderingRules(
+                state = state,
+                onSortSelect = onSortSelect,
+                onNumberChange = onNumberChange,
+            )
         }
 
         if (state.scope == SmartListScope.EPISODES) {
@@ -476,6 +504,7 @@ private data class SmartEditorErrors(
     val status: Boolean,
     val library: Boolean,
     val history: Boolean,
+    val ordering: Boolean,
     val show: Boolean,
 )
 
@@ -611,11 +640,25 @@ private fun SmartKindSelector(
             selected = state.scope == SmartListScope.EPISODES,
             onSelect = { onScopeSelect(SmartListScope.EPISODES) },
         )
+        SmartOption(
+            label = stringResource(R.string.library_smart_type_characters),
+            selected = state.scope == SmartListScope.CHARACTERS,
+            onSelect = { onScopeSelect(SmartListScope.CHARACTERS) },
+        )
+        SmartOption(
+            label = stringResource(R.string.library_smart_type_persons),
+            selected = state.scope == SmartListScope.PERSONS,
+            onSelect = { onScopeSelect(SmartListScope.PERSONS) },
+        )
+        SmartOption(
+            label = stringResource(R.string.library_smart_type_seasons),
+            selected = state.scope == SmartListScope.SEASONS,
+            onSelect = { onScopeSelect(SmartListScope.SEASONS) },
+        )
     }
 }
 
-/** Ready-made starts, shown only while a new list is still untouched. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Ready-made starts: one horizontally scrollable chip row, shown only on an untouched new list. */
 @Suppress("MultipleEmitters")
 @Composable
 private fun SmartTemplates(onTemplateSelect: (SmartListTemplate) -> Unit) {
@@ -623,9 +666,11 @@ private fun SmartTemplates(onTemplateSelect: (SmartListTemplate) -> Unit) {
         text = stringResource(R.string.library_smart_section_templates),
         style = MaterialTheme.typography.titleSmall,
     )
-    FlowRow(
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
         SmartListTemplate.entries.forEach { template ->
             AssistChip(
@@ -674,8 +719,8 @@ private fun SmartRatingsRules(
     onUnratedOnlyChange: () -> Unit,
     onReviewSelect: (Boolean?) -> Unit,
 ) {
-    if (state.scope != SmartListScope.EPISODES) {
-        SmartImdbField(state, onNumberChange)
+    if (state.scope.supportsImdb) {
+        SmartImdbRow(state, onNumberChange)
     }
     SmartMyRatingRow(state, onNumberChange)
     FlowRow(
@@ -721,36 +766,38 @@ private fun SmartStatusRules(
     onWatchlistSelect: (Boolean?) -> Unit,
     onLikedSelect: (Boolean?) -> Unit,
 ) {
-    SmartRuleLabel(text = stringResource(R.string.library_smart_watch_state))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-    ) {
-        SmartOption(
-            label = stringResource(R.string.library_smart_any_membership),
-            selected = state.watchState == SmartListWatchState.ANY,
-            onSelect = { onWatchStateSelect(SmartListWatchState.ANY) },
-        )
-        SmartOption(
-            label = stringResource(R.string.library_smart_status_unwatched),
-            selected = state.watchState == SmartListWatchState.UNWATCHED,
-            onSelect = { onWatchStateSelect(SmartListWatchState.UNWATCHED) },
-        )
-        SmartOption(
-            label = stringResource(R.string.library_smart_status_watched),
-            selected = state.watchState == SmartListWatchState.WATCHED,
-            onSelect = { onWatchStateSelect(SmartListWatchState.WATCHED) },
-        )
-        if (state.scope.inProgressSupported) {
+    if (state.scope.supportsWatchState) {
+        SmartRuleLabel(text = stringResource(R.string.library_smart_watch_state))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+        ) {
             SmartOption(
-                label = stringResource(R.string.library_smart_status_in_progress),
-                selected = state.watchState == SmartListWatchState.IN_PROGRESS,
-                onSelect = { onWatchStateSelect(SmartListWatchState.IN_PROGRESS) },
+                label = stringResource(R.string.library_smart_any_membership),
+                selected = state.watchState == SmartListWatchState.ANY,
+                onSelect = { onWatchStateSelect(SmartListWatchState.ANY) },
             )
+            SmartOption(
+                label = stringResource(R.string.library_smart_status_unwatched),
+                selected = state.watchState == SmartListWatchState.UNWATCHED,
+                onSelect = { onWatchStateSelect(SmartListWatchState.UNWATCHED) },
+            )
+            SmartOption(
+                label = stringResource(R.string.library_smart_status_watched),
+                selected = state.watchState == SmartListWatchState.WATCHED,
+                onSelect = { onWatchStateSelect(SmartListWatchState.WATCHED) },
+            )
+            if (state.scope.inProgressSupported) {
+                SmartOption(
+                    label = stringResource(R.string.library_smart_status_in_progress),
+                    selected = state.watchState == SmartListWatchState.IN_PROGRESS,
+                    onSelect = { onWatchStateSelect(SmartListWatchState.IN_PROGRESS) },
+                )
+            }
         }
-    }
-    state.fieldErrors[SmartListField.WATCH_STATE]?.let { messageRes ->
-        SmartErrorText(text = stringResource(messageRes))
+        state.fieldErrors[SmartListField.WATCH_STATE]?.let { messageRes ->
+            SmartErrorText(text = stringResource(messageRes))
+        }
     }
 
     if (state.scope.supportsWatchlist) {
@@ -830,28 +877,30 @@ private fun SmartMembershipRules(
     onLibraryMembershipSelect: (Boolean?) -> Unit,
     onMemberListSelect: (Long?) -> Unit,
 ) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-    ) {
-        SmartOption(
-            label = stringResource(R.string.library_smart_any_membership),
-            selected = state.inLibrary == null,
-            onSelect = { onLibraryMembershipSelect(null) },
-        )
-        SmartOption(
-            label = stringResource(R.string.library_smart_in_library),
-            selected = state.inLibrary == true,
-            onSelect = { onLibraryMembershipSelect(true) },
-        )
-        SmartOption(
-            label = stringResource(R.string.library_smart_not_in_library),
-            selected = state.inLibrary == false,
-            onSelect = { onLibraryMembershipSelect(false) },
-        )
-    }
-    state.fieldErrors[SmartListField.LIBRARY_MEMBERSHIP]?.let {
-        SmartErrorText(text = stringResource(it))
+    if (state.scope.supportsLibrary) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+        ) {
+            SmartOption(
+                label = stringResource(R.string.library_smart_any_membership),
+                selected = state.inLibrary == null,
+                onSelect = { onLibraryMembershipSelect(null) },
+            )
+            SmartOption(
+                label = stringResource(R.string.library_smart_in_library),
+                selected = state.inLibrary == true,
+                onSelect = { onLibraryMembershipSelect(true) },
+            )
+            SmartOption(
+                label = stringResource(R.string.library_smart_not_in_library),
+                selected = state.inLibrary == false,
+                onSelect = { onLibraryMembershipSelect(false) },
+            )
+        }
+        state.fieldErrors[SmartListField.LIBRARY_MEMBERSHIP]?.let {
+            SmartErrorText(text = stringResource(it))
+        }
     }
 
     if (state.lists.isNotEmpty()) {
@@ -925,9 +974,9 @@ private fun SmartShowRule(
     )
 }
 
-/** The public score floor; it has its own row so «تقييمي» can be the two bounds alone. */
+/** The public score range (floor and ceiling), inclusive; hidden on manual-item scopes. */
 @Composable
-private fun SmartImdbField(
+private fun SmartImdbRow(
     state: SmartListEditorUiState,
     onNumberChange: (SmartRuleField, String) -> Unit,
 ) {
@@ -942,6 +991,14 @@ private fun SmartImdbField(
             isError = SmartListField.MIN_IMDB in state.fieldErrors,
             modifier = Modifier.weight(1f),
             errorRes = state.fieldErrors[SmartListField.MIN_IMDB],
+        )
+        SmartNumberField(
+            value = state.maxImdb,
+            onValueChange = { onNumberChange(SmartRuleField.MAX_IMDB, it) },
+            label = R.string.library_smart_max_imdb,
+            isError = SmartListField.MAX_IMDB in state.fieldErrors,
+            modifier = Modifier.weight(1f),
+            errorRes = state.fieldErrors[SmartListField.MAX_IMDB],
         )
     }
 }
@@ -987,27 +1044,31 @@ private fun SmartHistoryRules(
     state: SmartListEditorUiState,
     onNumberChange: (SmartRuleField, String) -> Unit,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        SmartNumberField(
-            value = state.watchedWithin,
-            onValueChange = { onNumberChange(SmartRuleField.WATCHED_WITHIN, it) },
-            label = R.string.library_smart_watched_within,
-            isError = SmartListField.WATCHED_WITHIN in state.fieldErrors,
-            modifier = Modifier.weight(1f),
-            errorRes = state.fieldErrors[SmartListField.WATCHED_WITHIN],
-        )
-        if (state.scope != SmartListScope.EPISODES) {
-            SmartNumberField(
-                value = state.addedWithin,
-                onValueChange = { onNumberChange(SmartRuleField.ADDED_WITHIN, it) },
-                label = R.string.library_smart_added_within,
-                isError = SmartListField.ADDED_WITHIN in state.fieldErrors,
-                modifier = Modifier.weight(1f),
-                errorRes = state.fieldErrors[SmartListField.ADDED_WITHIN],
-            )
+    if (state.scope.supportsWatchedWithin || state.scope.supportsAddedWithin) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (state.scope.supportsWatchedWithin) {
+                SmartNumberField(
+                    value = state.watchedWithin,
+                    onValueChange = { onNumberChange(SmartRuleField.WATCHED_WITHIN, it) },
+                    label = R.string.library_smart_watched_within,
+                    isError = SmartListField.WATCHED_WITHIN in state.fieldErrors,
+                    modifier = Modifier.weight(1f),
+                    errorRes = state.fieldErrors[SmartListField.WATCHED_WITHIN],
+                )
+            }
+            if (state.scope.supportsAddedWithin) {
+                SmartNumberField(
+                    value = state.addedWithin,
+                    onValueChange = { onNumberChange(SmartRuleField.ADDED_WITHIN, it) },
+                    label = R.string.library_smart_added_within,
+                    isError = SmartListField.ADDED_WITHIN in state.fieldErrors,
+                    modifier = Modifier.weight(1f),
+                    errorRes = state.fieldErrors[SmartListField.ADDED_WITHIN],
+                )
+            }
         }
     }
     Row(modifier = Modifier.fillMaxWidth()) {
@@ -1020,6 +1081,48 @@ private fun SmartHistoryRules(
             errorRes = state.fieldErrors[SmartListField.RATED_WITHIN],
         )
     }
+}
+
+/** The order and the Top-N cap: a «أفضل 5» list is an order plus a limit. */
+@OptIn(ExperimentalLayoutApi::class)
+@Suppress("MultipleEmitters") // one fragment of the form: it emits its parent Column's rows.
+@Composable
+private fun SmartOrderingRules(
+    state: SmartListEditorUiState,
+    onSortSelect: (SmartListSort) -> Unit,
+    onNumberChange: (SmartRuleField, String) -> Unit,
+) {
+    SmartRuleLabel(text = stringResource(R.string.library_smart_sort))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        SmartListSort.entries
+            .filter { it != SmartListSort.YEAR || state.scope.supportsYear }
+            .forEach { sort ->
+                SmartOption(
+                    label = stringResource(sort.labelRes()),
+                    selected = state.sort == sort,
+                    onSelect = { onSortSelect(sort) },
+                )
+            }
+    }
+    SmartNumberField(
+        value = state.limit,
+        onValueChange = { onNumberChange(SmartRuleField.LIMIT, it) },
+        label = R.string.library_smart_limit,
+        isError = SmartListField.LIMIT in state.fieldErrors,
+        modifier = Modifier.fillMaxWidth(),
+        errorRes = state.fieldErrors[SmartListField.LIMIT],
+    )
+}
+
+private fun SmartListSort.labelRes(): Int = when (this) {
+    SmartListSort.RELEVANCE -> R.string.library_list_sort_relevance
+    SmartListSort.NAME -> R.string.library_list_sort_name
+    SmartListSort.ADDED -> R.string.library_list_sort_added
+    SmartListSort.RATING -> R.string.library_list_sort_rating
+    SmartListSort.YEAR -> R.string.library_list_sort_year
 }
 
 /** The closing notes: how the list refreshes and where the rest of its works come from. */
@@ -1159,8 +1262,13 @@ private fun genreSummary(state: SmartListEditorUiState): String? {
 @Composable
 private fun ratingsSummary(state: SmartListEditorUiState): String? {
     val parts = buildList {
-        state.minImdb.trim().takeIf { it.isNotEmpty() }?.let {
-            add(stringResource(R.string.smart_list_name_imdb, it))
+        if (state.scope.supportsImdb) {
+            state.minImdb.trim().takeIf { it.isNotEmpty() }?.let {
+                add(stringResource(R.string.smart_list_name_imdb, it))
+            }
+            state.maxImdb.trim().takeIf { it.isNotEmpty() }?.let {
+                add(stringResource(R.string.smart_list_name_imdb_max, it))
+            }
         }
         state.minMyRating.trim().takeIf { it.isNotEmpty() }?.let {
             add(stringResource(R.string.smart_list_name_my_rating, it))
@@ -1181,16 +1289,20 @@ private fun ratingsSummary(state: SmartListEditorUiState): String? {
 @Composable
 private fun statusSummary(state: SmartListEditorUiState): String? {
     val parts = buildList {
-        when (state.watchState) {
-            SmartListWatchState.UNWATCHED -> add(stringResource(R.string.smart_list_name_unwatched))
-            SmartListWatchState.WATCHED -> add(stringResource(R.string.smart_list_name_watched))
-            SmartListWatchState.IN_PROGRESS -> add(stringResource(R.string.smart_list_name_in_progress))
-            SmartListWatchState.ANY -> Unit
+        if (state.scope.supportsWatchState) {
+            when (state.watchState) {
+                SmartListWatchState.UNWATCHED -> add(stringResource(R.string.smart_list_name_unwatched))
+                SmartListWatchState.WATCHED -> add(stringResource(R.string.smart_list_name_watched))
+                SmartListWatchState.IN_PROGRESS -> add(stringResource(R.string.smart_list_name_in_progress))
+                SmartListWatchState.ANY -> Unit
+            }
         }
-        when (state.inWatchlist) {
-            true -> add(stringResource(R.string.smart_list_name_watchlist))
-            false -> add(stringResource(R.string.smart_list_name_not_watchlist))
-            null -> Unit
+        if (state.scope.supportsWatchlist) {
+            when (state.inWatchlist) {
+                true -> add(stringResource(R.string.smart_list_name_watchlist))
+                false -> add(stringResource(R.string.smart_list_name_not_watchlist))
+                null -> Unit
+            }
         }
         when (state.liked) {
             true -> add(stringResource(R.string.smart_list_name_liked))
@@ -1204,10 +1316,12 @@ private fun statusSummary(state: SmartListEditorUiState): String? {
 @Composable
 private fun librarySummary(state: SmartListEditorUiState): String? {
     val parts = buildList {
-        when (state.inLibrary) {
-            true -> add(stringResource(R.string.smart_list_name_in_library))
-            false -> add(stringResource(R.string.smart_list_name_not_in_library))
-            null -> Unit
+        if (state.scope.supportsLibrary) {
+            when (state.inLibrary) {
+                true -> add(stringResource(R.string.smart_list_name_in_library))
+                false -> add(stringResource(R.string.smart_list_name_not_in_library))
+                null -> Unit
+            }
         }
         state.memberOfListId?.let { id ->
             val name = state.lists.firstOrNull { it.id == id }?.name
@@ -1226,14 +1340,42 @@ private fun librarySummary(state: SmartListEditorUiState): String? {
 @Composable
 private fun historySummary(state: SmartListEditorUiState): String? {
     val parts = buildList {
-        state.watchedWithin.trim().takeIf { it.isNotEmpty() }?.let {
-            add(stringResource(R.string.smart_list_name_watched_within, it))
+        if (state.scope.supportsWatchedWithin) {
+            state.watchedWithin.trim().takeIf { it.isNotEmpty() }?.let {
+                add(stringResource(R.string.smart_list_name_watched_within, it))
+            }
         }
-        state.addedWithin.trim().takeIf { it.isNotEmpty() }?.let {
-            add(stringResource(R.string.smart_list_name_added_within, it))
+        if (state.scope.supportsAddedWithin) {
+            state.addedWithin.trim().takeIf { it.isNotEmpty() }?.let {
+                add(stringResource(R.string.smart_list_name_added_within, it))
+            }
         }
         state.ratedWithin.trim().takeIf { it.isNotEmpty() }?.let {
             add(stringResource(R.string.smart_list_name_rated_within, it))
+        }
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(SMART_LIST_NAME_SEPARATOR)
+}
+
+@Composable
+private fun orderingSummary(state: SmartListEditorUiState): String? {
+    val parts = buildList {
+        if (state.sort != SmartListSort.RELEVANCE) {
+            add(stringResource(state.sort.labelRes()))
+        }
+        state.limit.trim().takeIf { it.isNotEmpty() }?.let { count ->
+            add(
+                stringResource(
+                    if (state.sort == SmartListSort.RATING ||
+                        state.sort == SmartListSort.RELEVANCE
+                    ) {
+                        R.string.smart_list_name_top
+                    } else {
+                        R.string.smart_list_name_first
+                    },
+                    count,
+                ),
+            )
         }
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(SMART_LIST_NAME_SEPARATOR)

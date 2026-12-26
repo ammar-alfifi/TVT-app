@@ -8,8 +8,10 @@ import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 import com.alfifi.tvtracker.core.domain.model.smartRatingText
+import com.alfifi.tvtracker.core.domain.model.toSmartSort
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
@@ -40,7 +42,7 @@ import javax.inject.Inject
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
 // One screen's form: a handler per rule plus its preview and its genre chips.
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "ComplexCondition")
 class SmartListEditorViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val smartLists: SmartListRepository,
@@ -56,7 +58,9 @@ class SmartListEditorViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             _uiState.map { state ->
-                state.definition.takeIf { it.isValid }?.let { it to state.listId }
+                state.definition.takeIf { it.isValid }?.let {
+                    PreviewRequest(definition = it, listId = state.listId, sort = state.sort)
+                }
             }
                 .distinctUntilChanged()
                 .flatMapLatest { request ->
@@ -65,16 +69,17 @@ class SmartListEditorViewModel @Inject constructor(
                     } else {
                         flow {
                             delay(PREVIEW_DEBOUNCE_MS)
-                            val definition = request.first
-                            val count = runCatchingCancellable { smartLists.preview(definition, request.second) }
-                                .getOrNull()?.itemCount
+                            val count = runCatchingCancellable {
+                                smartLists.preview(request.definition, request.listId, request.sort)
+                            }.getOrNull()?.itemCount
                             emit(
                                 count?.let {
                                     PreviewAnswer(
-                                        definition = definition,
-                                        listId = request.second,
+                                        definition = request.definition,
+                                        listId = request.listId,
+                                        sort = request.sort,
                                         count = it,
-                                        catalogSupported = smartLists.supportsCatalog(definition),
+                                        catalogSupported = smartLists.supportsCatalog(request.definition),
                                     )
                                 },
                             )
@@ -86,7 +91,7 @@ class SmartListEditorViewModel @Inject constructor(
                     // the current form, even if its query completed later.
                     _uiState.update { state ->
                         if (answer != null && answer.definition == state.definition &&
-                            answer.listId == state.listId
+                            answer.listId == state.listId && answer.sort == state.sort
                         ) {
                             state.copy(
                                 matchCount = answer.count,
@@ -153,7 +158,9 @@ class SmartListEditorViewModel @Inject constructor(
         val kind = when (scope) {
             SmartListScope.MOVIES -> MediaKind.MOVIE
             SmartListScope.SERIES -> MediaKind.SERIES
-            SmartListScope.WORKS, SmartListScope.EPISODES -> return emptyList()
+            SmartListScope.WORKS, SmartListScope.EPISODES,
+            SmartListScope.CHARACTERS, SmartListScope.PERSONS, SmartListScope.SEASONS,
+            -> return emptyList()
         }
         return runCatchingCancellable { browse.genres(kind) }.getOrNull()
             .orEmpty()
@@ -180,6 +187,7 @@ class SmartListEditorViewModel @Inject constructor(
         yearFrom = definition.conditions.yearFrom?.toString().orEmpty(),
         yearTo = definition.conditions.yearTo?.toString().orEmpty(),
         minImdb = definition.conditions.minImdbRating?.let(::smartRatingText).orEmpty(),
+        maxImdb = definition.conditions.maxImdbRating?.let(::smartRatingText).orEmpty(),
         minMyRating = definition.conditions.minMyRating?.let(::smartRatingText).orEmpty(),
         maxMyRating = definition.conditions.maxMyRating?.let(::smartRatingText).orEmpty(),
         unrated = definition.conditions.unratedOnly,
@@ -187,6 +195,8 @@ class SmartListEditorViewModel @Inject constructor(
         watchedWithin = definition.conditions.watchedWithinDays?.toString().orEmpty(),
         addedWithin = definition.conditions.addedWithinDays?.toString().orEmpty(),
         ratedWithin = definition.conditions.ratedWithinDays?.toString().orEmpty(),
+        limit = definition.conditions.limit?.toString().orEmpty(),
+        sort = list?.sortMode?.toSmartSort() ?: SmartListSort.RELEVANCE,
         watchState = definition.conditions.watchState,
         inWatchlist = definition.conditions.inWatchlist,
         liked = definition.conditions.liked,
@@ -246,9 +256,17 @@ class SmartListEditorViewModel @Inject constructor(
     }
 
     /** One preview answer, with the two facts the editor needs from the same definition. */
+    private data class PreviewRequest(
+        val definition: SmartListDefinition,
+        val listId: Long?,
+        val sort: SmartListSort,
+    )
+
+    /** One preview answer, with the two facts the editor needs from the same definition. */
     private data class PreviewAnswer(
         val definition: SmartListDefinition,
         val listId: Long?,
+        val sort: SmartListSort,
         val count: Int,
         val catalogSupported: Boolean,
     )
@@ -269,32 +287,42 @@ class SmartListEditorViewModel @Inject constructor(
         _uiState.update { it.copy(description = value, dirty = true) }
 
     /** Changing scope removes rules the new scope cannot honour; no illegal state reaches storage. */
+    @Suppress("CyclomaticComplexMethod")
     fun onScopeSelect(scope: SmartListScope) {
         _uiState.update { state ->
             val episodes = scope == SmartListScope.EPISODES
+            val cleanedSort = if (!scope.supportsYear && state.sort == SmartListSort.YEAR) {
+                SmartListSort.RELEVANCE
+            } else {
+                state.sort
+            }
             state.copy(
                 scope = scope,
-                minImdb = if (episodes) "" else state.minImdb,
+                yearFrom = if (scope.supportsYear) state.yearFrom else "",
+                yearTo = if (scope.supportsYear) state.yearTo else "",
+                minImdb = if (scope.supportsImdb) state.minImdb else "",
+                maxImdb = if (scope.supportsImdb) state.maxImdb else "",
                 // Genre ids are per kind: switching kind drops the rule instead of silently
                 // keeping ids that mean different genres on the other side.
                 genreIds = if (scope.genreSupported) state.genreIds else emptySet(),
                 animeOnly = if (scope.animeSupported) state.animeOnly else false,
+                watchedWithin = if (scope.supportsWatchedWithin) state.watchedWithin else "",
                 // Episodes have no «أضيفت» date, so the rule leaves with that scope.
-                addedWithin = if (episodes) "" else state.addedWithin,
+                addedWithin = if (scope.supportsAddedWithin) state.addedWithin else "",
                 // «حلقات مسلسل بعينه» and its season are episode rules alone.
                 showId = if (episodes) state.showId else null,
                 seasonNumber = if (episodes) state.seasonNumber else "",
                 genres = if (scope.genreSupported) state.genres else emptyList(),
-                watchState = if (
+                watchState = when {
+                    !scope.supportsWatchState -> SmartListWatchState.ANY
                     state.watchState == SmartListWatchState.IN_PROGRESS &&
-                    !scope.inProgressSupported
-                ) {
-                    SmartListWatchState.ANY
-                } else {
-                    state.watchState
+                        !scope.inProgressSupported -> SmartListWatchState.ANY
+                    else -> state.watchState
                 },
-                // Episodes have no watchlist row; the rule leaves with that scope.
+                // Episodes and manual-item rows have no watchlist row; the rule leaves.
                 inWatchlist = if (scope.supportsWatchlist) state.inWatchlist else null,
+                inLibrary = if (scope.supportsLibrary) state.inLibrary else null,
+                sort = cleanedSort,
                 dirty = state.dirty || scope != state.scope,
                 matchCount = null,
             ).named()
@@ -396,12 +424,14 @@ class SmartListEditorViewModel @Inject constructor(
                 yearFrom = conditions.yearFrom?.toString().orEmpty(),
                 yearTo = conditions.yearTo?.toString().orEmpty(),
                 minImdb = conditions.minImdbRating?.let(::smartRatingText).orEmpty(),
+                maxImdb = conditions.maxImdbRating?.let(::smartRatingText).orEmpty(),
                 minMyRating = conditions.minMyRating?.let(::smartRatingText).orEmpty(),
                 maxMyRating = conditions.maxMyRating?.let(::smartRatingText).orEmpty(),
                 unrated = conditions.unratedOnly,
                 watchedWithin = conditions.watchedWithinDays?.toString().orEmpty(),
                 addedWithin = conditions.addedWithinDays?.toString().orEmpty(),
                 ratedWithin = conditions.ratedWithinDays?.toString().orEmpty(),
+                limit = conditions.limit?.toString().orEmpty(),
                 watchState = conditions.watchState,
                 inWatchlist = conditions.inWatchlist,
                 liked = conditions.liked,
@@ -413,6 +443,7 @@ class SmartListEditorViewModel @Inject constructor(
                 showId = conditions.showId,
                 seasonNumber = conditions.seasonNumber?.toString().orEmpty(),
                 genres = if (definition.scope.genreSupported) state.genres else emptyList(),
+                sort = template.sort,
                 nameEdited = false,
                 dirty = true,
                 matchCount = null,
@@ -452,8 +483,10 @@ class SmartListEditorViewModel @Inject constructor(
         }
     }
 
+    @Suppress("CyclomaticComplexMethod")
     fun onNumberChange(field: SmartRuleField, value: String) = _uiState.update { state ->
         val decimal = field == SmartRuleField.MIN_IMDB ||
+            field == SmartRuleField.MAX_IMDB ||
             field == SmartRuleField.MIN_MY_RATING ||
             field == SmartRuleField.MAX_MY_RATING
         val cleaned = value.sanitisedNumber(allowDecimal = decimal)
@@ -461,6 +494,7 @@ class SmartListEditorViewModel @Inject constructor(
             SmartRuleField.YEAR_FROM -> state.copy(yearFrom = cleaned)
             SmartRuleField.YEAR_TO -> state.copy(yearTo = cleaned)
             SmartRuleField.MIN_IMDB -> state.copy(minImdb = cleaned)
+            SmartRuleField.MAX_IMDB -> state.copy(maxImdb = cleaned)
             SmartRuleField.MIN_MY_RATING -> state.copy(minMyRating = cleaned)
             // The box keeps what the user typed; «غير مقيّم» is not silently switched off (D-E).
             SmartRuleField.MAX_MY_RATING -> state.copy(maxMyRating = cleaned)
@@ -468,6 +502,7 @@ class SmartListEditorViewModel @Inject constructor(
             SmartRuleField.ADDED_WITHIN -> state.copy(addedWithin = cleaned)
             SmartRuleField.RATED_WITHIN -> state.copy(ratedWithin = cleaned)
             SmartRuleField.SEASON -> state.copy(seasonNumber = cleaned)
+            SmartRuleField.LIMIT -> state.copy(limit = cleaned)
         }
         edited.copy(dirty = true, matchCount = null).named()
     }
@@ -475,6 +510,11 @@ class SmartListEditorViewModel @Inject constructor(
     /** «المشاهدة»: any, unwatched, watched or «أتابعها الآن» (offered only where it applies). */
     fun onWatchStateSelect(watchState: SmartListWatchState) = _uiState.update {
         it.copy(watchState = watchState, dirty = true, matchCount = null).named()
+    }
+
+    /** The order the list is ranked in; a Top-N cap takes the first N rows of this order. */
+    fun onSortSelect(sort: SmartListSort) = _uiState.update { state ->
+        state.copy(dirty = state.dirty || state.sort != sort, sort = sort, matchCount = null).named()
     }
 
     fun onSave() {
@@ -491,9 +531,16 @@ class SmartListEditorViewModel @Inject constructor(
             val outcome = runCatchingCancellable {
                 val id = state.listId
                 if (id == null) {
-                    smartLists.create(name, state.description, definition)
+                    smartLists.create(name, state.description, definition, state.sort)
                 } else {
-                    smartLists.updateListAndDefinition(id, name, state.description, state.coverUrl, definition)
+                    smartLists.updateListAndDefinition(
+                        id,
+                        name,
+                        state.description,
+                        state.coverUrl,
+                        definition,
+                        state.sort,
+                    )
                 }
             }
             _uiState.update {

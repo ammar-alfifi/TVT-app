@@ -4,6 +4,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListConditions
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListField
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 
 /** One genre chip of the editor: the TMDB id and the name the catalogue returned for it. */
@@ -20,12 +21,14 @@ enum class SmartRuleField {
     YEAR_FROM,
     YEAR_TO,
     MIN_IMDB,
+    MAX_IMDB,
     MIN_MY_RATING,
     MAX_MY_RATING,
     WATCHED_WITHIN,
     ADDED_WITHIN,
     RATED_WITHIN,
     SEASON,
+    LIMIT,
 }
 
 /**
@@ -34,7 +37,11 @@ enum class SmartRuleField {
  * Each is an ordinary definition — no hidden rule, no special path afterwards — so a template is
  * only a quick first edit; the user can loosen or replace any condition.
  */
-enum class SmartListTemplate(val labelRes: Int) {
+enum class SmartListTemplate(
+    val labelRes: Int,
+    /** The order the template saves on the list; a Top-N list means nothing without its order. */
+    val sort: SmartListSort = SmartListSort.RELEVANCE,
+) {
     UNWATCHED_MOVIES(R.string.library_smart_template_movies),
     BEST_UNWATCHED(R.string.library_smart_template_best),
     WATCHLIST_UNWATCHED(R.string.library_smart_template_watchlist),
@@ -42,6 +49,10 @@ enum class SmartListTemplate(val labelRes: Int) {
     LIKED(R.string.library_smart_template_liked),
     UNWATCHED_EPISODES(R.string.library_smart_template_episodes),
     ANIME(R.string.library_smart_template_anime),
+    TOP_MOVIES(R.string.library_smart_template_top_movies),
+    TOP_EPISODES(R.string.library_smart_template_top_episodes),
+    TOP_CHARACTERS(R.string.library_smart_template_top_characters, SmartListSort.RATING),
+    IMDB_RANGE(R.string.library_smart_template_imdb_range),
     ;
 
     val definition: SmartListDefinition
@@ -80,6 +91,22 @@ enum class SmartListTemplate(val labelRes: Int) {
                 scope = SmartListScope.WORKS,
                 conditions = SmartListConditions(animeOnly = true),
             )
+            TOP_MOVIES -> SmartListDefinition(
+                scope = SmartListScope.MOVIES,
+                conditions = SmartListConditions(limit = 5),
+            )
+            TOP_EPISODES -> SmartListDefinition(
+                scope = SmartListScope.EPISODES,
+                conditions = SmartListConditions(limit = 5),
+            )
+            TOP_CHARACTERS -> SmartListDefinition(
+                scope = SmartListScope.CHARACTERS,
+                conditions = SmartListConditions(limit = 5),
+            )
+            IMDB_RANGE -> SmartListDefinition(
+                scope = SmartListScope.WORKS,
+                conditions = SmartListConditions(minImdbRating = 9.0, maxImdbRating = 9.5),
+            )
         }
 }
 
@@ -99,12 +126,17 @@ data class SmartListEditorUiState(
     val yearFrom: String = "",
     val yearTo: String = "",
     val minImdb: String = "",
+    val maxImdb: String = "",
     val minMyRating: String = "",
     val maxMyRating: String = "",
     val unrated: Boolean = false,
     val watchedWithin: String = "",
     val addedWithin: String = "",
     val ratedWithin: String = "",
+    /** «أفضل N» / «أول N»: result cap; blank means all matching rows. */
+    val limit: String = "",
+    /** The order the smart list rows are ranked in; also the order the Top-N cap reads. */
+    val sort: SmartListSort = SmartListSort.RELEVANCE,
     /** «المشاهدة»: unconstrained, unwatched, watched or «أتابعها الآن». */
     val watchState: SmartListWatchState = SmartListWatchState.ANY,
     /** «قائمة الانتظار»: true = in it, false = not in it, null = unconstrained. */
@@ -161,6 +193,7 @@ data class SmartListEditorUiState(
                 yearFrom = yearFrom.trim().toIntOrNull(),
                 yearTo = yearTo.trim().toIntOrNull(),
                 minImdbRating = minImdb.trim().toDoubleOrNull(),
+                maxImdbRating = maxImdb.trim().toDoubleOrNull(),
                 minMyRating = minMyRating.trim().toDoubleOrNull(),
                 watchState = watchState,
                 inWatchlist = inWatchlist,
@@ -172,6 +205,7 @@ data class SmartListEditorUiState(
                 watchedWithinDays = watchedWithin.trim().toIntOrNull(),
                 addedWithinDays = addedWithin.trim().toIntOrNull(),
                 ratedWithinDays = ratedWithin.trim().toIntOrNull(),
+                limit = limit.trim().toIntOrNull(),
                 inLibrary = inLibrary,
                 memberOfListId = memberOfListId,
                 showId = showId,
@@ -193,6 +227,7 @@ data class SmartListEditorUiState(
             genreLabels = genreLabels,
             listNames = lists.associate { it.id to it.name },
             showTitles = shows.associate { it.id to it.title },
+            sort = sort,
         )
     }
 
@@ -243,6 +278,15 @@ data class SmartListEditorUiState(
         } else {
             R.string.library_smart_year_error
         }
+        val imdbFloor = conditions.minImdbRating
+        val imdbCeiling = conditions.maxImdbRating
+        val imdbRes = if (
+            imdbFloor != null && imdbCeiling != null && imdbFloor > imdbCeiling
+        ) {
+            R.string.library_smart_imdb_bounds_conflict
+        } else {
+            R.string.library_smart_rating_error
+        }
         val floor = conditions.minMyRating
         val ceiling = conditions.maxMyRating
         val ratingRes = when {
@@ -257,8 +301,15 @@ data class SmartListEditorUiState(
         buildMap {
             if (SmartListField.YEAR_FROM in invalid) put(SmartListField.YEAR_FROM, yearRes)
             if (SmartListField.YEAR_TO in invalid) put(SmartListField.YEAR_TO, yearRes)
-            if (SmartListField.MIN_IMDB in invalid) {
-                put(SmartListField.MIN_IMDB, R.string.library_smart_rating_error)
+            if (SmartListField.MIN_IMDB in invalid ||
+                SmartListField.MIN_IMDB in conflicts
+            ) {
+                put(SmartListField.MIN_IMDB, imdbRes)
+            }
+            if (SmartListField.MAX_IMDB in invalid ||
+                SmartListField.MAX_IMDB in conflicts
+            ) {
+                put(SmartListField.MAX_IMDB, imdbRes)
             }
             if (SmartListField.MIN_MY_RATING in invalid ||
                 SmartListField.MIN_MY_RATING in conflicts
@@ -329,6 +380,9 @@ data class SmartListEditorUiState(
             }
             if (SmartListField.SEASON in invalid) {
                 put(SmartListField.SEASON, R.string.library_smart_season_error)
+            }
+            if (SmartListField.LIMIT in invalid) {
+                put(SmartListField.LIMIT, R.string.library_smart_limit_error)
             }
             if (SmartListField.ANIME in invalid) {
                 put(SmartListField.ANIME, R.string.library_smart_anime_error)

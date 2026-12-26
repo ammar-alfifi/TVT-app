@@ -15,6 +15,7 @@ import com.alfifi.tvtracker.core.domain.model.SmartListField
 import com.alfifi.tvtracker.core.domain.model.SmartListNamePart
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
@@ -29,6 +30,7 @@ import org.junit.Test
 
 /** The editor never shows a count that belongs to a different definition. */
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass")
 class SmartListEditorViewModelTest {
 
     private val testDispatcher = UnconfinedTestDispatcher()
@@ -78,10 +80,11 @@ class SmartListEditorViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        assertThat(state.minImdb).isEmpty()
+        // Episodes carry their own IMDb score, so that rule stays; the watchlist rule leaves.
+        assertThat(state.minImdb).isEqualTo("8")
         assertThat(state.inWatchlist).isNull()
         assertThat(state.definition.conditions.inWatchlist).isNull()
-        assertThat(state.definition.conditions.minImdbRating).isNull()
+        assertThat(state.definition.conditions.minImdbRating).isEqualTo(8.0)
         assertThat(state.definition.scope).isEqualTo(SmartListScope.EPISODES)
         assertThat(state.definition.isValid).isTrue()
         assertThat(smartLists.previews.last().first.scope).isEqualTo(SmartListScope.EPISODES)
@@ -704,5 +707,119 @@ class SmartListEditorViewModelTest {
         assertThat(viewModel.uiState.value.fieldErrors[SmartListField.SEASON])
             .isEqualTo(R.string.library_smart_season_error)
         assertThat(viewModel.uiState.value.canSave).isFalse()
+    }
+
+    @Test
+    fun `imdb ceiling limit and sort reach the definition preview and save`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            viewModel.load(null)
+            viewModel.onNumberChange(SmartRuleField.MIN_IMDB, "9.0")
+            viewModel.onNumberChange(SmartRuleField.MAX_IMDB, "٩٫٥")
+            viewModel.onNumberChange(SmartRuleField.LIMIT, "5")
+            viewModel.onSortSelect(SmartListSort.RATING)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertThat(state.definition.conditions.minImdbRating).isEqualTo(9.0)
+            assertThat(state.definition.conditions.maxImdbRating).isEqualTo(9.5)
+            assertThat(state.definition.conditions.limit).isEqualTo(5)
+            assertThat(state.canSave).isTrue()
+            // The preview reads the same order the limit is taken from.
+            assertThat(smartLists.previewSorts.last()).isEqualTo(SmartListSort.RATING)
+
+            viewModel.onSave()
+            advanceUntilIdle()
+            val saved = smartLists.created.single().third.conditions
+            assertThat(saved.maxImdbRating).isEqualTo(9.5)
+            assertThat(saved.limit).isEqualTo(5)
+            assertThat(smartLists.createdSorts.single()).isEqualTo(SmartListSort.RATING)
+        }
+
+    @Test
+    fun `a reversed imdb range and an out-of-range limit block the save`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            viewModel.load(null)
+            viewModel.onScopeSelect(SmartListScope.MOVIES)
+            viewModel.onNumberChange(SmartRuleField.MIN_IMDB, "9.5")
+            viewModel.onNumberChange(SmartRuleField.MAX_IMDB, "9.0")
+            viewModel.onNumberChange(SmartRuleField.LIMIT, "1001")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertThat(state.fieldErrors[SmartListField.MIN_IMDB])
+                .isEqualTo(R.string.library_smart_imdb_bounds_conflict)
+            assertThat(state.fieldErrors[SmartListField.MAX_IMDB])
+                .isEqualTo(R.string.library_smart_imdb_bounds_conflict)
+            assertThat(state.fieldErrors[SmartListField.LIMIT])
+                .isEqualTo(R.string.library_smart_limit_error)
+            assertThat(state.canSave).isFalse()
+        }
+
+    @Test
+    fun `a characters scope drops work-only rules and keeps its personal ones`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            viewModel.load(null)
+            viewModel.onNumberChange(SmartRuleField.YEAR_FROM, "2000")
+            viewModel.onNumberChange(SmartRuleField.MIN_IMDB, "8")
+            viewModel.onWatchStateSelect(SmartListWatchState.WATCHED)
+            viewModel.onLibraryMembershipSelect(true)
+            viewModel.onNumberChange(SmartRuleField.MIN_MY_RATING, "9")
+            viewModel.onLikedSelect(true)
+            viewModel.onNumberChange(SmartRuleField.LIMIT, "5")
+            viewModel.onSortSelect(SmartListSort.RATING)
+            advanceUntilIdle()
+
+            viewModel.onScopeSelect(SmartListScope.CHARACTERS)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertThat(state.yearFrom).isEmpty()
+            assertThat(state.minImdb).isEmpty()
+            assertThat(state.watchState).isEqualTo(SmartListWatchState.ANY)
+            assertThat(state.inLibrary).isNull()
+            // Personal rules that a manual character row carries stay.
+            assertThat(state.minMyRating).isEqualTo("9")
+            assertThat(state.liked).isTrue()
+            assertThat(state.limit).isEqualTo("5")
+            assertThat(state.sort).isEqualTo(SmartListSort.RATING)
+            assertThat(state.canSave).isTrue()
+            assertThat(state.definition.scope).isEqualTo(SmartListScope.CHARACTERS)
+        }
+
+    @Test
+    fun `the top characters template sets the scope the cap and the rating order`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            viewModel.load(null)
+            advanceUntilIdle()
+
+            viewModel.onTemplateSelect(SmartListTemplate.TOP_CHARACTERS)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertThat(state.scope).isEqualTo(SmartListScope.CHARACTERS)
+            assertThat(state.limit).isEqualTo("5")
+            assertThat(state.sort).isEqualTo(SmartListSort.RATING)
+            assertThat(state.showTemplates).isFalse()
+            assertThat(state.canSave).isTrue()
+        }
+
+    @Test
+    fun `the imdb range template fills both bounds`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.load(null)
+        advanceUntilIdle()
+
+        viewModel.onTemplateSelect(SmartListTemplate.IMDB_RANGE)
+        advanceUntilIdle()
+
+        val conditions = viewModel.uiState.value.definition.conditions
+        assertThat(conditions.minImdbRating).isEqualTo(9.0)
+        assertThat(conditions.maxImdbRating).isEqualTo(9.5)
+        assertThat(viewModel.uiState.value.minImdb).isEqualTo("9")
+        assertThat(viewModel.uiState.value.maxImdb).isEqualTo("9.5")
     }
 }

@@ -302,7 +302,7 @@ class WebBackupRoundTripTest {
     }
 
     @Test
-    fun `an exception key the domain cannot name is dropped, not stored`() {
+    fun `an exception key outside every item type is dropped, not stored`() {
         val payload = WebBackupWriter.write(
             folders = emptyList(),
             lists = emptyList(),
@@ -318,6 +318,7 @@ class WebBackupRoundTripTest {
 
         val plan = WebImportPlanner.plan(WebBackupReader.read(payload)!!)
 
-        assertThat(plan.smartLists.single().hidden).containsExactly("movie:550")
+        assertThat(plan.smartLists.single().hidden)
+            .containsExactly("movie:550", "person:9").inOrder()
     }
 }

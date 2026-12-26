@@ -643,7 +643,10 @@ class DetailsViewModel @Inject constructor(
      * top of it completes a series one episode early.
      */
     private suspend fun completeIfAllWatched(details: MediaDetails) {
-        if (_uiState.value.watched) return
+        // Never short-circuit on the UI's `watched` copy: after an unmark reopens the series that
+        // copy can still say «watched» for a frame, and skipping here left a fully watched series
+        // unflagged in «متابعة المشاهدة». The repository decides from Room's count and keeps an
+        // existing completion date untouched.
         // Best-effort follow-up to a write that already succeeded: the caller still has to
         // confirm (or prompt for) that write, so a failure here must never escape and lose
         // the confirmation — or take the screen's scope down with it. Real cancellation
