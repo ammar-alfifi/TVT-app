@@ -3,12 +3,14 @@ package com.alfifi.tvtracker.feature.profile
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
+import com.alfifi.tvtracker.core.domain.model.isAnime
 
 /** The categories the full activity screen can narrow to; «الكل» is the default. */
 enum class ActivityFilter {
     ALL,
     FILMS,
     SERIES,
+    ANIME,
     EPISODES,
     REVIEWS,
 }
@@ -27,6 +29,7 @@ data class ActivityEntry(
     val title: String,
     val isEpisode: Boolean,
     val isSeries: Boolean,
+    val isAnime: Boolean = false,
     val season: Int? = null,
     val episode: Int? = null,
     val episodeTitle: String? = null,
@@ -44,6 +47,7 @@ data class ActivityFeed(
     val all: List<ActivityEntry> = emptyList(),
     val films: List<ActivityEntry> = emptyList(),
     val series: List<ActivityEntry> = emptyList(),
+    val anime: List<ActivityEntry> = emptyList(),
     val episodes: List<ActivityEntry> = emptyList(),
     val reviews: List<ActivityEntry> = emptyList(),
 ) {
@@ -51,6 +55,7 @@ data class ActivityFeed(
         ActivityFilter.ALL -> all
         ActivityFilter.FILMS -> films
         ActivityFilter.SERIES -> series
+        ActivityFilter.ANIME -> anime
         ActivityFilter.EPISODES -> episodes
         ActivityFilter.REVIEWS -> reviews
     }
@@ -79,7 +84,8 @@ fun ProfileSections.toActivityFeed(): ActivityFeed {
     return ActivityFeed(
         all = (allWorks + episodes).sortedWith(NEWEST_FIRST),
         films = ratedWorks.filter { !it.isSeries }.sortedWith(NEWEST_FIRST),
-        series = ratedWorks.filter { it.isSeries }.sortedWith(NEWEST_FIRST),
+        series = ratedWorks.filter { it.isSeries && !it.isAnime }.sortedWith(NEWEST_FIRST),
+        anime = ratedWorks.filter { it.isAnime }.sortedWith(NEWEST_FIRST),
         episodes = episodes,
         reviews = reviews,
     )
@@ -93,6 +99,7 @@ private fun LibraryEntry.toActivityEntry(): ActivityEntry = ActivityEntry(
     title = title,
     isEpisode = false,
     isSeries = isSeries,
+    isAnime = isAnime(),
     rating = userRating,
     liked = isLiked,
     review = review.orEmpty(),

@@ -150,7 +150,8 @@ class BrowseViewModel @Inject constructor(
     fun onTabSelected(selected: BrowseTab) {
         if (!restored.value) return
         tab.value = selected
-        // Picking a plain tab leaves the Anime presentation: the scope is the tab's alone (D2).
+        // Each top-level tab owns its category: Anime is independent (series-only), so leaving
+        // it clears the scope and returning to it never inherits Movies/Series filters.
         val updated = when (selected) {
             BrowseTab.MOVIES -> filters.value.copy(
                 kind = MediaKind.MOVIE,
@@ -161,6 +162,11 @@ class BrowseViewModel @Inject constructor(
                 kind = MediaKind.SERIES,
                 mode = BrowseMode.DISCOVER,
                 animeOnly = false,
+            )
+            BrowseTab.ANIME -> filters.value.copy(
+                kind = MediaKind.SERIES,
+                mode = BrowseMode.DISCOVER,
+                animeOnly = true,
             )
             BrowseTab.TRENDING -> filters.value.copy(
                 mode = BrowseMode.TRENDING,
@@ -182,9 +188,8 @@ class BrowseViewModel @Inject constructor(
     }
 
     /**
-     * Sets the pure-anime scope for a section-less grid entry (search icon / deep link): the
-     * navigation key's flag is authoritative at entry time in both directions — a persisted
-     * `animeOnly=true` must not resurrect the scope when entering from Movies/Series.
+     * Sets the authoritative entry category for a section-less grid (search icon / deep link):
+     * `animeOnly=true` opens the independent Anime category; false opens Movies/Series.
      */
     fun onAnimeScopeSelected(kind: MediaKind, animeOnly: Boolean) {
         pendingAnimeScope = kind to animeOnly
@@ -219,10 +224,25 @@ class BrowseViewModel @Inject constructor(
         tab.value = BrowseTab.fromFilters(updated)
     }
 
-    /** Kind switch inside the trending tab. */
+    /** Kind switch inside the trending/drill-down surfaces. */
     fun onTrendingKindSelected(kind: MediaKind) {
         if (!restored.value) return
-        applyFilters(filters.value.copy(kind = kind))
+        applyFilters(filters.value.copy(kind = kind, animeOnly = false))
+        tab.value = BrowseTab.fromFilters(filters.value)
+    }
+
+    /** Selects the independent Anime category from a kind switch or deep link. */
+    fun onAnimeCategorySelected() {
+        if (!restored.value) return
+        applyFilters(
+            filters.value.copy(
+                kind = MediaKind.SERIES,
+                mode = BrowseMode.DISCOVER,
+                animeOnly = true,
+            ),
+            persist = false,
+        )
+        tab.value = BrowseTab.ANIME
     }
 
     fun onFiltersApplied(updated: BrowseFilters) {

@@ -87,6 +87,8 @@ object ProfileShareCodec {
         val k: Int = 0,
         val s: Int = 0,
         val e: Int = 0,
+        /** Watched titles split so the Anime category stays independent on shared cards. */
+        val an: Int = 0,
         val v: Int = 1,
         val t: Long = 0L,
         val a: String? = null,
@@ -124,6 +126,7 @@ object ProfileShareCodec {
         k = stats.liked,
         s = stats.lists,
         e = stats.episodes,
+        an = stats.anime,
         v = SNAPSHOT_VERSION,
         t = createdAtMillis,
         a = imageUrl,
@@ -157,6 +160,7 @@ object ProfileShareCodec {
             watched = stats.watched.coerceAtLeast(0),
             movies = stats.movies.coerceAtLeast(0),
             series = stats.series.coerceAtLeast(0),
+            anime = stats.anime.coerceAtLeast(0),
             rated = stats.rated.coerceAtLeast(0),
             ratedEpisodes = stats.ratedEpisodes.coerceAtLeast(0),
             watchlist = stats.watchlist.coerceAtLeast(0),
@@ -203,6 +207,7 @@ object ProfileShareCodec {
         name = n,
         stats = ProfileStats(
             watched = w,
+            anime = an,
             rated = r,
             watchlist = q,
             liked = k,

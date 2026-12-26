@@ -2,8 +2,8 @@ package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.format.arabicCollator
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
-import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
+import com.alfifi.tvtracker.core.domain.model.isAnime
 
 /**
  * The three lists "مكتبتي" pins at the top of its surface.
@@ -27,39 +27,48 @@ enum class PinnedListKind {
     }
 }
 
-/**
- * The three sections of «تمت المشاهدة».
- *
- * A film, a series and an episode are different records — counting them in one mixed list (the old
- * «الكل» chip) made the number and the list disagree. Each section is its own view, and the
- * episodes section reads the watched-episode rows the details screen writes.
- */
-enum class WatchedCategory(val mediaType: String?) {
-    /** Every watched title, films and series together — the list the shelf counts. */
-    ALL(null),
-    FILMS("movie"),
-    SERIES("tv"),
+/** The four category chips shared by the pinned library lists. */
+enum class LibraryKindFilter {
+    ALL,
+    MOVIES,
+    SERIES,
+    ANIME,
     ;
 
-    /** The same choice as the kind chip row, so the shelf reuses that control. */
-    val kind: MediaKind?
-        get() = when (this) {
-            ALL -> null
-            FILMS -> MediaKind.MOVIE
-            SERIES -> MediaKind.SERIES
-        }
+    companion object {
+        fun fromKey(key: String?): LibraryKindFilter? = entries.firstOrNull { it.name == key }
+    }
+}
 
-    /** The stable name that crosses the navigation boundary. */
-    val key: String get() = name
+/**
+ * The sections of «تمت المشاهدة»: every title, films, series (non-anime), and the independent
+ * Anime category (Japanese animation series only; anime films are ordinary films).
+ */
+enum class WatchedCategory(val key: String) {
+    ALL("ALL"),
+    FILMS("FILMS"),
+    SERIES("SERIES"),
+    ANIME("ANIME"),
+    ;
+
+    /** The category chip this section reports as selected. */
+    val filter: LibraryKindFilter
+        get() = when (this) {
+            ALL -> LibraryKindFilter.ALL
+            FILMS -> LibraryKindFilter.MOVIES
+            SERIES -> LibraryKindFilter.SERIES
+            ANIME -> LibraryKindFilter.ANIME
+        }
 
     companion object {
         fun fromKey(key: String?): WatchedCategory? = entries.firstOrNull { it.name == key }
 
-        /** The category a kind chip selects: «الكل» is every watched title. */
-        fun of(kind: MediaKind?): WatchedCategory = when (kind) {
-            MediaKind.MOVIE -> FILMS
-            MediaKind.SERIES -> SERIES
-            null -> ALL
+        /** The category a chip selects: «الكل» is every watched title. */
+        fun of(filter: LibraryKindFilter): WatchedCategory = when (filter) {
+            LibraryKindFilter.ALL -> ALL
+            LibraryKindFilter.MOVIES -> FILMS
+            LibraryKindFilter.SERIES -> SERIES
+            LibraryKindFilter.ANIME -> ANIME
         }
     }
 }
@@ -74,6 +83,7 @@ enum class WatchedCategory(val mediaType: String?) {
 enum class RatedCategory {
     FILMS,
     SERIES,
+    ANIME,
     EPISODES,
     ;
 
@@ -87,7 +97,7 @@ enum class RatedCategory {
     val mediaType: String?
         get() = when (this) {
             FILMS -> "movie"
-            SERIES -> "tv"
+            SERIES, ANIME -> "tv"
             EPISODES -> null
         }
 
@@ -121,7 +131,10 @@ enum class PinnedSort {
 internal fun LibraryEntry.listDate(kind: PinnedListKind): Long? = when (kind) {
     PinnedListKind.WATCHLIST -> createdAt.takeIf { it > 0 }
     PinnedListKind.WATCHED -> watchedAt
-    PinnedListKind.RATED -> ratedAt ?: updatedAt
+    // Only the real rating stamp is shown: when the column was never written (a legacy or
+    // imported row) the list prints no date rather than passing the last touch off as a rating
+    // date. Ordering still falls back to [LibraryEntry.updatedAt] in the comparator below.
+    PinnedListKind.RATED -> ratedAt
     PinnedListKind.LIKED -> updatedAt
 }
 
@@ -177,6 +190,11 @@ private fun episodeTitleComparator(): Comparator<RatedEpisode> =
         left.episode.compareTo(right.episode)
     }
 
-/** Applies the kind filter shared by the pinned lists; `null` means «الكل». */
-fun List<LibraryEntry>.withKind(kind: MediaKind?): List<LibraryEntry> =
-    if (kind == null) this else filter { it.mediaType == kind.raw }
+/** Applies the category filter shared by the pinned lists. */
+fun List<LibraryEntry>.withCategory(filter: LibraryKindFilter): List<LibraryEntry> =
+    when (filter) {
+        LibraryKindFilter.ALL -> this
+        LibraryKindFilter.MOVIES -> filter { it.mediaType == "movie" }
+        LibraryKindFilter.SERIES -> filter { it.mediaType == "tv" && !it.isAnime() }
+        LibraryKindFilter.ANIME -> filter { it.isAnime() }
+    }

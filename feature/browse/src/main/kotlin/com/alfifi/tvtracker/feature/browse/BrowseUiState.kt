@@ -6,16 +6,18 @@ import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 
-/** Primary browse tabs: discover movies, discover series, and the trending feed. */
+/** Primary browse tabs: discover movies, series, the independent anime category, and trending. */
 enum class BrowseTab {
     MOVIES,
     SERIES,
+    ANIME,
     TRENDING,
     ;
 
     companion object {
         fun fromFilters(filters: BrowseFilters): BrowseTab = when {
             filters.mode == BrowseMode.TRENDING -> TRENDING
+            filters.animeOnly -> ANIME
             filters.kind == MediaKind.SERIES -> SERIES
             else -> MOVIES
         }

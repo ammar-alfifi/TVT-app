@@ -88,8 +88,7 @@ enum class SmartListTemplate(
                 conditions = SmartListConditions(watchState = SmartListWatchState.UNWATCHED),
             )
             ANIME -> SmartListDefinition(
-                scope = SmartListScope.WORKS,
-                conditions = SmartListConditions(animeOnly = true),
+                scope = SmartListScope.ANIME,
             )
             TOP_MOVIES -> SmartListDefinition(
                 scope = SmartListScope.MOVIES,
@@ -151,7 +150,7 @@ data class SmartListEditorUiState(
     val genres: List<SmartListGenre> = emptyList(),
     /** «في مكتبتي» / «ليست في مكتبتي»; null leaves the dimension alone. */
     val inLibrary: Boolean? = null,
-    /** «أنمي فقط»: effective anime over the stored raw origin; spanning both work kinds. */
+    /** «أنمي فقط»: legacy filter over the stored raw fields; the Anime scope is its own category. */
     val animeOnly: Boolean = false,
     /** The manual lists that can stand behind «من قائمة». */
     val lists: List<SmartListOption> = emptyList(),

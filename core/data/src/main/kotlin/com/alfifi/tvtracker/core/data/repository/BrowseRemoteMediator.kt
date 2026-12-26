@@ -171,10 +171,9 @@ internal class BrowseRemoteMediator(
 
     /**
      * Localizes chart entries in chunks until [target] rows pass every local filter — the
-     * anime scope (both directions: the Anime tab keeps anime only, every default surface
-     * drops it) and the ranking grid's own filters ([passesRankingFilters]). A card that
-     * fails to localize has no origin and reads as non-anime — kept by default, dropped
-     * from the Anime scope.
+     * anime category (both directions: Anime keeps Japanese animation series only, every default
+     * surface drops those series while keeping anime films as ordinary animation movies) and the
+     * ranking grid's own filters ([passesRankingFilters]).
      */
     private suspend fun scanRankingKept(
         universe: List<GlobalRankEntry>,
@@ -291,8 +290,8 @@ internal class BrowseRemoteMediator(
 
     /**
      * Fetches starting at [page] and keeps only the rows this query may show: never adult, and
-     * anime exactly when the scope asks for it (ANIME_SUPPORT §2). When the anime predicate
-     * dropped rows, following pages backfill the visible page up to [BrowsePaging.PAGE_SIZE],
+     * anime series exactly when the category asks for it. When the predicate dropped rows,
+     * following pages backfill the visible page up to [BrowsePaging.PAGE_SIZE],
      * at most [BrowsePaging.MAX_OVERFETCH_PAGES] extra fetches; everything collected is
      * inserted as one page, so nothing is skipped or duplicated across the boundary.
      */
@@ -320,13 +319,14 @@ internal class BrowseRemoteMediator(
     }
 
     /**
-     * The one isolation predicate, in both directions: default surfaces keep non-anime only,
-     * the Anime scope keeps Japanese anime only.
+     * The one category predicate, in both directions: default surfaces keep non-anime only,
+     * the Anime category keeps Japanese animation series only.
      */
     private fun passesAnimeScope(summary: MediaSummary?): Boolean {
         // A missing card (localization failed) has no origin to classify: it reads as non-anime.
         val anime = summary?.let { card ->
             AnimeClassification.isAnime(
+                mediaType = card.mediaType,
                 genreIds = card.genreIds,
                 originCountries = card.originCountries,
                 originalLanguage = card.originalLanguage,

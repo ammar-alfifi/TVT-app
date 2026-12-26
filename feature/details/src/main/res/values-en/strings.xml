@@ -244,6 +244,7 @@
     <string name="details_share_card_footer">Watch Tracker</string>
     <string name="details_share_type_movie">Movie</string>
     <string name="details_share_type_series">Series</string>
+    <string name="details_share_type_anime">Anime</string>
     <string name="details_share_watched_badge">Watched</string>
     <string name="details_share_imdb_score">IMDb %1$s</string>
     <string name="details_share_liked">Liked</string>

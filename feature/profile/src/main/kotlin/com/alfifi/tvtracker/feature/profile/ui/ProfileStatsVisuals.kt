@@ -81,7 +81,7 @@ internal fun StatsPage(
             style = MaterialTheme.typography.bodySmall,
             color = LocalContentColor.current.copy(alpha = 0.82f),
         )
-        if (anime != null && anime > 0) {
+        if (anime != null) {
             Text(
                 text = stringResource(R.string.profile_stats_anime, anime.toString()),
                 style = MaterialTheme.typography.bodySmall,

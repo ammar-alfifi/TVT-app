@@ -22,18 +22,10 @@ enum class ExploreSectionType {
 
     /** «الأعلى تقييماً» — the same universe ordered by its IMDb score. */
     TOP_RATED,
-
-    /**
-     * «أنمي — أفلام» (D7): standalone anime films inside the Anime tab. A presentation section
-     * over `movie + isAnime`; details, tracking and sync stay on the ordinary movie path.
-     */
-    ANIME_FILMS,
 }
 
 /**
- * The sections of the default Movies/Series presentations, in feed order. The anime-only
- * type (ANIME_FILMS) is deliberately absent: enumerating `entries` here would append a
- * permanently-failed anime section to every default feed.
+ * The sections of the default Movies/Series/Anime categories, in feed order.
  */
 val DEFAULT_EXPLORE_SECTION_TYPES: List<ExploreSectionType> = listOf(
     ExploreSectionType.TRENDING,
@@ -43,26 +35,23 @@ val DEFAULT_EXPLORE_SECTION_TYPES: List<ExploreSectionType> = listOf(
 )
 
 /**
- * The sections of the Anime presentation (D3), in feed order. The ordinary sections run
- * with the anime predicate applied over series only; films have their own dedicated section
- * (ANIME_FILMS) and never mix into a series row. This type never appears in a
- * Movies/Series feed.
+ * The sections of the independent Anime category, in feed order. Every section runs with the
+ * anime predicate applied over series only; anime films are ordinary animation movies and never
+ * appear here.
  */
 val ANIME_EXPLORE_SECTION_TYPES: List<ExploreSectionType> = listOf(
     ExploreSectionType.TRENDING,
     ExploreSectionType.ANTICIPATED,
     ExploreSectionType.TOP_RATED,
     ExploreSectionType.TOP_VOTED,
-    ExploreSectionType.ANIME_FILMS,
 )
 
 /**
  * The browse query behind an explore section: the drill-down target of a section header.
  *
  * The feed shows a preview of every section; «عرض الكل» opens the full grid with exactly the
- * query of that section, so the two surfaces never disagree. Every anime section offers the
- * drill-down: the ranked previews are series-only (like every other anime section besides
- * ANIME_FILMS), so the single-kind browse grid reproduces them.
+ * query of that section, so the two surfaces never disagree. Every anime section is series-only,
+ * so the single-kind browse grid reproduces it exactly.
  */
 data class ExploreSectionQuery(
     val mode: BrowseMode,
@@ -90,12 +79,6 @@ val ExploreSectionType.browseQuery: ExploreSectionQuery
         ExploreSectionType.TOP_RATED -> ExploreSectionQuery(
             mode = BrowseMode.IMDB_RATED,
             sort = SortOption.RATING,
-        )
-
-        // Anime films drill into the pure-anime movie scope (kind travels separately).
-        ExploreSectionType.ANIME_FILMS -> ExploreSectionQuery(
-            mode = BrowseMode.DISCOVER,
-            sort = SortOption.POPULARITY,
         )
     }
 

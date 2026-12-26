@@ -636,6 +636,11 @@ private fun SmartKindSelector(
             onSelect = { onScopeSelect(SmartListScope.SERIES) },
         )
         SmartOption(
+            label = stringResource(R.string.library_smart_type_anime),
+            selected = state.scope == SmartListScope.ANIME,
+            onSelect = { onScopeSelect(SmartListScope.ANIME) },
+        )
+        SmartOption(
             label = stringResource(R.string.library_smart_type_episode),
             selected = state.scope == SmartListScope.EPISODES,
             onSelect = { onScopeSelect(SmartListScope.EPISODES) },

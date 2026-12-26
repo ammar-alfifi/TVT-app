@@ -27,6 +27,9 @@ class WatchLogViewModelTest {
         mediaType: String = "movie",
         season: Int? = null,
         episode: Int? = null,
+        genreIds: List<Int> = emptyList(),
+        originCountries: List<String> = emptyList(),
+        originalLanguage: String? = null,
     ) = WatchLogEntry(
         mediaId = mediaId,
         mediaType = mediaType,
@@ -35,6 +38,9 @@ class WatchLogViewModelTest {
         season = season,
         episode = episode,
         watchedAt = 100L,
+        genreIds = genreIds,
+        originCountries = originCountries,
+        originalLanguage = originalLanguage,
     )
 
     @Test
@@ -68,6 +74,38 @@ class WatchLogViewModelTest {
 
             assertThat(viewModel.uiState.value.entries).hasSize(3)
         }
+
+    @Test
+    fun `anime is its own watch log filter and films stay films`() = runTest(testDispatcher) {
+        repository.log.value = listOf(
+            entry(1),
+            entry(2, mediaType = "tv"),
+            entry(
+                3,
+                mediaType = "tv",
+                genreIds = listOf(16),
+                originCountries = listOf("JP"),
+                originalLanguage = "ja",
+            ),
+            entry(
+                4,
+                mediaType = "movie",
+                genreIds = listOf(16),
+                originCountries = listOf("JP"),
+                originalLanguage = "ja",
+            ),
+        )
+        val viewModel = viewModel()
+
+        viewModel.onFilterSelect(WatchLogFilter.ANIME)
+        assertThat(viewModel.uiState.value.visible.map { it.mediaId }).containsExactly(3L)
+
+        viewModel.onFilterSelect(WatchLogFilter.SERIES)
+        assertThat(viewModel.uiState.value.visible.map { it.mediaId }).containsExactly(2L)
+
+        viewModel.onFilterSelect(WatchLogFilter.MOVIES)
+        assertThat(viewModel.uiState.value.visible.map { it.mediaId }).containsExactly(1L, 4L).inOrder()
+    }
 
     @Test
     fun `changing a date moves the viewing in the repository`() = runTest(testDispatcher) {

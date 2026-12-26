@@ -1,6 +1,9 @@
 package com.alfifi.tvtracker.core.domain.model
 
-/** Distinguishes the two top-level content kinds across API paths and cache labels. */
+/**
+ * The work identity TMDB and storage know: movies and series only. The independent Anime
+ * category rides on series via [BrowseFilters.animeOnly] and never mints a third storage key.
+ */
 enum class MediaKind(val raw: String) {
     MOVIE("movie"),
     SERIES("tv"),
@@ -68,8 +71,8 @@ data class BrowseFilters(
      */
     val excludedGenres: Set<Int> = emptySet(),
     /**
-     * The pure-anime scope (the Explore «الأنمي» tab / its grid): only effective anime passes.
-     * This is a presentation scope over the binary [kind], never a third kind (D3).
+     * The independent Anime category (Explore/Browse «أنمي»): only Japanese animation series pass.
+     * Anime films are ordinary animation movies and stay in [MediaKind.MOVIE].
      */
     val animeOnly: Boolean = false,
     val year: Int? = null,
@@ -106,9 +109,9 @@ data class BrowseFilters(
             append("|reg=").append(region)
             append("|lang=").append(language)
             append("|anime=").append(if (animeOnly) 1 else 0)
-            // v5: the anime scope is Japanese-only with no country choice; the label no
-            // longer carries a country or settings dimension. Supersedes v4.
-            append("|v=").append(5)
+            // v6: the anime category is series-only; Japanese animation films are ordinary
+            // animation movies. Supersedes v5 so cached grids never mix the old definition.
+            append("|v=").append(6)
         }
 
     val hasActiveFilters: Boolean

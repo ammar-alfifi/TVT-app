@@ -160,7 +160,13 @@ class ExploreRecommendationsTest {
         calls.recommendations[10L] = page(media(101, genres = listOf(28)), media(102, genres = listOf(18)))
         calls.discover = page(
             media(103, genres = listOf(28)),
-            media(104, genres = listOf(16), countries = listOf("JP"), language = "ja"),
+            media(
+                104,
+                genres = listOf(16),
+                countries = listOf("JP"),
+                language = "ja",
+                mediaType = "tv",
+            ),
             media(105, genres = listOf(28), adult = true),
             media(10, genres = listOf(28)),
         )
@@ -174,7 +180,9 @@ class ExploreRecommendationsTest {
         val feed = repository().recommendations(MediaKind.MOVIE, limit = 4)
 
         assertThat(feed.personalized).isTrue()
-        assertThat(feed.items.map { it.media.mediaId }).containsNoneOf(10L, 104L, 105L)
+        // The Japanese animation film (104) is ordinary animation in the Movies feed, not anime.
+        assertThat(feed.items.map { it.media.mediaId }).containsNoneOf(10L, 105L)
+        assertThat(feed.items.map { it.media.mediaId }).contains(104L)
         assertThat(feed.items).hasSize(4)
         assertThat(feed.items.first().reason)
             .isEqualTo(RecommendationReason.SimilarTo("عمل محفوظ", liked = true))
@@ -424,6 +432,7 @@ class ExploreRecommendationsTest {
         language: String? = null,
         votes: Int? = null,
         popularity: Double? = null,
+        mediaType: String? = null,
     ) = TmdbMediaDto(
         id = id,
         title = "عنوان $id",
@@ -434,6 +443,7 @@ class ExploreRecommendationsTest {
         originalLanguage = language,
         popularity = popularity ?: (votes ?: 0).toDouble(),
         voteCount = votes,
+        mediaType = mediaType,
     )
 
     private fun cachedDetails(

@@ -37,7 +37,7 @@ object SmartListQuery {
     private fun sources(scope: SmartListScope): Pair<String, List<Any>> {
         val kind = when (scope) {
             SmartListScope.MOVIES -> "movie"
-            SmartListScope.SERIES -> "tv"
+            SmartListScope.SERIES, SmartListScope.ANIME -> "tv"
             SmartListScope.WORKS, SmartListScope.EPISODES,
             SmartListScope.CHARACTERS, SmartListScope.PERSONS, SmartListScope.SEASONS -> null
         }
@@ -532,6 +532,12 @@ object SmartListQuery {
             SmartListScope.SERIES -> {
                 conditions += "m.mediaType = ?"
                 args += "tv"
+                conditions += "COALESCE(${animePredicate(args)}, 0) = 0"
+            }
+            SmartListScope.ANIME -> {
+                conditions += "m.mediaType = ?"
+                args += "tv"
+                conditions += animePredicate(args)
             }
             else -> Unit
         }
@@ -596,6 +602,16 @@ object SmartListQuery {
         return (conditions.ifEmpty { listOf("1 = 1") }.joinToString(" AND ")) to args
     }
 
+    /** The one anime SQL predicate: Japanese animation series (genre 16 ∧ JP/ja). */
+    @Suppress("ReturnCount")
+    private fun animePredicate(args: MutableList<Any>): String {
+        args += "JP"
+        args += "ja"
+        return "(instr(',' || COALESCE(m.genreIds, '') || ',', ',16,') > 0 " +
+            "AND (instr(',' || COALESCE(m.originCountries, '') || ',', ',' || ? || ',') > 0 " +
+            "OR m.originalLanguage = ?))"
+    }
+
     /**
      * The rules about where a row already lives: genres, episode show/season, library membership
      * and membership of a manual list.
@@ -610,11 +626,7 @@ object SmartListQuery {
         val listItems = scope.isListItem
         if (params.animeOnly) {
             require(!episodes && !listItems) { "An anime rule belongs to a works scope" }
-            args += "JP"
-            args += "ja"
-            conditions += "(instr(',' || COALESCE(m.genreIds, '') || ',', ',16,') > 0 " +
-                "AND (instr(',' || COALESCE(m.originCountries, '') || ',', ',' || ? || ',') > 0 " +
-                "OR m.originalLanguage = ?))"
+            conditions += "m.mediaType = 'tv' AND ${animePredicate(args)}"
         }
         if (params.genreIds.isNotEmpty()) {
             val anyOf = params.genreIds.map {

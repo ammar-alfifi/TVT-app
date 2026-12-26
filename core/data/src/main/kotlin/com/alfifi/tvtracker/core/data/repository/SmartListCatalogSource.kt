@@ -81,9 +81,14 @@ class SmartListCatalogSource @Inject constructor(
         try {
             SmartListCatalogRules.kindsOf(definition.scope).forEach { kind ->
                 val order = SmartListCatalogRules.order(kind, sort)
-                // One call normally; «أنمي فقط» asks both sides of its OR rule separately because
-                // TMDB ANDs origin and language, while the SQL rule accepts either.
-                SmartListCatalogRules.discoverVariants(definition.conditions, kind).forEach { params ->
+                // One call normally; anime (the category or the legacy rule) asks both sides of
+                // its OR rule separately because TMDB ANDs origin and language, while the SQL
+                // rule accepts either.
+                SmartListCatalogRules.discoverVariants(
+                    definition.conditions,
+                    kind,
+                    forceAnime = SmartListCatalogRules.animeFetch(definition),
+                ).forEach { params ->
                     val response = tmdbApi.discover(
                         kind = kind.raw,
                         language = TmdbLanguage.title,
@@ -265,10 +270,14 @@ internal object SmartListCatalogRules {
             conditions.watchState in FETCHABLE_WATCH_STATES
     }
 
+    /** True when the definition narrows its fetch to Japanese animation on both OR sides. */
+    fun animeFetch(definition: SmartListDefinition): Boolean =
+        definition.conditions.animeOnly || definition.scope == SmartListScope.ANIME
+
     /** Which TMDB kind(s) a scope may draw from. */
     fun kindsOf(scope: SmartListScope): List<MediaKind> = when (scope) {
         SmartListScope.MOVIES -> listOf(MediaKind.MOVIE)
-        SmartListScope.SERIES -> listOf(MediaKind.SERIES)
+        SmartListScope.SERIES, SmartListScope.ANIME -> listOf(MediaKind.SERIES)
         SmartListScope.WORKS -> listOf(MediaKind.MOVIE, MediaKind.SERIES)
         SmartListScope.EPISODES,
         SmartListScope.CHARACTERS,
@@ -298,7 +307,9 @@ internal object SmartListCatalogRules {
     fun discoverVariants(
         conditions: SmartListConditions,
         kind: MediaKind,
+        forceAnime: Boolean = false,
     ): List<DiscoverParams> {
+        val anime = forceAnime || conditions.animeOnly
         val year = conditions.singleYear()
         val floor = conditions.yearFloor()
         val base = DiscoverParams(
@@ -307,7 +318,7 @@ internal object SmartListCatalogRules {
             // Anime-only fetches send genre 16 alone: OR-ing the user's genres in
             // (`16|28`) would fill the one fetched page with non-anime rows the SQL rule
             // then discards; the SQL narrows by the user's genres locally instead.
-            withGenres = if (conditions.animeOnly) {
+            withGenres = if (anime) {
                 com.alfifi.tvtracker.core.domain.model.AnimeClassification.ANIMATION_GENRE_ID
                     .toString()
             } else {
@@ -318,7 +329,7 @@ internal object SmartListCatalogRules {
             releaseDateGte = floor.takeIf { kind == MediaKind.MOVIE },
             firstAirDateGte = floor.takeIf { kind == MediaKind.SERIES },
         )
-        if (!conditions.animeOnly) return listOf(base)
+        if (!anime) return listOf(base)
         return listOf(
             base.copy(withOriginCountry = "JP"),
             base.copy(withOriginalLanguage = "ja"),
@@ -357,7 +368,11 @@ internal object SmartListCatalogRules {
                 val order = order(kind, sort)
                 append('|').append(kind.raw)
                 // Every call's filters, in a fixed order; a null and a missing value read the same.
-                discoverVariants(definition.conditions, kind).forEach { params ->
+                discoverVariants(
+                    definition.conditions,
+                    kind,
+                    forceAnime = animeFetch(definition),
+                ).forEach { params ->
                     append(';').append(params.withGenres)
                     append(';').append(params.releaseYear)
                     append(';').append(params.airYear)

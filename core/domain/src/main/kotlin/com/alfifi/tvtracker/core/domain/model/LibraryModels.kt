@@ -448,6 +448,10 @@ data class WatchLogEntry(
     val episode: Int? = null,
     val episodeTitle: String? = null,
     val watchedAt: Long,
+    /** Classification inputs of the show/work, so the log can split the Anime category offline. */
+    val genreIds: List<Int> = emptyList(),
+    val originCountries: List<String> = emptyList(),
+    val originalLanguage: String? = null,
 ) {
 
     val isEpisode: Boolean get() = season != null && episode != null
@@ -455,6 +459,14 @@ data class WatchLogEntry(
     val isMovie: Boolean get() = !isEpisode && mediaType == "movie"
 
     val isSeries: Boolean get() = !isEpisode && mediaType == "tv"
+
+    /** True only for a Japanese animation series; an anime film is an ordinary movie. */
+    val isAnime: Boolean get() = AnimeClassification.isAnime(
+        mediaType = mediaType,
+        genreIds = genreIds,
+        originCountries = originCountries,
+        originalLanguage = originalLanguage,
+    )
 
     /** Stable LazyList key: one viewing target can appear only once in this derived log. */
     val key: String

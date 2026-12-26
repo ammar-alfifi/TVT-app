@@ -24,7 +24,7 @@ import javax.inject.Inject
 /** Search UI state; [searched] distinguishes "no results" from "nothing typed yet". */
 data class SearchUiState(
     val query: String = "",
-    /** The Anime tab's own search scope (Card 5) — set once by the route that opened search. */
+    /** The Anime category's own search scope — set once by the route that opened search. */
     val animeOnly: Boolean = false,
     val loading: Boolean = false,
     val searched: Boolean = false,
@@ -69,7 +69,7 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    /** Opens the Anime tab's search scope; the default scope stays anime-free (D2). */
+    /** Opens the Anime category's search scope; other categories stay anime-free. */
     fun setAnimeScope(animeOnly: Boolean) {
         val changed = mutableState.value.animeOnly != animeOnly
         mutableState.update { it.copy(animeOnly = animeOnly) }

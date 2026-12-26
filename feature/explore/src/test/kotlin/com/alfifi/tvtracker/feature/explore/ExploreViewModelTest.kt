@@ -57,15 +57,10 @@ class ExploreViewModelTest {
     }
 
     @Test
-    fun `the default presentation never shows the anime-only sections`() = runTest(testDispatcher) {
-        // Regression: mapping over `ExploreSectionType.entries` appended ANIME_FILMS as a
-        // permanently-failed row at the foot of every default feed.
+    fun `the default presentation shows exactly the four default sections`() = runTest(testDispatcher) {
         val viewModel = viewModel()
-        val withAnimeSections = feed() + listOf(
-            ExploreSection(ExploreSectionType.ANIME_FILMS, listOf(media(900))),
-        )
 
-        repository.publish(MediaKind.MOVIE, withAnimeSections)
+        repository.publish(MediaKind.MOVIE, feed())
         runCurrent()
 
         val types = viewModel.uiState.value.sections.map { it.type }

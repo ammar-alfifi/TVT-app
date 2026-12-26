@@ -11,6 +11,7 @@
     <!-- Tabs -->
     <string name="browse_tab_movies">أفلام</string>
     <string name="browse_tab_series">مسلسلات</string>
+    <string name="browse_tab_anime">أنمي</string>
     <string name="browse_tab_trending">رائج</string>
 
     <!-- Active filter summary -->
@@ -86,5 +87,4 @@
     <string name="person_department_editing">مونتاج</string>
     <string name="person_department_art">إخراج فني</string>
     <string name="person_department_visual_effects">مؤثرات بصرية</string>
-    <string name="anime_badge">أنمي</string>
 </resources>

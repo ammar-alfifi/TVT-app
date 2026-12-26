@@ -38,12 +38,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.core.ui.component.TvLibraryCard
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
+import com.alfifi.tvtracker.feature.library.LibraryKindFilter
 import com.alfifi.tvtracker.feature.library.PinnedListDetailUiState
 import com.alfifi.tvtracker.feature.library.PinnedListKind
 import com.alfifi.tvtracker.feature.library.PinnedSort
@@ -67,8 +67,7 @@ internal fun PinnedListDetailContent(
     snackbarHostState: SnackbarHostState,
     callbacks: ItemCallbacks,
     onBack: () -> Unit,
-    onKindFilter: (MediaKind?) -> Unit,
-    onAnimeOnlyToggle: () -> Unit,
+    onKindFilter: (LibraryKindFilter) -> Unit,
     onWatchedCategory: (WatchedCategory) -> Unit,
     onSort: (PinnedSort) -> Unit,
     onViewModeToggle: () -> Unit,
@@ -125,6 +124,7 @@ internal fun PinnedListDetailContent(
                     else -> RatedHub(
                         films = state.ratedFilmCount,
                         series = state.ratedSeriesCount,
+                        anime = state.ratedAnimeCount,
                         episodes = state.ratedEpisodeCount,
                         onCategoryClick = onOpenRatedCategory,
                         episodesPending = state.episodesLoading,
@@ -144,8 +144,6 @@ internal fun PinnedListDetailContent(
                             ),
                             sort = state.sort,
                             onSort = onSort,
-                            animeOnly = state.animeOnly,
-                            onAnimeOnlyToggle = onAnimeOnlyToggle,
                         )
                         RatedEpisodesList(
                             episodes = state.visibleEpisodes,
@@ -164,8 +162,6 @@ internal fun PinnedListDetailContent(
                         countLabel = ratedCategoryCount(category, state.visible.size),
                         sort = state.sort,
                         onSort = onSort,
-                        animeOnly = state.animeOnly,
-                        onAnimeOnlyToggle = onAnimeOnlyToggle,
                     )
                     RatedTitlesBody(
                         state = state,
@@ -178,11 +174,9 @@ internal fun PinnedListDetailContent(
                 // «تمت المشاهدة» is the works, split by kind: films, series, or both.
                 state.isWatched -> {
                     PinnedListControls(
-                        kindFilter = state.watchedCategory.kind,
-                        animeOnly = state.animeOnly,
-                        onAnimeOnlyToggle = onAnimeOnlyToggle,
+                        kindFilter = state.watchedCategory.filter,
                         sort = state.sort,
-                        onKindFilter = { kind -> onWatchedCategory(WatchedCategory.of(kind)) },
+                        onKindFilter = { filter -> onWatchedCategory(WatchedCategory.of(filter)) },
                         onSort = onSort,
                     )
                     if (state.loading) {
@@ -201,8 +195,6 @@ internal fun PinnedListDetailContent(
                 else -> {
                     PinnedListControls(
                         kindFilter = state.kindFilter,
-                        animeOnly = state.animeOnly,
-                        onAnimeOnlyToggle = onAnimeOnlyToggle,
                         sort = state.sort,
                         onKindFilter = onKindFilter,
                         onSort = onSort,
@@ -210,12 +202,7 @@ internal fun PinnedListDetailContent(
                     PinnedListBody(
                         state = state,
                         callbacks = callbacks,
-                        onClearFilter = {
-                            onKindFilter(null)
-                            // The anime filter empties the same list: clearing must lift it
-                            // too, or the «filtered empty» state has no way out.
-                            if (state.animeOnly) onAnimeOnlyToggle()
-                        },
+                        onClearFilter = { onKindFilter(LibraryKindFilter.ALL) },
                         onMediaClick = onMediaClick,
                         onExplore = onExplore,
                     )
@@ -327,11 +314,9 @@ private fun PinnedListTopBar(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PinnedListControls(
-    kindFilter: MediaKind?,
-    animeOnly: Boolean,
-    onAnimeOnlyToggle: () -> Unit,
+    kindFilter: LibraryKindFilter,
     sort: PinnedSort,
-    onKindFilter: (MediaKind?) -> Unit,
+    onKindFilter: (LibraryKindFilter) -> Unit,
     onSort: (PinnedSort) -> Unit,
 ) {
     // A flow, not a scroll row: at fontScale 2.0 the three chips no longer fit beside the sort
@@ -347,23 +332,23 @@ private fun PinnedListControls(
     ) {
         KindChip(
             label = stringResource(R.string.library_kind_all),
-            selected = kindFilter == null,
-            onClick = { onKindFilter(null) },
+            selected = kindFilter == LibraryKindFilter.ALL,
+            onClick = { onKindFilter(LibraryKindFilter.ALL) },
         )
         KindChip(
             label = stringResource(R.string.library_kind_movies),
-            selected = kindFilter == MediaKind.MOVIE,
-            onClick = { onKindFilter(MediaKind.MOVIE) },
+            selected = kindFilter == LibraryKindFilter.MOVIES,
+            onClick = { onKindFilter(LibraryKindFilter.MOVIES) },
         )
         KindChip(
             label = stringResource(R.string.library_kind_series),
-            selected = kindFilter == MediaKind.SERIES,
-            onClick = { onKindFilter(MediaKind.SERIES) },
+            selected = kindFilter == LibraryKindFilter.SERIES,
+            onClick = { onKindFilter(LibraryKindFilter.SERIES) },
         )
         KindChip(
-            label = stringResource(R.string.library_anime_only),
-            selected = animeOnly,
-            onClick = onAnimeOnlyToggle,
+            label = stringResource(R.string.library_kind_anime),
+            selected = kindFilter == LibraryKindFilter.ANIME,
+            onClick = { onKindFilter(LibraryKindFilter.ANIME) },
         )
         SortMenu(
             options = sortOptions(),

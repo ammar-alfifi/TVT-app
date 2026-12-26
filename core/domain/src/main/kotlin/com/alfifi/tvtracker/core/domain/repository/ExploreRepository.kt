@@ -24,13 +24,12 @@ interface ExploreRepository {
     fun feed(kind: MediaKind): Flow<List<ExploreSection>>
 
     /**
-     * The «الأنمي» presentation (ANIME_SUPPORT D3): the same sections with the anime predicate
-     * applied over series only, plus the dedicated anime-films section. A presentation
-     * layer over the binary kinds — never a third identity in storage or sync.
+     * The independent «أنمي» category: the ordinary sections scoped to Japanese animation
+     * series only. Anime films are animation movies and appear in the Movies feed instead.
      */
     fun animeFeed(): Flow<List<ExploreSection>> = feed(MediaKind.SERIES)
 
-    /** Personalized candidates for the Anime tab's «مختار لك» (anime series only). */
+    /** Personalized candidates for the Anime category's «مختار لك» (anime series only). */
     suspend fun animeRecommendations(limit: Int): RecommendationFeed =
         recommendations(MediaKind.SERIES, limit)
 

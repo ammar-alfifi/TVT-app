@@ -81,11 +81,12 @@ class ProfileRepositoryImpl @Inject constructor(
         episodeDao.observeRatedCount(),
     ) { counts, watchlist, lists, ratedEpisodes ->
         ProfileStats(
-            // Films and series come from the same row, so the summary is their sum by
-            // construction and «الأعمال المشاهدة» can never contradict the chips beside it.
+            // Films, (non-anime) series and anime come from the same rows; watched is their total
+            // so «الأعمال المشاهدة» never contradicts the category chips beside it.
             watched = counts.movies + counts.series,
             movies = counts.movies,
-            series = counts.series,
+            series = (counts.series - counts.anime).coerceAtLeast(0),
+            anime = counts.anime,
             rated = counts.rated,
             ratedEpisodes = ratedEpisodes,
             watchlist = watchlist,
@@ -122,17 +123,18 @@ class ProfileRepositoryImpl @Inject constructor(
             .filter { it.mediaType == "movie" }
             .sumOf { (it.runtimeMinutes ?: 0).toLong() }
 
-        // The anime taste category reads each row's stored raw origin; watch time above
-        // already counts anime runtimes.
+        // The Anime category counts Japanese animation series only; anime films are ordinary
+        // animation movies and never enter this count.
+        fun UserMediaEntity.isAnimeSeries(): Boolean =
+            com.alfifi.tvtracker.core.domain.model.AnimeClassification.isAnime(
+                mediaType = mediaType,
+                genreIds = genres?.split(',')?.mapNotNull { it.trim().toIntOrNull() }.orEmpty(),
+                originCountries = originCountries?.split(',')?.map { it.trim() }.orEmpty(),
+                originalLanguage = originalLanguage,
+            )
         val animeCount = rows
             .filter { it.isWatched || it.userRating != null }
-            .count { row ->
-                com.alfifi.tvtracker.core.domain.model.AnimeClassification.isAnime(
-                    genreIds = row.genres?.split(',')?.mapNotNull { it.trim().toIntOrNull() }.orEmpty(),
-                    originCountries = row.originCountries?.split(',')?.map { it.trim() }.orEmpty(),
-                    originalLanguage = row.originalLanguage,
-                )
-            }
+            .count(UserMediaEntity::isAnimeSeries)
 
         val genres = rows.filter { it.isWatched || it.userRating != null }
             .flatMap { it.genres?.split(",").orEmpty() }
@@ -179,7 +181,18 @@ class ProfileRepositoryImpl @Inject constructor(
         // episode ids reported «٠ مسلسلات» for a month whose series were all marked complete.
         watched.filter { it.mediaType == TV && (it.watchedAt ?: 0) >= monthStart }
             .forEach { monthShowIds += it.mediaId }
-        val monthShows = monthShowIds.size
+        val monthAnimeIds = mutableSetOf<Long>()
+        watched.filter {
+            it.mediaType == TV && (it.watchedAt ?: 0) >= monthStart && it.isAnimeSeries()
+        }.forEach { monthAnimeIds += it.mediaId }
+        episodes.filter { (it.watchedAt ?: 0) >= monthStart }
+            .forEach { episode ->
+                val show = rowsByKey[libraryKey(episode.mediaType, episode.showId)]
+                if (show?.isAnimeSeries() == true) monthAnimeIds += episode.showId
+            }
+        val monthAnime = monthAnimeIds.size
+        val monthShowCount = monthShowIds.size
+        val monthSeries = (monthShowCount - monthAnime).coerceAtLeast(0)
 
         return ProfileDashboard(
             watchMinutes = movieMinutes + episodeMinutes,
@@ -194,12 +207,13 @@ class ProfileRepositoryImpl @Inject constructor(
             // the two kinds rather than a third, differently-filtered count.
             monthWatched = watched.count {
                 it.mediaType == "movie" && (it.watchedAt ?: 0) >= monthStart
-            } + monthShows,
+            } + monthShowCount,
             monthRated = rated.count { (it.ratedAt ?: 0) >= monthStart },
             monthMovies = watched.count {
                 it.mediaType == "movie" && (it.watchedAt ?: 0) >= monthStart
             },
-            monthSeries = monthShows,
+            monthSeries = monthSeries,
+            monthAnime = monthAnime,
             monthEpisodes = episodes.count { (it.watchedAt ?: 0) >= monthStart },
             monthEpisodeRatings = episodes.count {
                 it.userRating != null && (it.ratedAt ?: 0) >= monthStart

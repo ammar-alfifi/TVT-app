@@ -69,6 +69,8 @@ data class ProfileCounts(
     val episodes: Int,
     val rated: Int,
     val liked: Int,
+    /** Watched Japanese animation series; counted inside [series] as well, split in the domain. */
+    val anime: Int = 0,
 )
 
 /** Source of truth for the user's tracking decisions (watched/rating/watchlist/like). */
@@ -298,7 +300,15 @@ interface UserMediaDao {
             (SELECT COUNT(*) FROM ($WATCHED_SERIES_IDS)) AS series,
             (SELECT COUNT(*) FROM episodes WHERE isWatched = 1) AS episodes,
             (SELECT COUNT(*) FROM user_media WHERE userRating IS NOT NULL) AS rated,
-            (SELECT COUNT(*) FROM user_media WHERE isLiked = 1) AS liked
+            (SELECT COUNT(*) FROM user_media WHERE isLiked = 1) AS liked,
+            (SELECT COUNT(*) FROM user_media um
+                WHERE um.mediaType = 'tv'
+                  AND (um.isWatched = 1 OR EXISTS (
+                      SELECT 1 FROM episodes e
+                      WHERE e.showId = um.mediaId AND e.mediaType = 'tv' AND e.isWatched = 1))
+                  AND instr(',' || COALESCE(um.genres, '') || ',', ',16,') > 0
+                  AND (instr(',' || COALESCE(um.originCountries, '') || ',', ',JP,') > 0
+                       OR um.originalLanguage = 'ja')) AS anime
         """
     )
     fun observeProfileCounts(): Flow<ProfileCounts>

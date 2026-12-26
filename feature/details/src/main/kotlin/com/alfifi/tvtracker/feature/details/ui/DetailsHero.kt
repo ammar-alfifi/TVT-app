@@ -242,6 +242,7 @@ private fun HeroInfo(
         // The identifying anime line (ANIME_SUPPORT Card 6): badge + studio, over the raw
         // origin the details payload carries. The romaji name above already renders.
         val isAnime = com.alfifi.tvtracker.core.domain.model.AnimeClassification.isAnime(
+            mediaType = details.mediaType,
             genreIds = details.genres.map { it.id },
             originCountries = details.originCountries,
             originalLanguage = details.originalLanguage,

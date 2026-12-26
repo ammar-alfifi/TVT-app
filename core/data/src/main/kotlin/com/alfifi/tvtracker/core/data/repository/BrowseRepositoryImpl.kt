@@ -152,9 +152,9 @@ class BrowseRepositoryImpl @Inject constructor(
 
     override suspend fun search(query: String): List<SearchResult> {
         val response = tmdbApi.searchMulti(query = query, language = TmdbLanguage.title)
-        // Adult-flagged hits are always dropped (MODIFICATIONS §5.3). Anime is isolated from
-        // search like every other non-tab surface (ANIME_SUPPORT D2/Card 5): only the Anime
-        // tab's own search (searchAnime) may surface it.
+        // Adult-flagged hits are always dropped (MODIFICATIONS §5.3). Anime series are isolated
+        // from the Movies/Series search like every other non-Anime surface; Japanese animation
+        // films are ordinary animation movies and stay visible here.
         return response.results.filterNot { it.adult == true }.mapNotNull { dto ->
             if (dto.mediaType == PERSON_MEDIA_TYPE) {
                 SearchResult.Person(dto.toPersonSummary())
@@ -173,6 +173,17 @@ class BrowseRepositoryImpl @Inject constructor(
             } else {
                 val summary = dto.toSummary(fallbackMediaType = null)
                 if (summary.isAnime()) SearchResult.Media(summary) else null
+            }
+        }
+    }
+
+    override suspend fun searchAll(query: String): List<SearchResult> {
+        val response = tmdbApi.searchMulti(query = query, language = TmdbLanguage.title)
+        return response.results.filterNot { it.adult == true }.mapNotNull { dto ->
+            if (dto.mediaType == PERSON_MEDIA_TYPE) {
+                SearchResult.Person(dto.toPersonSummary())
+            } else {
+                SearchResult.Media(dto.toSummary(fallbackMediaType = null))
             }
         }
     }

@@ -65,9 +65,9 @@ fun BrowseRoute(
             },
             onPersonClick = onPersonClick,
             onMediaClick = onMediaClick,
-            // The entry key's scope, not the (possibly not-yet-restored) live filters:
-            // the search must not fire its first frame under a restored/default scope.
-            animeOnly = animeOnly,
+            // The live category is authoritative once the entry query is applied; the entry key
+            // still wins on the very first frame before the restore/effect lands.
+            animeOnly = state.filters.animeOnly || animeOnly,
             modifier = modifier,
         )
     } else {

@@ -24,7 +24,6 @@
     <string name="explore_section_anticipated">Most anticipated</string>
     <string name="explore_section_top_voted">Most popular</string>
     <string name="explore_section_top_rated">Top rated</string>
-    <string name="explore_section_anime_films">Anime films</string>
     <!-- Genre labels: displayed by id, never from the source payload -->
     <string name="genre_28">Action</string>
     <string name="genre_12">Adventure</string>

@@ -157,7 +157,7 @@ class SmartListEditorViewModel @Inject constructor(
     private suspend fun genresFor(scope: SmartListScope): List<SmartListGenre> {
         val kind = when (scope) {
             SmartListScope.MOVIES -> MediaKind.MOVIE
-            SmartListScope.SERIES -> MediaKind.SERIES
+            SmartListScope.SERIES, SmartListScope.ANIME -> MediaKind.SERIES
             SmartListScope.WORKS, SmartListScope.EPISODES,
             SmartListScope.CHARACTERS, SmartListScope.PERSONS, SmartListScope.SEASONS,
             -> return emptyList()

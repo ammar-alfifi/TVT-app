@@ -78,6 +78,7 @@ class RecommendationRankerTest {
                     genres = listOf(16),
                     countries = listOf("JP"),
                     language = "ja",
+                    mediaType = "tv",
                 ),
                 candidate(
                     4,
@@ -99,6 +100,27 @@ class RecommendationRankerTest {
     }
 
     @Test
+    fun `a japanese animation film is ordinary animation and stays in the movie feed`() {
+        val animeFilm = candidate(
+            6,
+            RecommendationSource.TRENDING,
+            genres = listOf(16),
+            countries = listOf("JP"),
+            language = "ja",
+            mediaType = "movie",
+        )
+
+        val feed = RecommendationRanker.rank(
+            signals = listOf(signal(10, genres = listOf(28), liked = true)),
+            candidates = listOf(animeFilm),
+            limit = 10,
+            nowMillis = NOW,
+        )
+
+        assertThat(feed.items.map { it.media.mediaId }).containsExactly(6L)
+    }
+
+    @Test
     fun `the anime tab lifts the isolation for Japanese anime only`() {
         val anime = candidate(
             2,
@@ -106,6 +128,7 @@ class RecommendationRankerTest {
             genres = listOf(16),
             countries = listOf("JP"),
             language = "ja",
+            mediaType = "tv",
         )
         val chinese = candidate(
             5,
@@ -113,6 +136,7 @@ class RecommendationRankerTest {
             genres = listOf(16),
             countries = listOf("CN"),
             language = "zh",
+            mediaType = "tv",
         )
         val signals = listOf(signal(10, genres = listOf(16), liked = true))
 
@@ -409,10 +433,11 @@ class RecommendationRankerTest {
         language: String? = null,
         anchorTitle: String? = null,
         anchorLiked: Boolean = false,
+        mediaType: String = "movie",
     ) = RecommendationCandidate(
         media = MediaSummary(
             mediaId = id,
-            mediaType = "movie",
+            mediaType = mediaType,
             title = "candidate-$id",
             originalTitle = null,
             posterPath = null,

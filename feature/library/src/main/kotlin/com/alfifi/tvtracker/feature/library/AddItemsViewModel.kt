@@ -165,7 +165,7 @@ class AddItemsViewModel @Inject constructor(
 
     private suspend fun search(query: String) {
         _uiState.update { it.copy(loading = true) }
-        val outcome = runCatchingCancellable { browse.search(query) }
+        val outcome = runCatchingCancellable { browse.searchAll(query) }
         val results = outcome.getOrDefault(emptyList())
         val options = results.mapNotNull { result ->
             when (result) {

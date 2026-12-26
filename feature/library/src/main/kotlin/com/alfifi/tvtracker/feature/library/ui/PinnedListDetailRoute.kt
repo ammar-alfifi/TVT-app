@@ -83,7 +83,6 @@ fun PinnedListDetailRoute(
         callbacks = callbacks,
         onBack = onBack,
         onKindFilter = viewModel::onKindFilter,
-        onAnimeOnlyToggle = viewModel::onAnimeOnlyToggle,
         onSort = viewModel::onSort,
         onViewModeToggle = viewModel::onViewModeToggle,
         onOpenRatedCategory = onOpenRatedCategory,

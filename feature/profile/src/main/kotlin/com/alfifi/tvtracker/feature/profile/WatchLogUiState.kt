@@ -7,6 +7,7 @@ enum class WatchLogFilter {
     ALL,
     MOVIES,
     SERIES,
+    ANIME,
     EPISODES,
 }
 
@@ -30,7 +31,8 @@ data class WatchLogUiState(
         get() = when (filter) {
             WatchLogFilter.ALL -> entries
             WatchLogFilter.MOVIES -> entries.filter { it.isMovie }
-            WatchLogFilter.SERIES -> entries.filter { it.isSeries }
+            WatchLogFilter.SERIES -> entries.filter { it.isSeries && !it.isAnime }
+            WatchLogFilter.ANIME -> entries.filter { !it.isEpisode && it.isAnime }
             WatchLogFilter.EPISODES -> entries.filter { it.isEpisode }
         }
 }

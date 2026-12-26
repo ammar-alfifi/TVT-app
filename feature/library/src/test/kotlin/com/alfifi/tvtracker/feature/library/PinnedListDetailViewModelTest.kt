@@ -1,6 +1,5 @@
 package com.alfifi.tvtracker.feature.library
 
-import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
 import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
 import com.google.common.truth.Truth.assertThat
@@ -362,9 +361,50 @@ class PinnedListDetailViewModelTest {
             assertThat(viewModel.uiState.value.visible.map { it.mediaId })
                 .containsExactly(2L, 3L, 1L).inOrder()
 
-            viewModel.onKindFilter(MediaKind.MOVIE)
+            viewModel.onKindFilter(LibraryKindFilter.MOVIES)
             assertThat(viewModel.uiState.value.visible.map { it.mediaId })
                 .containsExactly(3L, 1L).inOrder()
+        }
+
+    @Test
+    fun `anime category separates series from films for the library filters`() =
+        runTest(testDispatcher) {
+            library.rated.value = listOf(
+                libraryEntry(mediaId = 1, mediaType = "movie", userRating = 8.0),
+                libraryEntry(mediaId = 2, mediaType = "tv", userRating = 7.0),
+                libraryEntry(
+                    mediaId = 3,
+                    mediaType = "tv",
+                    userRating = 9.0,
+                    genreIds = listOf(16),
+                    originCountries = listOf("JP"),
+                    originalLanguage = "ja",
+                ),
+                libraryEntry(
+                    mediaId = 4,
+                    mediaType = "movie",
+                    userRating = 6.0,
+                    genreIds = listOf(16),
+                    originCountries = listOf("JP"),
+                    originalLanguage = "ja",
+                ),
+            )
+            val viewModel = viewModel()
+            viewModel.bind(PinnedListKind.RATED)
+
+            assertThat(viewModel.uiState.value.ratedAnimeCount).isEqualTo(1)
+            assertThat(viewModel.uiState.value.ratedSeriesCount).isEqualTo(1)
+            assertThat(viewModel.uiState.value.ratedFilmCount).isEqualTo(2)
+
+            viewModel.bind(PinnedListKind.RATED, RatedCategory.ANIME)
+            assertThat(viewModel.uiState.value.visible.map { it.mediaId }).containsExactly(3L)
+
+            viewModel.bind(PinnedListKind.RATED, RatedCategory.SERIES)
+            assertThat(viewModel.uiState.value.visible.map { it.mediaId }).containsExactly(2L)
+
+            viewModel.bind(PinnedListKind.RATED, RatedCategory.FILMS)
+            assertThat(viewModel.uiState.value.visible.map { it.mediaId })
+                .containsExactly(1L, 4L).inOrder()
         }
 
     @Test

@@ -16,11 +16,7 @@ import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
 @Immutable
 data class ExploreUiState(
     val kind: MediaKind = MediaKind.MOVIE,
-    /**
-     * The Anime presentation (ANIME_SUPPORT D3): a third segmented choice in Explore only.
-     * It is not a kind — [kind] stays binary and carries the underlying feed kind, while this
-     * flag scopes the sections to effective anime (Card 1's predicate).
-     */
+    /** True when the independent Anime category is selected (series-only Japanese animation). */
     val animeOnly: Boolean = false,
     val sections: List<ExploreSectionState> = emptyList(),
     /** True while the first feed of the current kind is loading — the screen shows skeletons. */
@@ -88,7 +84,7 @@ sealed interface ExploreMessage {
         /** The kind whose ranking lost the pick, so undo reloads that kind, not the current one. */
         val kind: com.alfifi.tvtracker.core.domain.model.MediaKind =
             com.alfifi.tvtracker.core.domain.model.MediaKind.MOVIE,
-        /** The segment the pick was hidden from, so undo reloads that segment (anime included). */
+        /** The category the pick was hidden from, so undo reloads that category (anime included). */
         val animeOnly: Boolean = false,
     ) : ExploreMessage
 }

@@ -56,13 +56,7 @@ fun ExploreRoute(
         onKindSelect = viewModel::onSegmentSelected,
         onToggleSection = viewModel::onToggleSection,
         onSeeAllSection = { section ->
-            // الأنمي — أفلام drills into the movie kind; every other anime section is series.
-            val kind = if (section == ExploreSectionType.ANIME_FILMS) {
-                MediaKind.MOVIE
-            } else {
-                state.kind
-            }
-            onSeeAllSection(section, kind, state.animeOnly)
+            onSeeAllSection(section, state.kind, state.animeOnly)
         },
         onSearchClick = { onSearchClick(state.kind, state.animeOnly) },
         onRefresh = viewModel::refresh,

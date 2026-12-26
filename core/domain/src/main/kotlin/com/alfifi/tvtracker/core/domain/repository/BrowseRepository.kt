@@ -32,10 +32,13 @@ interface BrowseRepository {
     suspend fun search(query: String): List<SearchResult>
 
     /**
-     * The Anime tab's own search scope (ANIME_SUPPORT Card 5): only Japanese anime media hits.
-     * The default [search] above drops anime on every other surface (D2).
+     * The Anime category's own search: only Japanese anime series hits. The default [search]
+     * above drops anime series on Movies/Series surfaces while keeping anime films (animation).
      */
     suspend fun searchAnime(query: String): List<SearchResult> = search(query)
+
+    /** Unscoped media search for list pickers (all categories, anime series included). */
+    suspend fun searchAll(query: String): List<SearchResult> = search(query)
 
     /** Person details with a bounded list of known-for credits. */
     suspend fun personDetail(personId: Long): PersonDetail

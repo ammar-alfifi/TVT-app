@@ -88,8 +88,7 @@ class TitleArtLocalizer @Inject constructor(
             if (!section.type.usesTitlePosters()) return@map section
             val localized = section.items.map { item ->
                 async {
-                    // Per-item kind: a mixed feed (the Anime tab's film section) must ask the
-                    // movie endpoint for its movies — the section's own kind is only a fallback.
+                    // Per-item kind: a defensive check, so each row asks its own endpoint.
                     val itemKind = when (item.mediaType) {
                         MediaKind.SERIES.raw -> MediaKind.SERIES
                         MediaKind.MOVIE.raw -> MediaKind.MOVIE
@@ -155,5 +154,4 @@ class TitleArtLocalizer @Inject constructor(
 /** The sections whose posters come from the title-language list response. */
 private fun ExploreSectionType.usesTitlePosters(): Boolean =
     this == ExploreSectionType.TRENDING ||
-        this == ExploreSectionType.ANTICIPATED ||
-        this == ExploreSectionType.ANIME_FILMS
+        this == ExploreSectionType.ANTICIPATED

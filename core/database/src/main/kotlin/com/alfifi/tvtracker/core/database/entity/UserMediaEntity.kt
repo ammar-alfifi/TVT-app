@@ -37,7 +37,7 @@ data class UserMediaEntity(
     val imdbRating: Double? = null,
     /** "IMDB" when [imdbRating] answered, else null. */
     val ratingSource: String? = null,
-    /** Date the rating was last changed (`userRating`), powering the profile summaries. */
+    /** Date the score was first written (`userRating`); editing the score keeps it. */
     val ratedAt: Long? = null,
     /** TMDB adult flag, filtered client-side while the option is on (MODIFICATIONS §5.3). */
     val isAdult: Boolean = false,

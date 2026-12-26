@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.domain.model.LibraryEntry
-import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.core.domain.model.WatchedEpisode
@@ -188,12 +187,9 @@ class PinnedListDetailViewModel @Inject constructor(
         bind(kind, category)
     }
 
-    fun onKindFilter(kind: MediaKind?) = _uiState.update { it.copy(kindFilter = kind) }
+    fun onKindFilter(kind: LibraryKindFilter) = _uiState.update { it.copy(kindFilter = kind) }
 
-    /** «أنمي فقط» over the stored classification inputs — fully offline (Card 7). */
-    fun onAnimeOnlyToggle() = _uiState.update { it.copy(animeOnly = !it.animeOnly) }
-
-    /** Switches «تمت المشاهدة» between all works, films and series. */
+    /** Switches «تمت المشاهدة» between all works, films, series and anime. */
     fun onWatchedCategory(category: WatchedCategory) =
         _uiState.update { it.copy(watchedCategory = category) }
 

@@ -371,13 +371,19 @@ class BrowseRemoteMediatorTest {
 
         val defaultRated = BrowseFilters(kind = MediaKind.MOVIE, mode = BrowseMode.IMDB_RATED)
         newMediator(FakeRatingsRepository(), defaultRated, ranks).load(LoadType.REFRESH, state())
-        assertThat(browseDao.items.map { it.mediaId }).containsExactly(278L)
+        // Both are movie entries: the Japanese animation film is ordinary animation, not anime.
+        assertThat(browseDao.items.map { it.mediaId }).containsExactly(129L, 278L).inOrder()
 
         browseDao.items.clear()
-        val animeRated = defaultRated.copy(animeOnly = true)
+        val animeRated = BrowseFilters(
+            kind = MediaKind.SERIES,
+            mode = BrowseMode.IMDB_RATED,
+            animeOnly = true,
+        )
         newMediator(FakeRatingsRepository(), animeRated, ranks).load(LoadType.REFRESH, state())
         val row = browseDao.items.single()
         assertThat(row.mediaId).isEqualTo(129L)
+        assertThat(row.mediaType).isEqualTo("tv")
         assertThat(row.genreIds).isEqualTo("16")
         assertThat(row.originCountries).isEqualTo("JP")
         assertThat(row.originalLanguage).isEqualTo("ja")
@@ -576,9 +582,11 @@ class BrowseRemoteMediatorTest {
         dto(id, genres = listOf(16, 10759), countries = listOf("JP"), language = "ja", popularity = popularity)
 
     @Test
-    fun `default isolation drops anime alone and backfills the page without gaps or duplicates`() = runTest {
-        // Page 1: 2 Japanese anime + 1 US cartoon + 17 action. The old blanket rule dropped
-        // the cartoon too; D2 keeps it and backfills the two anime slots from page 2.
+    fun `default isolation drops anime series alone and backfills the page without gaps or duplicates`() = runTest {
+        // Page 1: 2 Japanese anime series + 1 US cartoon series + 17 action. Only the anime
+        // series are isolated from the Series category; non-Japanese animation stays and the
+        // visible page is backfilled from page 2.
+        val series = BrowseFilters(kind = MediaKind.SERIES)
         api.pages[1] = TmdbPagedResponse(
             page = 1,
             totalPages = 3,
@@ -591,7 +599,7 @@ class BrowseRemoteMediatorTest {
             results = (200L..219L).map { dto(it) },
         )
 
-        mediator.load(LoadType.REFRESH, state())
+        mediatorFor(series).load(LoadType.REFRESH, state())
 
         val stored = browseDao.items.sortedBy { it.orderIndex }
         assertThat(stored.map { it.mediaId }).doesNotContain(1L)
@@ -601,12 +609,12 @@ class BrowseRemoteMediatorTest {
         assertThat(api.calls).containsExactly(1, 2).inOrder()
         assertThat(stored.map { it.orderIndex }).containsExactlyElementsIn(0 until stored.size)
         assertThat(stored.map { it.mediaId }.distinct()).hasSize(stored.size)
-        assertThat(remoteKeyDao.get(filters.label)?.nextPage).isEqualTo(3)
+        assertThat(remoteKeyDao.get(series.label)?.nextPage).isEqualTo(3)
     }
 
     @Test
-    fun `manually including genre 16 does not lift the anime isolation`() = runTest {
-        val scoped = BrowseFilters(
+    fun `japanese animation films stay in Movies as ordinary animation`() = runTest {
+        val movies = BrowseFilters(
             kind = MediaKind.MOVIE,
             includedGenres = setOf(BrowseFilters.ANIMATION_GENRE_ID),
         )
@@ -616,9 +624,10 @@ class BrowseRemoteMediatorTest {
             results = listOf(animeDto(1), dto(3, genres = listOf(16))),
         )
 
-        mediatorFor(scoped).load(LoadType.REFRESH, state())
+        mediatorFor(movies).load(LoadType.REFRESH, state())
 
-        assertThat(browseDao.items.map { it.mediaId }).containsExactly(3L)
+        // Both are films: Japanese animation is animation here, never the Anime category.
+        assertThat(browseDao.items.map { it.mediaId }).containsExactly(1L, 3L).inOrder()
     }
 
     @Test

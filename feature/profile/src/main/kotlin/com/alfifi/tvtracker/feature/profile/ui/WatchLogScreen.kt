@@ -536,7 +536,13 @@ private fun WatchLogEntry.primaryTitle(): String = when {
     !title.isBlank() -> title
     isEpisode && !episodeTitle.isNullOrBlank() -> episodeTitle.orEmpty()
     isEpisode -> stringResource(R.string.profile_log_episode)
-    else -> stringResource(if (isMovie) R.string.profile_log_movie else R.string.profile_log_series)
+    else -> stringResource(
+        when {
+            isAnime -> R.string.profile_log_anime
+            isMovie -> R.string.profile_log_movie
+            else -> R.string.profile_log_series
+        },
+    )
 }
 
 private fun WatchLogEntry.viewingKey(): String = "$mediaType|$mediaId|$season|$episode"
@@ -555,7 +561,13 @@ private fun WatchLogEntry.secondaryLine(primary: String): String {
         return listOfNotNull(position, name).joinToString(" · ")
             .ifEmpty { stringResource(R.string.profile_log_episode) }
     }
-    return stringResource(if (isMovie) R.string.profile_log_movie else R.string.profile_log_series)
+    return stringResource(
+        when {
+            isAnime -> R.string.profile_log_anime
+            isMovie -> R.string.profile_log_movie
+            else -> R.string.profile_log_series
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -616,6 +628,7 @@ private fun WatchLogFilter.labelRes(): Int = when (this) {
     WatchLogFilter.ALL -> R.string.profile_log_filter_all
     WatchLogFilter.MOVIES -> R.string.profile_log_filter_movies
     WatchLogFilter.SERIES -> R.string.profile_log_filter_series
+    WatchLogFilter.ANIME -> R.string.profile_log_filter_anime
     WatchLogFilter.EPISODES -> R.string.profile_log_filter_episodes
 }
 

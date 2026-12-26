@@ -363,7 +363,8 @@ class SmartListQueryPlanTest {
                 "AND (instr(',' || COALESCE(m.originCountries, '') || ',', ',' || ? || ',') > 0 " +
                 "OR m.originalLanguage = ?))",
         )
-        // The kind in three branches, then mediaType, country, language and LIMIT/OFFSET.
+        assertThat(plan.sql).contains("m.mediaType = 'tv'")
+        // The kind in three branches, then mediaType + anime (JP/ja adds two args), LIMIT/OFFSET.
         assertThat(plan.args).containsExactly(
             "movie",
             "movie",

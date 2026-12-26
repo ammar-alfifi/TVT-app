@@ -65,6 +65,7 @@ import kotlinx.serialization.json.Json
 import org.junit.Test
 import java.io.IOException
 
+@Suppress("LargeClass") // one repository contract; its fakes are private to this file.
 class DetailsRepositoryImplTest {
 
     private val tmdbApi = StubTmdbApi()
@@ -551,7 +552,7 @@ class DetailsRepositoryImplTest {
     }
 
     @Test
-    fun `saving an unchanged score keeps its original rating date`() = runTest {
+    fun `editing a rating or its sheet keeps the first rating date`() = runTest {
         val media = summary()
         repository.setRating(media, rating = 8.0)
         // Backdate the write, the way a score recorded years ago would look.
@@ -560,16 +561,69 @@ class DetailsRepositoryImplTest {
             ?: error("the rating write left no row")
         userMediaDao.upsert(backdated)
 
-        // The sheet saves the score again unchanged after the user edits only the review.
-        repository.setRating(media, rating = 8.0)
-
-        // «تقييماتي» dates the title by this value: re-saving must not move it to today.
+        // Saving the whole sheet unchanged after editing only the heart/review must not re-date it.
+        repository.setPersonal(media, rating = 8.0, isLiked = true, review = "راجعتُه")
         assertThat(userMediaDao.get(MEDIA_ID, MEDIA_TYPE)?.ratedAt).isEqualTo(ORIGINAL_RATING_DATE)
 
-        // A genuinely new score does carry the new date.
-        repository.setRating(media, rating = 9.0)
+        // Changing the score is still an edit of the same rating: «تقييماتي» keeps the first date.
+        repository.setRating(media, rating = 8.0)
+        assertThat(userMediaDao.get(MEDIA_ID, MEDIA_TYPE)?.ratedAt).isEqualTo(ORIGINAL_RATING_DATE)
+        repository.setPersonal(media, rating = 9.0, isLiked = true, review = "راجعتُه")
+        assertThat(userMediaDao.get(MEDIA_ID, MEDIA_TYPE)?.ratedAt).isEqualTo(ORIGINAL_RATING_DATE)
+
+        // Clearing the score clears its date; rating again starts a fresh one.
+        repository.setRating(media, rating = null)
+        assertThat(userMediaDao.get(MEDIA_ID, MEDIA_TYPE)?.ratedAt).isNull()
+        repository.setRating(media, rating = 7.0)
         assertThat(userMediaDao.get(MEDIA_ID, MEDIA_TYPE)?.ratedAt)
             .isNotEqualTo(ORIGINAL_RATING_DATE)
+    }
+
+    @Test
+    fun `editing a legacy rating with no recorded date does not stamp today`() = runTest {
+        val media = summary()
+        repository.setRating(media, rating = 8.0)
+        val undated = userMediaDao.get(MEDIA_ID, MEDIA_TYPE)
+            ?.copy(ratedAt = null)
+            ?: error("the rating write left no row")
+        userMediaDao.upsert(undated)
+
+        repository.setPersonal(media, rating = 9.0, isLiked = false, review = null)
+
+        assertThat(userMediaDao.get(MEDIA_ID, MEDIA_TYPE)?.ratedAt).isNull()
+    }
+
+    @Test
+    fun `editing an episode score keeps its first rating date`() = runTest {
+        repository.setEpisodeFeedback(
+            showId = MEDIA_ID,
+            mediaType = "tv",
+            seasonNumber = 1,
+            episodeNumber = 3,
+            episodeId = null,
+            title = null,
+            rating = 7.0,
+            isLiked = false,
+            review = null,
+        )
+        val backdated = episodeDao.get(MEDIA_ID, "tv", 1, 3)
+            ?.copy(ratedAt = ORIGINAL_RATING_DATE)
+            ?: error("the episode write left no row")
+        episodeDao.upsertAll(listOf(backdated))
+
+        repository.setEpisodeFeedback(
+            showId = MEDIA_ID,
+            mediaType = "tv",
+            seasonNumber = 1,
+            episodeNumber = 3,
+            episodeId = null,
+            title = null,
+            rating = 8.5,
+            isLiked = true,
+            review = "أفضل حلقة",
+        )
+
+        assertThat(episodeDao.get(MEDIA_ID, "tv", 1, 3)?.ratedAt).isEqualTo(ORIGINAL_RATING_DATE)
     }
 
     @Test

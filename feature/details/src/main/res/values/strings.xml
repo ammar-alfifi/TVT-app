@@ -281,6 +281,7 @@
     <string name="details_share_card_footer">مُتتبِّع المشاهدة</string>
     <string name="details_share_type_movie">فيلم</string>
     <string name="details_share_type_series">مسلسل</string>
+    <string name="details_share_type_anime">أنمي</string>
     <string name="details_share_watched_badge">تمت المشاهدة</string>
     <string name="details_share_imdb_score">IMDb %1$s</string>
     <string name="details_share_liked">أعجبني</string>

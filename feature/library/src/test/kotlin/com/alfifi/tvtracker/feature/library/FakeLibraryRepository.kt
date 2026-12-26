@@ -303,6 +303,9 @@ internal fun libraryEntry(
     createdAt: Long = 0,
     ratedAt: Long? = null,
     updatedAt: Long = 1L,
+    genreIds: List<Int> = emptyList(),
+    originCountries: List<String> = emptyList(),
+    originalLanguage: String? = null,
 ) = LibraryEntry(
     mediaId = mediaId,
     mediaType = mediaType,
@@ -318,6 +321,9 @@ internal fun libraryEntry(
     updatedAt = updatedAt,
     createdAt = createdAt,
     ratedAt = ratedAt,
+    genreIds = genreIds,
+    originCountries = originCountries,
+    originalLanguage = originalLanguage,
 )
 
 @Suppress("LongParameterList")

@@ -16,8 +16,12 @@ fun profileName(displayName: String): String =
     if (displayName == DEFAULT_PROFILE_NAME) stringResource(R.string.profile_guest) else displayName
 
 @Composable
-internal fun typeLabel(isSeries: Boolean): String = stringResource(
-    if (isSeries) R.string.profile_type_series else R.string.profile_type_movie,
+internal fun typeLabel(isSeries: Boolean, isAnime: Boolean = false): String = stringResource(
+    when {
+        isAnime -> R.string.profile_type_anime
+        isSeries -> R.string.profile_type_series
+        else -> R.string.profile_type_movie
+    },
 )
 
 /** The cached wordmark of a tracked title, keyed the same way the library keys its rows. */

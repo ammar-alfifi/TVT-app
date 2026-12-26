@@ -337,7 +337,7 @@ private fun activityTitle(item: ActivityEntry): String {
     val fallback = if (item.isEpisode) {
         stringResource(R.string.profile_episode_fallback)
     } else {
-        typeLabel(item.isSeries)
+        typeLabel(item.isSeries, item.isAnime)
     }
     return item.title.ifBlank { fallback }
 }
@@ -484,7 +484,7 @@ private fun ReviewHeadline(item: ActivityEntry, reserveLines: Boolean) {
 
 @Composable
 private fun reviewBadge(item: ActivityEntry): String {
-    if (!item.isEpisode) return typeLabel(item.isSeries)
+    if (!item.isEpisode) return typeLabel(item.isSeries, item.isAnime)
     val season = item.season
     val episode = item.episode
     return if (season != null && episode != null) {
@@ -601,6 +601,7 @@ private fun ActivityFilter.labelRes(): Int = when (this) {
     ActivityFilter.ALL -> R.string.profile_activity_filter_all
     ActivityFilter.FILMS -> R.string.profile_activity_films
     ActivityFilter.SERIES -> R.string.profile_activity_series
+    ActivityFilter.ANIME -> R.string.profile_activity_anime
     ActivityFilter.EPISODES -> R.string.profile_activity_episodes
     ActivityFilter.REVIEWS -> R.string.profile_activity_reviews
 }

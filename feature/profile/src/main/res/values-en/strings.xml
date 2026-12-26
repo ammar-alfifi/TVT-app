@@ -52,6 +52,7 @@
     <string name="profile_activity_filter_all">All</string>
     <string name="profile_activity_films">Movies</string>
     <string name="profile_activity_series">Series</string>
+    <string name="profile_activity_anime">Anime</string>
     <string name="profile_activity_episodes">Episodes</string>
     <string name="profile_activity_reviews">My reviews</string>
     <string name="profile_activity_empty_title">No activity yet</string>
@@ -79,6 +80,7 @@
     <string name="profile_caption_watchlist">Watchlist</string>
     <string name="profile_type_movie">Movie</string>
     <string name="profile_type_series">Series</string>
+    <string name="profile_type_anime">Anime</string>
 
     <!-- Quick summary -->
     <string name="profile_stat_watched">Watched</string>
@@ -202,6 +204,7 @@
     <string name="profile_log_filter_all">All</string>
     <string name="profile_log_filter_movies">Movies</string>
     <string name="profile_log_filter_series">Series</string>
+    <string name="profile_log_filter_anime">Anime</string>
     <string name="profile_log_filter_episodes">Episodes</string>
     <string name="profile_log_empty_title">Watch history is empty</string>
     <string name="profile_log_empty_desc">Mark a movie, series or episode as watched to see it here.</string>
@@ -210,6 +213,7 @@
     <string name="profile_log_show_all">Show all</string>
     <string name="profile_log_movie">Movie</string>
     <string name="profile_log_series">Series</string>
+    <string name="profile_log_anime">Anime</string>
     <string name="profile_log_episode">Episode</string>
     <string name="profile_log_episode_position">Season %1$d · Episode %2$d</string>
     <string name="profile_log_today">Today</string>
@@ -231,5 +235,5 @@
     <string name="profile_log_date_changed">Watch date changed</string>
     <string name="profile_log_undo">Undo</string>
     <string name="profile_log_item_removed">Removed from watch history</string>
-    <string name="profile_stats_anime">Of which anime: %1$s</string>
+    <string name="profile_stats_anime">Anime: %1$s</string>
 </resources>

@@ -105,7 +105,9 @@ internal fun BrowseContent(
                 .fillMaxSize(),
         ) {
             if (drillDown) {
-                TvKindSwitch(kind = state.filters.kind, onKindSelect = onTrendingKindSelect)
+                if (!state.filters.animeOnly) {
+                    TvKindSwitch(kind = state.filters.kind, onKindSelect = onTrendingKindSelect)
+                }
                 // Every expansion offers the filter sheet — the IMDb rows too: the mediator
                 // applies their genres/year/vote floor locally over the chart (their order
                 // stays the ranking's, so the sheet hides sort/providers for those modes).
@@ -131,7 +133,7 @@ internal fun BrowseContent(
 
 /**
  * The app bar of the browse grid: the title (the explore section in a drill-down), the search
- * action, an optional back arrow, and — outside a drill-down — the movies/series/trending tabs.
+ * action, an optional back arrow, and — outside a drill-down — the Movies/Series/Anime/Trending tabs.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -188,6 +190,7 @@ private fun BrowseMode.isImdbRanking(): Boolean =
 internal fun BrowseTab.labelRes(): Int = when (this) {
     BrowseTab.MOVIES -> R.string.browse_tab_movies
     BrowseTab.SERIES -> R.string.browse_tab_series
+    BrowseTab.ANIME -> R.string.browse_tab_anime
     BrowseTab.TRENDING -> R.string.browse_tab_trending
 }
 

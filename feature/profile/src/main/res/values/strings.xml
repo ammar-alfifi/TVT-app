@@ -52,6 +52,7 @@
     <string name="profile_activity_filter_all">الكل</string>
     <string name="profile_activity_films">الأفلام</string>
     <string name="profile_activity_series">المسلسلات</string>
+    <string name="profile_activity_anime">الأنمي</string>
     <string name="profile_activity_episodes">الحلقات</string>
     <string name="profile_activity_reviews">مراجعاتي</string>
     <string name="profile_activity_empty_title">لا نشاط بعد</string>
@@ -83,6 +84,7 @@
     <string name="profile_caption_watchlist">قائمة الانتظار</string>
     <string name="profile_type_movie">فيلم</string>
     <string name="profile_type_series">مسلسل</string>
+    <string name="profile_type_anime">أنمي</string>
 
     <!-- Quick summary -->
     <string name="profile_stat_watched">المشاهدات</string>
@@ -218,6 +220,7 @@
     <string name="profile_log_filter_all">الكل</string>
     <string name="profile_log_filter_movies">أفلام</string>
     <string name="profile_log_filter_series">مسلسلات</string>
+    <string name="profile_log_filter_anime">أنمي</string>
     <string name="profile_log_filter_episodes">حلقات</string>
     <string name="profile_log_empty_title">سجل المشاهدة فارغ</string>
     <string name="profile_log_empty_desc">علّم فيلماً أو مسلسلاً أو حلقة كمشاهدة ليظهر هنا.</string>
@@ -226,6 +229,7 @@
     <string name="profile_log_show_all">عرض الكل</string>
     <string name="profile_log_movie">فيلم</string>
     <string name="profile_log_series">مسلسل</string>
+    <string name="profile_log_anime">أنمي</string>
     <string name="profile_log_episode">حلقة</string>
     <string name="profile_log_episode_position">الموسم %1$d · الحلقة %2$d</string>
     <string name="profile_log_today">اليوم</string>
@@ -247,5 +251,5 @@
     <string name="profile_log_date_changed">غُيّر تاريخ المشاهدة</string>
     <string name="profile_log_undo">تراجع</string>
     <string name="profile_log_item_removed">أُزيل العنصر من سجل المشاهدة</string>
-    <string name="profile_stats_anime">منها أنمي: %1$s</string>
+    <string name="profile_stats_anime">أنمي: %1$s</string>
 </resources>

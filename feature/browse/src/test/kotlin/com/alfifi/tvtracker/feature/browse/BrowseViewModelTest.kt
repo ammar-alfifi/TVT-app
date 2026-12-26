@@ -76,6 +76,25 @@ class BrowseViewModelTest {
     }
 
     @Test
+    fun `anime tab is an independent series-only category`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        backgroundScope.launch { viewModel.pagingData.collect { } }
+        backgroundScope.launch { viewModel.uiState.collect { } }
+        runCurrent()
+
+        viewModel.onTabSelected(BrowseTab.ANIME)
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertThat(state.tab).isEqualTo(BrowseTab.ANIME)
+        assertThat(state.filters.kind).isEqualTo(MediaKind.SERIES)
+        assertThat(state.filters.animeOnly).isTrue()
+        val last = repository.requested.last()
+        assertThat(last.kind).isEqualTo(MediaKind.SERIES)
+        assertThat(last.animeOnly).isTrue()
+    }
+
+    @Test
     fun `trending tab switches mode and keeps the selected kind`() = runTest(testDispatcher) {
         val viewModel = viewModel()
         backgroundScope.launch { viewModel.pagingData.collect { } }

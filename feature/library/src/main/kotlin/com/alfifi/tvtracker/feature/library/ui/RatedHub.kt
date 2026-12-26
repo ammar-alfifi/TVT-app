@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Star
@@ -45,13 +46,14 @@ import com.alfifi.tvtracker.feature.library.RatedCategory
 internal fun RatedHub(
     films: Int,
     series: Int,
+    anime: Int,
     episodes: Int,
     onCategoryClick: (RatedCategory) -> Unit,
     modifier: Modifier = Modifier,
     /** The episode stream has not answered yet — its count is unknown, not zero. */
     episodesPending: Boolean = false,
 ) {
-    val total = films + series + episodes
+    val total = films + series + anime + episodes
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -85,6 +87,12 @@ internal fun RatedHub(
             icon = Icons.Filled.Tv,
             countLabel = ratedCategoryCount(RatedCategory.SERIES, series),
             onClick = { onCategoryClick(RatedCategory.SERIES) },
+        )
+        RatedCategoryRow(
+            category = RatedCategory.ANIME,
+            icon = Icons.Filled.AutoAwesome,
+            countLabel = ratedCategoryCount(RatedCategory.ANIME, anime),
+            onClick = { onCategoryClick(RatedCategory.ANIME) },
         )
         RatedCategoryRow(
             category = RatedCategory.EPISODES,
@@ -159,6 +167,7 @@ internal val RatedCategory.labelRes: Int
     get() = when (this) {
         RatedCategory.FILMS -> R.string.library_rated_films
         RatedCategory.SERIES -> R.string.library_rated_series
+        RatedCategory.ANIME -> R.string.library_rated_anime
         RatedCategory.EPISODES -> R.string.library_rated_episodes
     }
 
@@ -167,6 +176,7 @@ internal val RatedCategory.titleRes: Int
     get() = when (this) {
         RatedCategory.FILMS -> R.string.library_rated_films_title
         RatedCategory.SERIES -> R.string.library_rated_series_title
+        RatedCategory.ANIME -> R.string.library_rated_anime_title
         RatedCategory.EPISODES -> R.string.library_rated_episodes_title
     }
 
@@ -178,6 +188,9 @@ internal fun ratedCategoryCount(category: RatedCategory, count: Int): String = w
 
     RatedCategory.SERIES ->
         pluralStringResource(R.plurals.library_rated_series_count, count, count)
+
+    RatedCategory.ANIME ->
+        pluralStringResource(R.plurals.library_rated_anime_count, count, count)
 
     RatedCategory.EPISODES -> ratedEpisodesCount(count)
 }

@@ -5,7 +5,6 @@ import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
-import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.RatedEpisode
 import com.alfifi.tvtracker.feature.library.data.PinnedListViewMode
 
@@ -20,9 +19,7 @@ data class PinnedListDetailUiState(
     val kind: PinnedListKind = PinnedListKind.WATCHLIST,
     val entries: List<LibraryEntry> = emptyList(),
     val viewMode: PinnedListViewMode = PinnedListViewMode.ROWS,
-    val kindFilter: MediaKind? = null,
-    /** «أنمي فقط»: effective anime over each entry's stored raw origin (Card 7), offline. */
-    val animeOnly: Boolean = false,
+    val kindFilter: LibraryKindFilter = LibraryKindFilter.ALL,
     val sort: PinnedSort = PinnedSort.RECENT,
     val loading: Boolean = true,
     val loadError: Boolean = false,
@@ -57,21 +54,26 @@ data class PinnedListDetailUiState(
     /** True while the screen is the ratings hub rather than one of its category lists. */
     val isRatedHub: Boolean get() = isRated && ratedCategory == null
 
-    /** Ratings of films — the hub's first category. */
+    /** Ratings of films — every movie, including Japanese animation films (animation). */
     val ratedFilmCount: Int by lazy(LazyThreadSafetyMode.NONE) {
-        entries.count { it.mediaType == RatedCategory.FILMS.mediaType }
+        entries.withCategory(LibraryKindFilter.MOVIES).size
     }
 
-    /** Ratings of series — the hub's second category. */
+    /** Ratings of series — non-anime series only. */
     val ratedSeriesCount: Int by lazy(LazyThreadSafetyMode.NONE) {
-        entries.count { it.mediaType == RatedCategory.SERIES.mediaType }
+        entries.withCategory(LibraryKindFilter.SERIES).size
     }
 
-    /** Ratings of episodes — the hub's third category. */
+    /** Ratings of anime — Japanese animation series only. */
+    val ratedAnimeCount: Int by lazy(LazyThreadSafetyMode.NONE) {
+        entries.withCategory(LibraryKindFilter.ANIME).size
+    }
+
+    /** Ratings of episodes. */
     val ratedEpisodeCount: Int get() = episodes.size
 
-    /** Every rating in the hub, titles and episodes together. */
-    val ratedTotal: Int get() = ratedFilmCount + ratedSeriesCount + ratedEpisodeCount
+    /** Every rating in the hub: films, series, anime and episodes. */
+    val ratedTotal: Int get() = ratedFilmCount + ratedSeriesCount + ratedAnimeCount + ratedEpisodeCount
 
     /**
      * The rows after the active category, kind filter and order; filtered in memory, never stored.
@@ -81,26 +83,22 @@ data class PinnedListDetailUiState(
      */
     val visible: List<LibraryEntry> by lazy(LazyThreadSafetyMode.NONE) {
         val base = when {
-            isRated && ratedCategory == RatedCategory.FILMS -> entries.withKind(MediaKind.MOVIE)
-            isRated && ratedCategory == RatedCategory.SERIES -> entries.withKind(MediaKind.SERIES)
+            isRated && ratedCategory == RatedCategory.FILMS ->
+                entries.withCategory(LibraryKindFilter.MOVIES)
+            isRated && ratedCategory == RatedCategory.SERIES ->
+                entries.withCategory(LibraryKindFilter.SERIES)
+            isRated && ratedCategory == RatedCategory.ANIME ->
+                entries.withCategory(LibraryKindFilter.ANIME)
             isRated && ratedCategory == RatedCategory.EPISODES -> emptyList()
-            isWatched && watchedCategory == WatchedCategory.FILMS -> entries.withKind(MediaKind.MOVIE)
+            isWatched && watchedCategory == WatchedCategory.FILMS ->
+                entries.withCategory(LibraryKindFilter.MOVIES)
             isWatched && watchedCategory == WatchedCategory.SERIES ->
-                entries.withKind(MediaKind.SERIES)
-            else -> entries.withKind(kindFilter)
+                entries.withCategory(LibraryKindFilter.SERIES)
+            isWatched && watchedCategory == WatchedCategory.ANIME ->
+                entries.withCategory(LibraryKindFilter.ANIME)
+            else -> entries.withCategory(kindFilter)
         }
-        val scoped = if (animeOnly) {
-            base.filter { entry ->
-                com.alfifi.tvtracker.core.domain.model.AnimeClassification.isAnime(
-                    genreIds = entry.genreIds,
-                    originCountries = entry.originCountries,
-                    originalLanguage = entry.originalLanguage,
-                )
-            }
-        } else {
-            base
-        }
-        scoped.sortedWith(sort.comparator(kind))
+        base.sortedWith(sort.comparator(kind))
     }
 
     /** The same rows as the rich list renderer wants them. */
@@ -109,22 +107,10 @@ data class PinnedListDetailUiState(
     }
 
     /**
-     * The episode rows after the same ordering the titles use. The anime filter reads the
-     * show's stored origin on each episode row (unknown origin never matches, like works).
+     * The episode rows after the same ordering the titles use.
      */
     val visibleEpisodes: List<RatedEpisode> by lazy(LazyThreadSafetyMode.NONE) {
-        val scoped = if (animeOnly) {
-            episodes.filter { episode ->
-                com.alfifi.tvtracker.core.domain.model.AnimeClassification.isAnime(
-                    genreIds = episode.showGenreIds,
-                    originCountries = episode.showOriginCountries,
-                    originalLanguage = episode.showOriginalLanguage,
-                )
-            }
-        } else {
-            episodes
-        }
-        scoped.sortedWith(sort.episodeComparator())
+        episodes.sortedWith(sort.episodeComparator())
     }
 
     /**

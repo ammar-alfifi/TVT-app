@@ -12,12 +12,13 @@ package com.alfifi.tvtracker.core.domain.model
  * membership, membership of another list, one show, «أتابعها الآن» and «قيّمتها خلال»); version 4
  * added the anime rule (ANIME_SUPPORT Card 7); version 5 split watch progress, watchlist, likes
  * and reviews into independent dimensions, and added the season rule; version 6 added the IMDb
- * ceiling, the result limit (Top N), and the characters/people/seasons scopes. Readers accept
- * v1–v5 and upgrade them on read: a saved list must never become «تحتاج إصلاح» because the app
- * learned a new rule (D9). A payload from a *newer* version is still refused, which is what keeps
+ * ceiling, the result limit (Top N), and the characters/people/seasons scopes; version 7 adds the
+ * independent Anime category scope (Japanese animation series only). Readers accept v1–v6 and
+ * upgrade them on read: a saved list must never become «تحتاج إصلاح» because the app learned a
+ * new rule (D9). A payload from a *newer* version is still refused, which is what keeps
  * «تحتاج إصلاح» honest when an older build opens a list written by a newer one.
  */
-const val SMART_LIST_SCHEMA_VERSION = 6
+const val SMART_LIST_SCHEMA_VERSION = 7
 
 /** Years a release-date rule may name; anything else is a typo, not a silent widening of the list. */
 val SMART_LIST_YEAR_RANGE = 1900..2100
@@ -40,6 +41,7 @@ enum class SmartListScope(val raw: String) {
     WORKS("works"),
     MOVIES("movies"),
     SERIES("series"),
+    ANIME("anime"),
     EPISODES("episodes"),
 
     /** Characters added to the user's manual lists, read from their rows. */
@@ -70,7 +72,8 @@ enum class SmartListScope(val raw: String) {
     val supportsImdb: Boolean get() = !isListItem
 
     /** Watchlist is a library fact; episodes and manual-item rows have no watchlist row. */
-    val supportsWatchlist: Boolean get() = this == WORKS || this == MOVIES || this == SERIES
+    val supportsWatchlist: Boolean
+        get() = this == WORKS || this == MOVIES || this == SERIES || this == ANIME
 
     /** Watch progress is a library/episode fact; a list-item row has no watched flag. */
     val supportsWatchState: Boolean get() = !isListItem
@@ -78,16 +81,17 @@ enum class SmartListScope(val raw: String) {
     /** Release year comes from a work/episode; manual-item rows have no release date column. */
     val supportsYear: Boolean get() = !isListItem
 
-    /** Genre ids are per kind, so a genre rule needs a single kind: «أفلام» or «مسلسلات». */
-    val genreSupported: Boolean get() = this == MOVIES || this == SERIES
+    /** Genre ids are per kind, so a genre rule needs a single kind: «أفلام»، «مسلسلات» أو «أنمي». */
+    val genreSupported: Boolean get() = this == MOVIES || this == SERIES || this == ANIME
 
     /** «أتابعها الآن» is a show being watched episode by episode: it has no meaning for a film. */
-    val inProgressSupported: Boolean get() = this == WORKS || this == SERIES
+    val inProgressSupported: Boolean
+        get() = this == WORKS || this == SERIES || this == ANIME
 
     /** An episode row carries a season number; a work does not. */
     val seasonSupported: Boolean get() = isEpisodes
 
-    /** «أنمي فقط» reads a work's stored raw origin; a list-item row has no origin of its own. */
+    /** «أنمي فقط» is a legacy work rule; the Anime scope itself expresses the category. */
     val animeSupported: Boolean get() = this == WORKS || this == MOVIES || this == SERIES
 
     /** «في مكتبتي» reads a library row; manual-item scopes have none. */
@@ -103,7 +107,8 @@ enum class SmartListScope(val raw: String) {
     val supportsShow: Boolean get() = isEpisodes
 
     /** TMDB can discover works and series only; episodes and manual-item scopes are local. */
-    val supportsCatalog: Boolean get() = this == WORKS || this == MOVIES || this == SERIES
+    val supportsCatalog: Boolean
+        get() = this == WORKS || this == MOVIES || this == SERIES || this == ANIME
 
     companion object {
         fun fromRaw(raw: String?): SmartListScope? = entries.firstOrNull { it.raw == raw }
@@ -205,8 +210,9 @@ data class SmartListConditions(
     /** «حلقات موسم بعينه»: the season number, for an episode scope only. */
     val seasonNumber: Int? = null,
     /**
-     * «أنمي فقط»: only Japanese anime (the one classification predicate over the row's stored
-     * raw origin). Spans both work kinds.
+     * «أنمي فقط» (legacy condition): only Japanese animation series (the one classification
+     * predicate over the stored raw fields). Kept for saved definitions; new lists use the
+     * independent [SmartListScope.ANIME] category.
      */
     val animeOnly: Boolean = false,
 ) {
@@ -429,6 +435,7 @@ data class SmartListDefinition(
                     SmartListScope.WORKS -> SmartListNamePart.Everything
                     SmartListScope.MOVIES -> SmartListNamePart.Movies
                     SmartListScope.SERIES -> SmartListNamePart.Series
+                    SmartListScope.ANIME -> SmartListNamePart.Anime
                     SmartListScope.EPISODES -> SmartListNamePart.Episodes
                     SmartListScope.CHARACTERS -> SmartListNamePart.Characters
                     SmartListScope.PERSONS -> SmartListNamePart.Persons
@@ -452,7 +459,7 @@ data class SmartListDefinition(
         if (conditions.genreIds.isNotEmpty()) {
             add(SmartListNamePart.Genres(conditions.genreIds.sorted()))
         }
-        if (conditions.animeOnly) add(SmartListNamePart.Anime)
+        if (conditions.animeOnly && scope != SmartListScope.ANIME) add(SmartListNamePart.Anime)
         conditions.showId?.let { add(SmartListNamePart.OneShow(it)) }
         conditions.seasonNumber?.let { add(SmartListNamePart.Season(it)) }
         when (conditions.inLibrary) {

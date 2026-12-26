@@ -16,6 +16,9 @@ class ActivityFeedTest {
         liked: Boolean = false,
         ratedAt: Long? = null,
         updatedAt: Long = 0L,
+        genreIds: List<Int> = emptyList(),
+        originCountries: List<String> = emptyList(),
+        originalLanguage: String? = null,
     ) = LibraryEntry(
         mediaId = mediaId,
         mediaType = mediaType,
@@ -30,6 +33,9 @@ class ActivityFeedTest {
         watchedAt = null,
         updatedAt = updatedAt,
         ratedAt = ratedAt,
+        genreIds = genreIds,
+        originCountries = originCountries,
+        originalLanguage = originalLanguage,
     )
 
     private fun episode(
@@ -124,6 +130,41 @@ class ActivityFeedTest {
             "episode:tv:5:s1:e1",
             "movie:3",
         ).inOrder()
+    }
+
+    @Test
+    fun `anime is its own activity category and anime films stay films`() {
+        val film = work(mediaId = 1, rating = 8.0, ratedAt = 100L)
+        val series = work(mediaId = 2, mediaType = "tv", rating = 8.0, ratedAt = 110L)
+        val animeSeries = work(
+            mediaId = 3,
+            mediaType = "tv",
+            rating = 9.0,
+            ratedAt = 120L,
+            genreIds = listOf(16),
+            originCountries = listOf("JP"),
+            originalLanguage = "ja",
+        )
+        val animeFilm = work(
+            mediaId = 4,
+            mediaType = "movie",
+            rating = 7.0,
+            ratedAt = 130L,
+            genreIds = listOf(16),
+            originCountries = listOf("JP"),
+            originalLanguage = "ja",
+        )
+        val feed = ProfileSections(
+            loaded = true,
+            ratings = listOf(film, series, animeSeries, animeFilm),
+        ).toActivityFeed()
+
+        assertThat(feed.entries(ActivityFilter.FILMS).map { it.key })
+            .containsExactly("movie:4", "movie:1").inOrder()
+        assertThat(feed.entries(ActivityFilter.SERIES).map { it.key })
+            .containsExactly("tv:2")
+        assertThat(feed.entries(ActivityFilter.ANIME).map { it.key })
+            .containsExactly("tv:3")
     }
 
     @Test

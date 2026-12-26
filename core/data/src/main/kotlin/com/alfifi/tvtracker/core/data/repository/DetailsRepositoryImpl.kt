@@ -358,16 +358,11 @@ class DetailsRepositoryImpl @Inject constructor(
         updateUserMedia(media) { existing ->
             // The repository is the snap point: a caller with an unsnapped source (a slider's
             // raw float, an import) must not be able to store off-grid values.
-            val rating = RatingScale.normalize(rating)
-            // A score keeps the date it was first written; saving the sheet to edit the like or the
-            // review of an already-scored title must not move it to «هذا الشهر». Mirrors the
-            // episode rule in setEpisodeFeedback.
-            val ratedAt = when {
-                rating == null -> null
-                existing.userRating == rating -> existing.ratedAt ?: now()
-                else -> now()
-            }
-            existing.copy(userRating = rating, ratedAt = ratedAt)
+            val snapped = RatingScale.normalize(rating)
+            existing.copy(
+                userRating = snapped,
+                ratedAt = ratingDate(existing.userRating, existing.ratedAt, snapped),
+            )
         }
 
     override suspend fun setReview(media: MediaSummary, review: String?) =
@@ -380,14 +375,9 @@ class DetailsRepositoryImpl @Inject constructor(
         review: String?,
     ) = updateUserMedia(media) { existing ->
         val snapped = RatingScale.normalize(rating)
-        val ratedAt = when {
-            snapped == null -> null
-            existing.userRating == snapped -> existing.ratedAt ?: now()
-            else -> now()
-        }
         existing.copy(
             userRating = snapped,
-            ratedAt = ratedAt,
+            ratedAt = ratingDate(existing.userRating, existing.ratedAt, snapped),
             isLiked = isLiked,
             review = review?.takeIf { text -> text.isNotBlank() },
         )
@@ -550,15 +540,13 @@ class DetailsRepositoryImpl @Inject constructor(
         isLiked: Boolean,
         review: String?,
     ) = updateEpisode(showId, mediaType, seasonNumber, episodeNumber, episodeId, title, null, null) {
-        val rating = RatingScale.normalize(rating)
-        // A score keeps the date it was first written; editing the like or the review of an
-        // already-scored episode must not move it up «الأحدث» in the ratings list.
-        val ratedAt = when {
-            rating == null -> null
-            it.userRating == rating -> it.ratedAt ?: now()
-            else -> now()
-        }
-        it.copy(userRating = rating, isLiked = isLiked, review = review, ratedAt = ratedAt)
+        val snapped = RatingScale.normalize(rating)
+        it.copy(
+            userRating = snapped,
+            isLiked = isLiked,
+            review = review,
+            ratedAt = ratingDate(it.userRating, it.ratedAt, snapped),
+        )
     }
 
     override fun observeIsFavoritePerson(personId: Long): Flow<Boolean> =
@@ -762,6 +750,20 @@ class DetailsRepositoryImpl @Inject constructor(
             ?.let { CachedSeason(it, fetchedAt) }
 
     private fun isFresh(fetchedAt: Long): Boolean = now() - fetchedAt in 0 until DETAILS_TTL_MILLIS
+
+    /**
+     * The one rule for a rating date: the first score stamps it, and every later edit — a changed
+     * score, the heart or the review — keeps the stored date so «تقييماتي» never re-dates an old
+     * rating to today. Clearing the score clears the date; a row rated before the column existed
+     * stays undated on edit instead of being stamped with the edit time.
+     */
+    private fun ratingDate(previousRating: Double?, previousRatedAt: Long?, newRating: Double?): Long? =
+        when {
+            newRating == null -> null
+            previousRatedAt != null -> previousRatedAt
+            previousRating == null -> now()
+            else -> null
+        }
 
     private fun now(): Long = System.currentTimeMillis()
 

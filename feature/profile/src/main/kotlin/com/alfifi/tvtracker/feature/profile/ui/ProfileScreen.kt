@@ -51,6 +51,7 @@ import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
+import com.alfifi.tvtracker.core.domain.model.isAnime
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.core.ui.theme.isDarkPalette
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
@@ -319,7 +320,11 @@ private fun StatsPager(
             } else {
                 state.stats.ratedEpisodes
             },
-            anime = if (month) null else state.dashboard.animeCount,
+            anime = if (month) {
+                state.dashboard.monthAnime.takeIf { state.dashboardLoaded }
+            } else {
+                state.stats.anime
+            },
             // The month page is one heavy Room aggregation; before it answers the card
             // drew zeroes, which read as wrong numbers rather than as «جارٍ الحساب».
             pending = month && !state.dashboardLoaded,
@@ -480,7 +485,7 @@ private fun FavoritesSection(
             ) { entry ->
                 ProfileMediaCard(
                     media = entry.toSummary(),
-                    caption = typeLabel(entry.isSeries),
+                    caption = typeLabel(entry.isSeries, entry.isAnime()),
                     rating = entry.userRating,
                     logoPath = coverLogos.logoOf(entry),
                     onClick = { onMediaClick(entry.toSummary()) },

@@ -24,7 +24,7 @@ data class BrowseGrid(
     val section: ExploreSectionType? = null,
     val kind: MediaKind = MediaKind.MOVIE,
     val openSearch: Boolean = false,
-    /** The Anime presentation scope (ANIME_SUPPORT D3) — travels with the section's query. */
+    /** The independent Anime category (Japanese animation series only) — travels with the query. */
     val animeOnly: Boolean = false,
 ) : TvKey
 

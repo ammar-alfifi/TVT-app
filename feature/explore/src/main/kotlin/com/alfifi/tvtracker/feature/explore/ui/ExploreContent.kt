@@ -198,11 +198,11 @@ private fun ExploreBody(
 }
 
 /**
- * The three Explore presentations (ANIME_SUPPORT D3): Movies | Series | Anime.
+ * The three peer categories: Movies | Series | Anime.
  *
- * The third segment is a presentation scope over the binary kinds, not a third kind: it sets
- * the anime presentation flag (the underlying kind stays Series, which the Anime feed spans).
- * Returning to Movies/Series restores the default anime-free feed exactly as before.
+ * Anime is an independent category (Japanese animation series only); anime films are ordinary
+ * animation movies and stay under Movies. Returning to Movies/Series restores that category's
+ * feed.
  */
 @Composable
 private fun ExploreSegmentSwitch(
@@ -345,9 +345,7 @@ private fun ExploreSkeletonFeed(
                 onShowReason = onShowReason,
             )
         }
-        // The skeleton mirrors the loaded feed's sections exactly: enumerating every type
-        // here leaked the anime-only section into Movies/Series for the first frame
-        // (tappable, opening a grid with no anime scope).
+        // The skeleton mirrors the loaded feed's sections exactly.
         val skeletonTypes = if (animeOnly) {
             com.alfifi.tvtracker.core.domain.model.ANIME_EXPLORE_SECTION_TYPES
         } else {

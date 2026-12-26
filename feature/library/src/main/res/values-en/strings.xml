@@ -17,6 +17,7 @@
     <string name="library_kind_all">All</string>
     <string name="library_kind_movies">Movies</string>
     <string name="library_kind_series">Series</string>
+    <string name="library_kind_anime">Anime</string>
     <string name="library_sort_recent">Recent</string>
     <string name="library_sort_highest">Top rated</string>
     <string name="library_sort_lowest">Lowest rated</string>
@@ -36,9 +37,11 @@
     <string name="library_rated_hub_description">%1$s, %2$s</string>
     <string name="library_rated_films">Movies</string>
     <string name="library_rated_series">Series</string>
+    <string name="library_rated_anime">Anime</string>
     <string name="library_rated_episodes">Episodes</string>
     <string name="library_rated_films_title">Movie ratings</string>
     <string name="library_rated_series_title">Series ratings</string>
+    <string name="library_rated_anime_title">Anime ratings</string>
     <string name="library_rated_episodes_title">Episode ratings</string>
     <string name="library_rated_hub_hint">Pick a category to see its ratings.</string>
     <plurals name="library_rated_films_count">
@@ -48,6 +51,10 @@
     <plurals name="library_rated_series_count">
         <item quantity="one">%1$d rated series</item>
         <item quantity="other">%1$d rated series</item>
+    </plurals>
+    <plurals name="library_rated_anime_count">
+        <item quantity="one">%1$d rated anime</item>
+        <item quantity="other">%1$d rated anime</item>
     </plurals>
     <string name="library_empty_rated_episodes_title">No episode ratings yet</string>
     <string name="library_empty_rated_episodes_desc">Open a series and rate its episodes to see them here.</string>
@@ -392,6 +399,7 @@
     <string name="library_smart_type_all">All</string>
     <string name="library_smart_type_movie">Movies</string>
     <string name="library_smart_type_tv">Series</string>
+    <string name="library_smart_type_anime">Anime</string>
     <string name="library_smart_type_episode">Episodes</string>
     <string name="library_smart_section_years">Release year</string>
     <string name="library_smart_year_from">From</string>

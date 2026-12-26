@@ -117,6 +117,7 @@ import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import coil.size.Size
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
+import com.alfifi.tvtracker.core.domain.model.AnimeClassification
 import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.regularEpisodeTotal
@@ -284,11 +285,17 @@ fun MediaShareSheet(
         (settings.posterLayout == SharePosterLayout.LEFT || backdropPainter.settled(backdropData)) &&
         (settings.posterLayout != SharePosterLayout.BACKGROUND || logoPainter.settled(logoUrl))
 
+    val isAnime = AnimeClassification.isAnime(
+        mediaType = details.mediaType,
+        genreIds = details.genres.map { it.id },
+        originCountries = details.originCountries,
+        originalLanguage = details.originalLanguage,
+    )
     val typeLabel = stringResource(
-        if (details.isSeries) {
-            R.string.details_share_type_series
-        } else {
-            R.string.details_share_type_movie
+        when {
+            isAnime -> R.string.details_share_type_anime
+            details.isSeries -> R.string.details_share_type_series
+            else -> R.string.details_share_type_movie
         },
     )
     val metaLine = listOfNotNull(
@@ -1755,11 +1762,17 @@ private fun ShareTitleBody(
                 )
             }
         }
+        val isAnime = AnimeClassification.isAnime(
+            mediaType = details.mediaType,
+            genreIds = details.genres.map { it.id },
+            originCountries = details.originCountries,
+            originalLanguage = details.originalLanguage,
+        )
         val type = stringResource(
-            if (details.isSeries) {
-                R.string.details_share_type_series
-            } else {
-                R.string.details_share_type_movie
+            when {
+                isAnime -> R.string.details_share_type_anime
+                details.isSeries -> R.string.details_share_type_series
+                else -> R.string.details_share_type_movie
             },
         )
         val year = details.releaseDate?.take(YEAR_LENGTH)?.takeIf { it.isNotBlank() }

@@ -24,7 +24,6 @@
     <string name="explore_section_anticipated">الأكثر انتظاراً</string>
     <string name="explore_section_top_voted">أشهر الأعمال</string>
     <string name="explore_section_top_rated">الأعلى تقييماً</string>
-    <string name="explore_section_anime_films">أفلام الأنمي</string>
     <!-- Genre labels: displayed by id, never from the source payload -->
     <string name="genre_28">حركة</string>
     <string name="genre_12">مغامرة</string>

@@ -176,6 +176,10 @@ class LibraryRepositoryImpl @Inject constructor(
                                 posterPath = row.posterPath,
                                 backdropPath = row.backdropPath,
                                 watchedAt = watchedAt,
+                                genreIds = row.genres?.split(',')?.mapNotNull { it.trim().toIntOrNull() }.orEmpty(),
+                                originCountries = row.originCountries?.split(',')
+                                    ?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
+                                originalLanguage = row.originalLanguage,
                             ),
                         )
                     }
@@ -198,6 +202,11 @@ class LibraryRepositoryImpl @Inject constructor(
                             episode = episode.episode,
                             episodeTitle = episode.title,
                             watchedAt = watchedAt,
+                            genreIds = show?.genres?.split(',')
+                                ?.mapNotNull { it.trim().toIntOrNull() }.orEmpty(),
+                            originCountries = show?.originCountries?.split(',')
+                                ?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
+                            originalLanguage = show?.originalLanguage,
                         ),
                     )
                 }

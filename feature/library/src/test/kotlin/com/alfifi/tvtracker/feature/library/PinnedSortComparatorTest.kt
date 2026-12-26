@@ -80,6 +80,20 @@ class PinnedSortComparatorTest {
     }
 
     @Test
+    fun `a rating that was never dated prints no date`() {
+        val undatedRating = libraryEntry(
+            mediaId = 1,
+            userRating = 8.0,
+            ratedAt = null,
+            updatedAt = 900L,
+        )
+
+        // The row must not present the last touch as its rating date.
+        assertThat(undatedRating.listDate(PinnedListKind.RATED)).isNull()
+        assertThat(undatedRating.toRow(0, PinnedListKind.RATED).ratedAt).isNull()
+    }
+
+    @Test
     fun `recent falls back to the last touch when the list date was never recorded`() {
         val undated = libraryEntry(mediaId = 1, isWatched = true, watchedAt = null, updatedAt = 300L)
         val dated = libraryEntry(mediaId = 2, isWatched = true, watchedAt = 100L, updatedAt = 900L)

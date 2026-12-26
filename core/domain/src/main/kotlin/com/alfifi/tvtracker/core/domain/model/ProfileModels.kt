@@ -20,9 +20,10 @@ data class PreparedProfileImage(
 /** The header stat cards of the profile screen. */
 data class ProfileStats(
     val watched: Int = 0,
-    /** Watched titles split by kind, so the account header can mirror Trakt's three chips. */
+    /** Watched titles split by category: movies, (non-anime) series, and the Anime category. */
     val movies: Int = 0,
     val series: Int = 0,
+    val anime: Int = 0,
     val rated: Int = 0,
     /** Episodes the user scored themselves, counted beside [rated] (which is titles only). */
     val ratedEpisodes: Int = 0,
@@ -277,6 +278,7 @@ data class ProfileDashboard(
     /** This month's titles and episodes, split the way the account header presents them. */
     val monthMovies: Int = 0,
     val monthSeries: Int = 0,
+    val monthAnime: Int = 0,
     val monthEpisodes: Int = 0,
     /** Episodes scored this month — the month page names them instead of hiding them. */
     val monthEpisodeRatings: Int = 0,
@@ -288,9 +290,8 @@ data class ProfileDashboard(
      */
     val coverLogos: Map<String, String> = emptyMap(),
     /**
-     * Watched-or-rated Japanese anime: an independent taste category beside the genre map,
-     * classified from each row's stored raw origin. Watch hours already include these titles
-     * via their runtimes.
+     * Watched-or-rated Japanese anime series: an independent category beside the genre map,
+     * classified from each row's stored raw fields. Anime films are ordinary animation movies.
      */
     val animeCount: Int = 0,
 ) {

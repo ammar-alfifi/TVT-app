@@ -78,7 +78,7 @@ fun SearchRoute(
     onPersonClick: (Long) -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
-    /** True when search opens inside the Anime tab's grid — its own scope (Card 5). */
+    /** True when search opens inside the Anime category — its own independent search scope. */
     animeOnly: Boolean = false,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
@@ -324,10 +324,10 @@ private fun SearchMediaMeta(
             )
         }
         val typeLabel = stringResource(
-            if (summary.mediaType == MEDIA_TYPE_MOVIE) {
-                R.string.browse_tab_movies
-            } else {
-                R.string.browse_tab_series
+            when {
+                summary.isAnime() -> R.string.browse_tab_anime
+                summary.mediaType == MEDIA_TYPE_MOVIE -> R.string.browse_tab_movies
+                else -> R.string.browse_tab_series
             },
         )
         val release = summary.releaseDate?.let { raw ->
@@ -339,13 +339,6 @@ private fun SearchMediaMeta(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (summary.isAnime()) {
-                Text(
-                    text = stringResource(R.string.anime_badge),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
         }
     }
 }

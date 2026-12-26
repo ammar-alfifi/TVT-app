@@ -394,8 +394,6 @@ internal fun RatedCategoryControls(
     countLabel: String,
     sort: PinnedSort,
     onSort: (PinnedSort) -> Unit,
-    animeOnly: Boolean = false,
-    onAnimeOnlyToggle: () -> Unit = {},
 ) {
     Row(
         modifier = Modifier
@@ -409,13 +407,6 @@ internal fun RatedCategoryControls(
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
-        )
-        // The same anime chip the other pinned lists carry: the filter already applies in
-        // the uiState, it was only unreachable from the rated screens.
-        KindChip(
-            label = stringResource(R.string.library_anime_only),
-            selected = animeOnly,
-            onClick = onAnimeOnlyToggle,
         )
         SortMenu(
             options = sortOptions(),

@@ -110,7 +110,7 @@ class ExploreRepositoryImpl @Inject constructor(
         }
     }
 
-    /** The Anime tab's feed: series sections scoped to effective anime, plus the films section. */
+    /** The independent Anime category feed: series sections scoped to Japanese animation series. */
     override fun animeFeed(): Flow<List<ExploreSection>> = flow {
         val published = feedRows(MediaKind.SERIES, animeOnly = true)
         emit(published)
@@ -159,9 +159,8 @@ class ExploreRepositoryImpl @Inject constructor(
     }
 
     /**
-     * The Anime tab's «مختار لك»: the same local taste signals, candidates scoped to effective
-     * anime series (films keep their own section), and the ranker's isolation lifted for this
-     * surface only (D2/D3).
+     * The Anime category's «مختار لك»: local taste signals over Japanese animation series only;
+     * anime films are ordinary animation movies and never enter this row.
      */
     override suspend fun animeRecommendations(limit: Int): RecommendationFeed {
         val nowMillis = clock.millis()
@@ -180,8 +179,7 @@ class ExploreRepositoryImpl @Inject constructor(
     }
 
     private suspend fun animeCandidates(): List<RecommendationCandidate> {
-        // Series only: every anime section but «أفلام الأنمي» is a series row, and the
-        // personalized row follows the same rule — a film belongs in its own section.
+        // Series only: anime films are ordinary animation movies, never anime candidates.
         val series = animeDiscoverRows(MediaKind.SERIES, floor = null, limit = MAX_CANDIDATES_PER_SOURCE)
         val trending = animeTrendingRows()
         val byDiscover = series.mapIndexed { rank, media ->
@@ -310,7 +308,7 @@ class ExploreRepositoryImpl @Inject constructor(
         }
     }
 
-    /** Poster pass for a mixed-kind row (the Anime tab spans series and films). */
+    /** Poster pass tolerant of the kind a row carries (defensive, e.g. older cached rows). */
     private suspend fun withLocalizedPostersAnyKind(
         items: List<Recommendation>,
     ): List<Recommendation> {
@@ -410,8 +408,8 @@ class ExploreRepositoryImpl @Inject constructor(
     }
 
     /**
-     * The Anime tab's sections: the ordinary sections scoped by the one predicate over
-     * series only, plus the dedicated anime-films section (D7) — the only movie row.
+     * The Anime category's sections: the ordinary sections scoped by the one predicate over
+     * series only. Anime films are ordinary animation movies and are listed by Movies, not here.
      */
     private suspend fun loadAnimeSections(): Pair<List<ExploreSection>, Boolean> {
         val today = LocalDate.now(clock)
@@ -422,9 +420,6 @@ class ExploreRepositoryImpl @Inject constructor(
             },
             ExploreSectionType.TOP_RATED to { rankedAnimeRows(RankBy.RATING) },
             ExploreSectionType.TOP_VOTED to { rankedAnimeRows(RankBy.VOTES) },
-            ExploreSectionType.ANIME_FILMS to {
-                animeDiscoverRows(MediaKind.MOVIE, floor = null)
-            },
         )
     }
 
@@ -493,9 +488,8 @@ class ExploreRepositoryImpl @Inject constructor(
 
     /**
      * The IMDb charts scoped to anime series: the local universe carries no origin until
-     * enrichment, so the classification runs on the localized card (which now carries the
-     * raw origin). Films never enter these rows — they have their own section — which also
-     * makes the chart exactly what its single-kind drill-down grid can reproduce.
+     * enrichment, so the classification runs on the localized card. Films never enter these rows,
+     * which also makes the chart exactly what its single-kind drill-down grid can reproduce.
      */
     private suspend fun rankedAnimeRows(by: RankBy): List<MediaSummary> {
         // By votes the local seed cannot serve this row at all: its 395 entries hold no anime

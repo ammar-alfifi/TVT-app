@@ -20,10 +20,9 @@ import java.time.Instant
 import java.time.ZoneOffset
 
 /**
- * ANIME_SUPPORT Card 5 at the repository seam: the default search drops effective anime
- * (people stay), and the Anime tab's own search keeps only anime media (people dropped).
- * A movie result carries no `origin_country` in search payloads — its `original_language`
- * still classifies it, which is exactly the JP/ja predicate's language branch.
+ * The category seam: the default search drops anime series (people stay), while anime films are
+ * ordinary animation movies and stay visible; the Anime category's own search keeps only Japanese
+ * animation series (films and people dropped).
  */
 class BrowseSearchScopeTest {
 
@@ -77,23 +76,24 @@ class BrowseSearchScopeTest {
     )
 
     @Test
-    fun `default search drops anime media but keeps people and live action`() = runTest {
+    fun `default search drops anime series but keeps anime films people and live action`() = runTest {
         val results = repository().search("One Piece")
 
-        // The western cartoon and the CN/zh series are not Japanese anime,
-        // so the default search keeps both; the people stay too.
+        // The anime film is ordinary animation (a movie), so it stays; only the anime series is
+        // isolated. The western/CN/zh series and the person stay too.
         assertThat(results.filterIsInstance<SearchResult.Media>().map { it.summary.mediaId })
-            .containsExactly(111110L, 777L, 888L).inOrder()
+            .containsExactly(900667L, 111110L, 777L, 888L).inOrder()
         assertThat(results.filterIsInstance<SearchResult.Person>().map { it.summary.id })
             .containsExactly(308385L)
     }
 
     @Test
-    fun `anime search keeps only anime media`() = runTest {
+    fun `anime search keeps only anime series`() = runTest {
         val results = repository().searchAnime("One Piece")
 
+        // The Japanese animation film is not anime: only the series survives.
         assertThat(results.filterIsInstance<SearchResult.Media>().map { it.summary.mediaId })
-            .containsExactly(241709L, 900667L).inOrder()
+            .containsExactly(241709L)
         assertThat(results.filterIsInstance<SearchResult.Person>()).isEmpty()
     }
 

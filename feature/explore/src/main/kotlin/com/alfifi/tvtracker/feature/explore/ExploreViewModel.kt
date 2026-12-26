@@ -44,12 +44,11 @@ class ExploreViewModel @Inject constructor(
     val uiState: StateFlow<ExploreUiState> = _uiState.asStateFlow()
 
     /**
-     * The last feed every kind produced, kept for the session.
+     * The last feed every category produced, kept for the session.
      *
-     * Switching movies → series → movies is common while browsing, and a feed that was just on
-     * screen should not cost a skeleton again: the cached rows are shown at once and the reload
-     * runs behind them. Keyed by segment, not kind: the Anime presentation has no MediaKind
-     * of its own (D3).
+     * Switching Movies → Series → Anime → Movies is common while browsing, and a feed that was
+     * just on screen should not cost a skeleton again: cached rows show at once and the reload
+     * runs behind them.
      */
     private val feedCache = mutableMapOf<String, List<ExploreSectionState>>()
 
@@ -100,8 +99,8 @@ class ExploreViewModel @Inject constructor(
     fun onKindSelected(kind: MediaKind) = onSegmentSelected(kind, animeOnly = false)
 
     /**
-     * Selects one of the three Explore presentations (ANIME_SUPPORT D3): Movies, Series, or
-     * Anime. Anime is a presentation scope over the binary kinds, never a third kind.
+     * Selects one of the three peer categories: Movies, Series, or Anime. The Anime category is
+     * independent and series-only; its films are ordinary animation movies in Movies.
      */
     fun onSegmentSelected(kind: MediaKind, animeOnly: Boolean) {
         val current = _uiState.value
@@ -399,7 +398,7 @@ class ExploreViewModel @Inject constructor(
     }
 }
 
-/** The cache segment of a presentation: movies, series, or the anime presentation. */
+/** The cache segment of a category: movies, series, or the independent anime category. */
 private fun segmentKey(kind: MediaKind, animeOnly: Boolean): String =
     if (animeOnly) "anime" else kind.raw
 

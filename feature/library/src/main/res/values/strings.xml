@@ -21,6 +21,7 @@
     <string name="library_kind_all">الكل</string>
     <string name="library_kind_movies">أفلام</string>
     <string name="library_kind_series">مسلسلات</string>
+    <string name="library_kind_anime">أنمي</string>
     <string name="library_sort_recent">الأحدث</string>
     <string name="library_sort_highest">الأعلى تقييماً</string>
     <string name="library_sort_lowest">الأقل تقييماً</string>
@@ -44,9 +45,11 @@
     <string name="library_rated_hub_description">%1$s، %2$s</string>
     <string name="library_rated_films">الأفلام</string>
     <string name="library_rated_series">المسلسلات</string>
+    <string name="library_rated_anime">الأنمي</string>
     <string name="library_rated_episodes">الحلقات</string>
     <string name="library_rated_films_title">تقييمات الأفلام</string>
     <string name="library_rated_series_title">تقييمات المسلسلات</string>
+    <string name="library_rated_anime_title">تقييمات الأنمي</string>
     <string name="library_rated_episodes_title">تقييمات الحلقات</string>
     <string name="library_rated_hub_hint">اختر فئة لعرض تقييماتها.</string>
     <plurals name="library_rated_films_count">
@@ -64,6 +67,14 @@
         <item quantity="few">%1$d مسلسلات مقيّمة</item>
         <item quantity="many">%1$d مسلسلاً مقيّماً</item>
         <item quantity="other">%1$d مسلسل مقيّم</item>
+    </plurals>
+    <plurals name="library_rated_anime_count">
+        <item quantity="zero">لا أنمي مقيّم</item>
+        <item quantity="one">أنمي واحد مقيّم</item>
+        <item quantity="two">أنميان مقيّمان</item>
+        <item quantity="few">%1$d أنمي مقيّم</item>
+        <item quantity="many">%1$d أنمي مقيّماً</item>
+        <item quantity="other">%1$d أنمي مقيّم</item>
     </plurals>
     <string name="library_empty_rated_episodes_title">لا تقييمات حلقات بعد</string>
     <string name="library_empty_rated_episodes_desc">افتح مسلسلاً وقيّم حلقاته لتظهر هنا.</string>
@@ -461,6 +472,7 @@
     <string name="library_smart_type_all">الكل</string>
     <string name="library_smart_type_movie">أفلام</string>
     <string name="library_smart_type_tv">مسلسلات</string>
+    <string name="library_smart_type_anime">أنمي</string>
     <string name="library_smart_type_episode">حلقات</string>
     <string name="library_smart_section_years">سنة الإصدار</string>
     <string name="library_smart_year_from">من</string>
