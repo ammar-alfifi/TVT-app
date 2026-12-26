@@ -3,7 +3,6 @@ package com.alfifi.tvtracker.core.database.dao
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
-import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeRatingEntity
 import com.alfifi.tvtracker.core.database.entity.ExternalIdEntity
 import com.alfifi.tvtracker.core.database.entity.ImdbRatingEntity
@@ -64,17 +63,6 @@ interface RatingsDao {
         votes: Int?,
         source: String?,
     )
-
-    @Query("SELECT * FROM browse_items WHERE label = :label ORDER BY orderIndex ASC")
-    suspend fun browseItems(label: String): List<BrowseItemEntity>
-
-    @Query(
-        """
-        UPDATE browse_items SET orderIndex = :orderIndex
-        WHERE label = :label AND mediaId = :mediaId AND mediaType = :mediaType
-        """
-    )
-    suspend fun updateBrowseOrder(label: String, mediaId: Long, mediaType: String, orderIndex: Int)
 
     @Query(
         """

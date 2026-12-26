@@ -821,9 +821,6 @@ internal class StubTmdbApi : TmdbApi {
     override suspend fun upcomingMovies(language: String, page: Int): TmdbPagedResponse =
         TmdbPagedResponse()
 
-    override suspend fun onTheAirSeries(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse()
-
     override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
         TmdbPagedResponse()
 
@@ -964,9 +961,6 @@ internal class FakeUserMediaDao : UserMediaDao {
 
     private fun key(mediaId: Long, mediaType: String) = "$mediaType-$mediaId"
 
-    override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> =
-        flowOf(rows.values.filter { it.mediaType == mediaType })
-
     override fun observeAllRows(): Flow<List<UserMediaEntity>> = flowOf(rows.values.toList())
 
     override fun observeShowShelf(): Flow<List<LibraryShowRow>> =
@@ -1077,32 +1071,8 @@ internal class FakeUserMediaDao : UserMediaDao {
     override fun observeLikedCount(mediaType: String?): Flow<Int> =
         flowOf(rows.values.count { it.isLiked && it.matches(mediaType) })
 
-    override fun observeWatchedMovieCount(): Flow<Int> =
-        flowOf(rows.values.count { it.isWatched && it.mediaType == "movie" })
-
-    override fun observeWatchedSeriesCount(): Flow<Int> =
-
-        flowOf(rows.values.count { it.isWatched && it.mediaType == "tv" })
-
     override fun observeProfileCounts(): Flow<ProfileCounts> =
         flowOf(ProfileCounts(0, 0, 0, 0, 0))
-
-    override fun observePerfectRatedCount(scale: Double): Flow<Int> =
-        flowOf(rows.values.count { (it.userRating ?: 0.0) >= scale })
-
-    override fun observeLowRatingCount(): Flow<Int> =
-        flowOf(rows.values.count { row -> row.userRating?.let { it > 0 && it <= 1 } == true })
-
-    override fun observeClassicMovieCount(before: String): Flow<Int> = flowOf(
-        rows.values.count { row ->
-            val releaseDate = row.releaseDate
-            row.isWatched && row.mediaType == "movie" && releaseDate != null && releaseDate < before
-        },
-    )
-
-    override suspend fun countWatchedMoviesSince(since: Long): Int = 0
-
-    override suspend fun insertReplace(entity: UserMediaEntity) = upsert(entity)
 }
 
 internal class FakeEpisodeDao : EpisodeDao {
@@ -1140,8 +1110,6 @@ internal class FakeEpisodeDao : EpisodeDao {
     override suspend fun countWatched(showId: Long): Int =
         rows.values.count { it.showId == showId && it.isWatched }
 
-    override suspend fun countWatchedSince(since: Long): Int = 0
-
     override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> =
         rows.values.filter { it.showId == showId && it.mediaType == mediaType }
 
@@ -1150,9 +1118,6 @@ internal class FakeEpisodeDao : EpisodeDao {
 
     override fun observeWatchedCount(mediaType: String?): Flow<Int> =
         flowOf(rows.values.count { it.isWatched && it.matches(mediaType) })
-
-    override fun observeWatchedShowsCount(): Flow<Int> =
-        flowOf(rows.values.filter { it.isWatched }.map { it.showId }.distinct().size)
 
     override fun observeLikedCount(mediaType: String?): Flow<Int> =
         flowOf(rows.values.count { it.isLiked })
@@ -1179,13 +1144,7 @@ internal class FakeFavoritePersonDao : FavoritePersonDao {
 
     override fun observe(personId: Long): Flow<FavoritePersonEntity?> = flowOf(rows[personId])
 
-    override fun observeCount(): Flow<Int> = flowOf(rows.size)
-
     override suspend fun all(): List<FavoritePersonEntity> = rows.values.toList()
-
-    override suspend fun setCheckedWorks(personId: Long, workIds: String) {
-        rows[personId]?.let { rows[personId] = it.copy(lastCheckedWorkIds = workIds) }
-    }
 
     override suspend fun upsert(entity: FavoritePersonEntity) {
         rows[entity.personId] = entity

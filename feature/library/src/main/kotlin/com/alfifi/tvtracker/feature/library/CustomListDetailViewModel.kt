@@ -167,7 +167,7 @@ class CustomListDetailViewModel @Inject constructor(
                     .collectLatest { query -> collectItems(query) }
             }
             launch {
-                showTitleOf(smartLists, listId)?.let { title ->
+                showTitleOf(smartLists, repository, listId)?.let { title ->
                     _uiState.update { it.copy(showTitle = title) }
                 }
             }
@@ -322,6 +322,17 @@ class CustomListDetailViewModel @Inject constructor(
         _uiState.update { it.copy(pageLimit = it.pageLimit + SMART_PAGE_SIZE) }
         // The same gesture widens the local window and asks the catalog for its next page — but
         // only while TMDB still has one, and never a second time on a failed list.
+        catalog.loadMore(definition, _uiState.value.sortMode.toSmartSort() ?: SmartListSort.RELEVANCE)
+    }
+
+    /**
+     * «جلب المزيد من الكتالوج» / retry after a failed fetch.
+     *
+     * A short or empty list has no wider local window to ask for; the catalog page is still
+     * available, so this requests it without touching `pageLimit`.
+     */
+    fun onLoadMoreFromCatalog() {
+        val definition = _uiState.value.smartDefinition ?: return
         catalog.loadMore(definition, _uiState.value.sortMode.toSmartSort() ?: SmartListSort.RELEVANCE)
     }
 
@@ -977,9 +988,36 @@ class CustomListDetailViewModel @Inject constructor(
 /** The name of every list, so «من قائمة 12» can read as the name its user gave it. */
 private fun List<CustomList>.namesById(): Map<Long, String> = associate { it.id to it.name }
 
-/** The title of the show a «حلقات مسلسل بعينه» rule points at, from the list's own snapshot. */
-private suspend fun showTitleOf(smartLists: SmartListRepository, listId: Long): String? =
-    runCatchingCancellable {
+/**
+ * The title of the show a «حلقات مسلسل بعينه» rule points at.
+ *
+ * Resolved from the library/followed shows first, so an empty or all-hidden list still names the
+ * show it was built for; the list's snapshot is only the fallback when the library no longer
+ * carries it.
+ */
+private suspend fun showTitleOf(
+    smartLists: SmartListRepository,
+    library: LibraryRepository,
+    listId: Long,
+): String? {
+    val showId = runCatchingCancellable {
+        (smartLists.observeKind(listId).first() as? CustomListKind.Smart)
+            ?.definition?.conditions?.showId
+    }.getOrNull()
+    val fromLibrary = showId?.let { id ->
+        runCatchingCancellable {
+            library.observeAllEntries().first()
+                .firstOrNull { entry -> entry.mediaType == "tv" && entry.mediaId == id }
+                ?.title
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: runCatchingCancellable {
+                library.observeContinueWatching().first()
+                    .firstOrNull { show -> show.mediaId == id }
+                    ?.title
+            }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+    return fromLibrary ?: runCatchingCancellable {
         smartLists.observePage(listId = listId, offset = 0, limit = 1)
             .first().items.firstOrNull()?.workTitle
     }.getOrNull()?.takeIf { it.isNotBlank() }
+}

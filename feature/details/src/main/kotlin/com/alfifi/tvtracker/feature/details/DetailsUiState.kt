@@ -10,28 +10,7 @@ import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
-
-/**
- * The series' regular-spine episode total: sum of season > 0 counts. Specials (season 0) are
- * never part of it, so an unsealed/special-inclusive TMDB total can never keep protection alive
- * (or mark the series unfinished) after the regular run is complete. A series with no regular
- * season data falls back to TMDB's total minus its specials count; 0 means unknown.
- */
-internal fun MediaDetails.regularEpisodeTotal(): Int {
-    val regular = seasons.filter { it.seasonNumber > 0 }
-    val regularSum = regular.sumOf { it.episodeCount.coerceAtLeast(0) }
-    val specials = seasons.firstOrNull { it.seasonNumber == 0 }?.episodeCount?.coerceAtLeast(0) ?: 0
-    val total = numberOfEpisodes?.takeIf { it > 0 }
-    // Raw TMDB `number_of_episodes` includes specials when it equals regular + specials;
-    // normalised documents already exclude them, so equal totals are trusted as they are.
-    return when {
-        regularSum > 0 && total == null -> regularSum
-        regularSum > 0 && specials > 0 && total == regularSum + specials -> regularSum
-        regularSum > 0 -> total ?: regularSum
-        total != null -> (total - specials).coerceAtLeast(0)
-        else -> 0
-    }
-}
+import com.alfifi.tvtracker.core.domain.model.regularEpisodeTotal
 
 /** Everything the details screen renders, derived from the cached aggregate + personal state. */
 data class DetailsUiState(

@@ -1,10 +1,11 @@
 package com.alfifi.tvtracker.core.data.mapper
 
 import com.alfifi.tvtracker.core.domain.model.SMART_LIST_SCHEMA_VERSION
+import com.alfifi.tvtracker.core.domain.model.SMART_LIST_SEASON_RANGE
 import com.alfifi.tvtracker.core.domain.model.SmartListConditions
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
-import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -15,14 +16,21 @@ private data class SmartConditionDto(
     val yearTo: Int? = null,
     val minImdbRating: Double? = null,
     val minMyRating: Double? = null,
-    val personalStatus: String = SmartListPersonalStatus.ANY.raw,
+    /** Legacy v1–v4 field; mapped into [watchState] / [inWatchlist] / [liked] when read. */
+    val personalStatus: String? = null,
     /** Added in schema v2; a v1 payload has no such key and reads as "any genre". */
     val genreId: Int? = null,
     /** Added in schema v3: "any of" these genres. A v1/v2 payload only knows [genreId]. */
     val genreIds: List<Int>? = null,
+    /** Added in schema v5: independent watch-progress, watchlist, like and review dimensions. */
+    val watchState: String? = null,
+    val inWatchlist: Boolean? = null,
+    val liked: Boolean? = null,
+    val reviewed: Boolean? = null,
     val maxMyRating: Double? = null,
     val unratedOnly: Boolean = false,
-    val reviewedOnly: Boolean = false,
+    /** Legacy v1–v4 field; true meant «لها مراجعة», false meant no rule. */
+    val reviewedOnly: Boolean? = null,
     val watchedWithinDays: Int? = null,
     val addedWithinDays: Int? = null,
     /** Added in schema v3. */
@@ -30,6 +38,8 @@ private data class SmartConditionDto(
     val inLibrary: Boolean? = null,
     val memberOfListId: Long? = null,
     val showId: Long? = null,
+    /** Added in schema v5: one season's episodes, episode scope only. */
+    val seasonNumber: Int? = null,
     /** Added in schema v4 (ANIME_SUPPORT Card 7). */
     val animeOnly: Boolean = false,
 )
@@ -58,17 +68,20 @@ object SmartListDefinitionCodec {
                 yearTo = definition.conditions.yearTo,
                 minImdbRating = definition.conditions.minImdbRating,
                 minMyRating = definition.conditions.minMyRating,
-                personalStatus = definition.conditions.personalStatus.raw,
+                watchState = definition.conditions.watchState.raw,
+                inWatchlist = definition.conditions.inWatchlist,
+                liked = definition.conditions.liked,
+                reviewed = definition.conditions.reviewed,
                 genreIds = definition.conditions.genreIds.sorted().takeIf { it.isNotEmpty() },
                 maxMyRating = definition.conditions.maxMyRating,
                 unratedOnly = definition.conditions.unratedOnly,
-                reviewedOnly = definition.conditions.reviewedOnly,
                 watchedWithinDays = definition.conditions.watchedWithinDays,
                 addedWithinDays = definition.conditions.addedWithinDays,
                 ratedWithinDays = definition.conditions.ratedWithinDays,
                 inLibrary = definition.conditions.inLibrary,
                 memberOfListId = definition.conditions.memberOfListId,
                 showId = definition.conditions.showId,
+                seasonNumber = definition.conditions.seasonNumber,
                 animeOnly = definition.conditions.animeOnly,
             ),
         ),
@@ -77,20 +90,22 @@ object SmartListDefinitionCodec {
     /**
      * Null means the payload is unreadable, from an unsupported version or illegal.
      *
-     * A **v1** or **v2** payload is upgraded on read (D9): the fields it has are kept, the rules it
-     * never knew stay off, and the result is a v3 definition giving exactly the same rows it gave
-     * before. v2's single `genreId` becomes a one-element [SmartListConditions.genreIds].
-     * A version above [SMART_LIST_SCHEMA_VERSION] is still refused — that is what keeps
-     * «تحتاج إصلاح» honest for a payload written by a newer build.
+     * A **v1–v4** payload is upgraded on read (D9): the fields it has are kept, the rules it never
+     * knew stay off, and the result is a current definition giving exactly the same rows it gave
+     * before. v2's single `genreId` becomes a one-element [SmartListConditions.genreIds]; v1–v4's
+     * single `personalStatus` becomes the matching watch state, watchlist or like dimension; v4's
+     * `reviewedOnly` becomes [SmartListConditions.reviewed]. A version above
+     * [SMART_LIST_SCHEMA_VERSION] is still refused — that is what keeps «تحتاج إصلاح» honest for a
+     * payload written by a newer build.
      */
-    @Suppress("ReturnCount")
+    @Suppress("ReturnCount", "CyclomaticComplexMethod")
     fun decode(raw: String?): SmartListDefinition? {
         if (raw.isNullOrBlank()) return null
         val dto = runCatching { json.decodeFromString<SmartDefinitionDto>(raw) }.getOrNull()
             ?: return null
         if (dto.schemaVersion !in 1..SMART_LIST_SCHEMA_VERSION) return null
         val scope = SmartListScope.fromRaw(dto.scope) ?: return null
-        val status = SmartListPersonalStatus.fromRaw(dto.conditions.personalStatus) ?: return null
+        val dimensions = dimensions(dto.conditions) ?: return null
         val value = SmartListDefinition(
             // Stored as the current version: the upgrade happens here, once, and never at write.
             schemaVersion = SMART_LIST_SCHEMA_VERSION,
@@ -100,21 +115,56 @@ object SmartListDefinitionCodec {
                 yearTo = dto.conditions.yearTo,
                 minImdbRating = dto.conditions.minImdbRating,
                 minMyRating = dto.conditions.minMyRating,
-                personalStatus = status,
+                watchState = dimensions.watchState,
+                inWatchlist = dimensions.inWatchlist,
+                liked = dimensions.liked,
+                reviewed = dimensions.reviewed,
                 genreIds = genres(dto),
                 maxMyRating = dto.conditions.maxMyRating,
                 unratedOnly = dto.conditions.unratedOnly,
-                reviewedOnly = dto.conditions.reviewedOnly,
                 watchedWithinDays = dto.conditions.watchedWithinDays,
                 addedWithinDays = dto.conditions.addedWithinDays,
                 ratedWithinDays = dto.conditions.ratedWithinDays,
                 inLibrary = dto.conditions.inLibrary,
                 memberOfListId = dto.conditions.memberOfListId,
                 showId = dto.conditions.showId,
+                seasonNumber = dto.conditions.seasonNumber,
                 animeOnly = dto.conditions.animeOnly,
             ),
         )
         return value.takeIf { it.isValid }
+    }
+
+    /** The four personal dimensions, read from v5 fields or upgraded from the legacy enum/flag. */
+    private data class Dimensions(
+        val watchState: SmartListWatchState,
+        val inWatchlist: Boolean?,
+        val liked: Boolean?,
+        val reviewed: Boolean?,
+    )
+
+    @Suppress("ReturnCount", "CyclomaticComplexMethod")
+    private fun dimensions(conditions: SmartConditionDto): Dimensions? {
+        val legacy = conditions.personalStatus?.takeIf { it.isNotBlank() }
+        val legacyWatchState = when (legacy) {
+            null, SmartListWatchState.ANY.raw -> SmartListWatchState.ANY
+            "watchlist", "liked" -> SmartListWatchState.ANY
+            else -> SmartListWatchState.fromRaw(legacy) ?: return null
+        }
+        val watchState = conditions.watchState?.let { raw ->
+            SmartListWatchState.fromRaw(raw) ?: return null
+        } ?: legacyWatchState
+        val inWatchlist = conditions.inWatchlist ?: when (legacy) {
+            "watchlist" -> true
+            else -> null
+        }
+        val liked = conditions.liked ?: when (legacy) {
+            "liked" -> true
+            else -> null
+        }
+        val reviewed = conditions.reviewed
+            ?: if (conditions.reviewedOnly == true) true else null
+        return Dimensions(watchState, inWatchlist, liked, reviewed)
     }
 
     /**
@@ -140,6 +190,12 @@ object SmartListDefinitionCodec {
         if (raw.isNullOrBlank()) return null
         val dto = runCatching { json.decodeFromString<SmartDefinitionDto>(raw) }.getOrNull()
             ?: return null
+        val dimensions = dimensions(dto.conditions) ?: Dimensions(
+            SmartListWatchState.ANY,
+            null,
+            null,
+            null,
+        )
         return SmartListDefinition(
             schemaVersion = SMART_LIST_SCHEMA_VERSION,
             scope = SmartListScope.fromRaw(dto.scope) ?: SmartListScope.WORKS,
@@ -148,18 +204,20 @@ object SmartListDefinitionCodec {
                 yearTo = dto.conditions.yearTo?.takeIf { it > 0 },
                 minImdbRating = dto.conditions.minImdbRating?.takeIf { it.isFinite() },
                 minMyRating = dto.conditions.minMyRating?.takeIf { it.isFinite() },
-                personalStatus = SmartListPersonalStatus.fromRaw(dto.conditions.personalStatus)
-                    ?: SmartListPersonalStatus.ANY,
+                watchState = dimensions.watchState,
+                inWatchlist = dimensions.inWatchlist,
+                liked = dimensions.liked,
+                reviewed = dimensions.reviewed,
                 genreIds = genres(dto),
                 maxMyRating = dto.conditions.maxMyRating?.takeIf { it.isFinite() },
                 unratedOnly = dto.conditions.unratedOnly,
-                reviewedOnly = dto.conditions.reviewedOnly,
                 watchedWithinDays = dto.conditions.watchedWithinDays?.takeIf { it > 0 },
                 addedWithinDays = dto.conditions.addedWithinDays?.takeIf { it > 0 },
                 ratedWithinDays = dto.conditions.ratedWithinDays?.takeIf { it > 0 },
                 inLibrary = dto.conditions.inLibrary,
                 memberOfListId = dto.conditions.memberOfListId?.takeIf { it > 0 },
                 showId = dto.conditions.showId?.takeIf { it > 0 },
+                seasonNumber = dto.conditions.seasonNumber?.takeIf { it in SMART_LIST_SEASON_RANGE },
                 animeOnly = dto.conditions.animeOnly,
             ),
         )

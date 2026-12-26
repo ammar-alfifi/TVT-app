@@ -10,9 +10,9 @@ import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SmartListConditions
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
-import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.network.TmdbLanguage
@@ -80,28 +80,32 @@ class SmartListCatalogSource @Inject constructor(
         val fetched = mutableListOf<FetchedKind>()
         try {
             SmartListCatalogRules.kindsOf(definition.scope).forEach { kind ->
-                val params = SmartListCatalogRules.discoverParams(definition.conditions, kind)
                 val order = SmartListCatalogRules.order(kind, sort)
-                val response = tmdbApi.discover(
-                    kind = kind.raw,
-                    language = TmdbLanguage.title,
-                    page = page,
-                    sortBy = order.sortBy,
-                    voteCountGte = order.voteCountGte,
-                    // The plan filters by genre in SQL; the fetch narrows to the same genre so a
-                    // page of candidates is not wasted on works the rule will reject.
-                    withGenres = params.withGenres,
-                    withOriginCountry = params.withOriginCountry,
-                    releaseYear = params.releaseYear,
-                    airYear = params.airYear,
-                    releaseDateGte = params.releaseDateGte,
-                    firstAirDateGte = params.firstAirDateGte,
-                )
-                fetched += FetchedKind(
-                    summaries = response.results.map { dto -> dto.toSummary(kind.raw) },
-                    endReached = response.results.isEmpty() ||
-                        page >= (response.totalPages ?: Int.MAX_VALUE),
-                )
+                // One call normally; «أنمي فقط» asks both sides of its OR rule separately because
+                // TMDB ANDs origin and language, while the SQL rule accepts either.
+                SmartListCatalogRules.discoverVariants(definition.conditions, kind).forEach { params ->
+                    val response = tmdbApi.discover(
+                        kind = kind.raw,
+                        language = TmdbLanguage.title,
+                        page = page,
+                        sortBy = order.sortBy,
+                        voteCountGte = order.voteCountGte,
+                        // The plan filters by genre in SQL; the fetch narrows to the same genre so
+                        // a page of candidates is not wasted on works the rule will reject.
+                        withGenres = params.withGenres,
+                        withOriginalLanguage = params.withOriginalLanguage,
+                        withOriginCountry = params.withOriginCountry,
+                        releaseYear = params.releaseYear,
+                        airYear = params.airYear,
+                        releaseDateGte = params.releaseDateGte,
+                        firstAirDateGte = params.firstAirDateGte,
+                    )
+                    fetched += FetchedKind(
+                        summaries = response.results.map { dto -> dto.toSummary(kind.raw) },
+                        endReached = response.results.isEmpty() ||
+                            page >= (response.totalPages ?: Int.MAX_VALUE),
+                    )
+                }
             }
         } catch (error: CancellationException) {
             throw error
@@ -114,7 +118,10 @@ class SmartListCatalogSource @Inject constructor(
             return SmartListCatalogResult.Failed
         }
 
+        // The two anime queries overlap by design: deduplicate by the app's work identity before
+        // resolve/store so the same work is not requested or counted twice.
         val summaries = fetched.flatMap { kind -> kind.summaries }
+            .distinctBy { summary -> summary.mediaType to summary.mediaId }
         // A relevance page is ordered by the very score the plan sorts on, and rows fetched without
         // it land under every scored local work: «تحميل المزيد» would add rows nobody sees on top.
         val needsScores = definition.conditions.minImdbRating != null || sort == SmartListSort.RELEVANCE
@@ -209,9 +216,11 @@ internal data class DiscoverParams(
  */
 internal object SmartListCatalogRules {
 
-    /** A status TMDB cannot filter by: those rules live in the user's own store. */
-    private val FETCHABLE_STATUSES =
-        setOf(SmartListPersonalStatus.ANY, SmartListPersonalStatus.UNWATCHED)
+    /** Watch states a fetched row (no watch history) can satisfy: not watched, or unconstrained. */
+    private val FETCHABLE_WATCH_STATES = setOf(
+        SmartListWatchState.ANY,
+        SmartListWatchState.UNWATCHED,
+    )
 
     private const val HASH_CHARS = 16
 
@@ -231,24 +240,27 @@ internal object SmartListCatalogRules {
      * accept such a row — so the list is already showing every result that can exist and a fetch
      * would only grow the catalog with rows the rules reject.
      *
-     * «ليست في مكتبتي» is the exception that used to be wrong: a fetched row has **no** library
-     * row, so it satisfies that rule, and blocking the fetch left the list showing a subset of its
-     * own results. It is fetchable now. «في مكتبتي» stays unfetchable for the mirror reason, and
-     * its local answer is complete.
+     * The **negative** facts are the exceptions: a fetched row has no library row, is not on the
+     * watchlist, is not liked and has no review, so «ليست في مكتبتي»، «ليست في قائمة الانتظار»،
+     * «لم يعجبني» and «بلا مراجعة» accept it and are fetchable. Their positive counterparts (and
+     * «في مكتبتي») need a local record, stay unfetchable, and their local answer is complete.
      */
     fun supports(definition: SmartListDefinition): Boolean {
         val conditions = definition.conditions
         return definition.scope != SmartListScope.EPISODES &&
             conditions.minMyRating == null &&
             conditions.maxMyRating == null &&
-            !conditions.reviewedOnly &&
+            conditions.reviewed != true &&
             conditions.watchedWithinDays == null &&
             conditions.addedWithinDays == null &&
             conditions.ratedWithinDays == null &&
             conditions.inLibrary != true &&
             conditions.memberOfListId == null &&
             conditions.showId == null &&
-            conditions.personalStatus in FETCHABLE_STATUSES
+            conditions.seasonNumber == null &&
+            conditions.inWatchlist != true &&
+            conditions.liked != true &&
+            conditions.watchState in FETCHABLE_WATCH_STATES
     }
 
     /** Which TMDB kind(s) a scope may draw from. */
@@ -267,10 +279,23 @@ internal object SmartListCatalogRules {
     fun discoverParams(
         conditions: SmartListConditions,
         kind: MediaKind,
-    ): DiscoverParams {
+    ): DiscoverParams = discoverVariants(conditions, kind).first()
+
+    /**
+     * The discover call(s) one kind needs for these conditions.
+     *
+     * Normally one call. «أنمي فقط» matches `origin JP OR original_language ja` in SQL, while
+     * TMDB ANDs filters, so it asks the origin side and the language side as two calls and merges
+     * their pages by work identity. A single call with both filters would keep only the
+     * intersection and miss works whose origin list is absent but whose language is `ja`.
+     */
+    fun discoverVariants(
+        conditions: SmartListConditions,
+        kind: MediaKind,
+    ): List<DiscoverParams> {
         val year = conditions.singleYear()
         val floor = conditions.yearFloor()
-        return DiscoverParams(
+        val base = DiscoverParams(
             // «أي من الأنواع» is TMDB's own OR: `with_genres=28|35`. A comma here would mean AND
             // and quietly turn «أكشن أو خيال علمي» into «أكشن وخيال علمي».
             // Anime-only fetches send genre 16 alone: OR-ing the user's genres in
@@ -282,13 +307,15 @@ internal object SmartListCatalogRules {
             } else {
                 conditions.genreIds.sorted().distinct().joinToString("|").takeIf { it.isNotEmpty() }
             },
-            // The anime rule narrows to Japanese origin; the SQL rule stays the judge and the
-            // language-side query in the fetch covers JP works whose origin list is absent.
-            withOriginCountry = "JP".takeIf { conditions.animeOnly },
             releaseYear = year.takeIf { kind == MediaKind.MOVIE },
             airYear = year.takeIf { kind == MediaKind.SERIES },
             releaseDateGte = floor.takeIf { kind == MediaKind.MOVIE },
             firstAirDateGte = floor.takeIf { kind == MediaKind.SERIES },
+        )
+        if (!conditions.animeOnly) return listOf(base)
+        return listOf(
+            base.copy(withOriginCountry = "JP"),
+            base.copy(withOriginalLanguage = "ja"),
         )
     }
 
@@ -321,16 +348,18 @@ internal object SmartListCatalogRules {
             append("|lang=").append(TmdbLanguage.title)
             append("|poster=").append(TmdbLanguage.poster)
             kindsOf(definition.scope).forEach { kind ->
-                val params = discoverParams(definition.conditions, kind)
                 val order = order(kind, sort)
                 append('|').append(kind.raw)
-                // One call's filters, in a fixed order; a null and a missing value read the same.
-                append(';').append(params.withGenres)
-                append(';').append(params.releaseYear)
-                append(';').append(params.airYear)
-                append(';').append(params.releaseDateGte)
-                append(';').append(params.firstAirDateGte)
-                append(';').append(params.withOriginCountry)
+                // Every call's filters, in a fixed order; a null and a missing value read the same.
+                discoverVariants(definition.conditions, kind).forEach { params ->
+                    append(';').append(params.withGenres)
+                    append(';').append(params.releaseYear)
+                    append(';').append(params.airYear)
+                    append(';').append(params.releaseDateGte)
+                    append(';').append(params.firstAirDateGte)
+                    append(';').append(params.withOriginCountry)
+                    append(';').append(params.withOriginalLanguage)
+                }
                 // A definition that resolves IMDb scores stores them on its rows; one that does not
                 // stores them empty. Sharing a label would let one overwrite the other's rows.
                 if (definition.conditions.minImdbRating != null) append(";imdb")
@@ -346,7 +375,7 @@ internal object SmartListCatalogRules {
         // Version policy: bump this number whenever the digest shape above changes, so rows
         // fetched under an older shape are never served as this shape's page (owner-decided,
         // same rule as BrowseFilters.label).
-        return "smart|${digest.take(HASH_CHARS)}|v=2"
+        return "smart|${digest.take(HASH_CHARS)}|v=3"
     }
 
     /** `releaseYear`'s twin for series: TMDB's own integer year filter. */

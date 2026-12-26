@@ -38,8 +38,6 @@ import com.alfifi.tvtracker.core.network.model.TmdbWatchProvidersResponse
 import com.alfifi.tvtracker.core.testing.fake.FakeRankRepository
 import com.alfifi.tvtracker.core.testing.fake.FakeRatingsRepository
 import com.google.common.truth.Truth.assertThat
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
@@ -683,8 +681,6 @@ private class FakeBrowseDao : BrowseDao {
     override fun pagingSource(label: String): PagingSource<Int, BrowseItemEntity> =
         throw UnsupportedOperationException("not used by the mediator")
 
-    override fun observeCount(label: String): Flow<Int> = flowOf(items.count { it.label == label })
-
     override suspend fun count(label: String): Int = items.count { it.label == label }
 
     override suspend fun insertAll(items: List<BrowseItemEntity>) {
@@ -707,10 +703,6 @@ private class FakeBrowseDao : BrowseDao {
 
     override suspend fun deleteStaleSmartRows(cutoff: Long) {
         items.removeAll { it.label.startsWith("smart|") && it.fetchedAt < cutoff }
-    }
-
-    override suspend fun deleteFrom(label: String, fromIndex: Int) {
-        items.removeAll { it.label == label && it.orderIndex >= fromIndex }
     }
 }
 
@@ -811,9 +803,6 @@ private class FakeTmdbApi : TmdbApi {
     }
 
     override suspend fun upcomingMovies(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse()
-
-    override suspend fun onTheAirSeries(language: String, page: Int): TmdbPagedResponse =
         TmdbPagedResponse()
 
     override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse {

@@ -290,7 +290,7 @@ class SmartListRepositoryImpl @Inject constructor(
         description: String?,
         definition: SmartListDefinition,
     ): Long {
-        require(definition.isValid) { "An invalid definition cannot be saved" }
+        requireDefinition(definition)
         var id = 0L
         transactionRunner.run {
             val stamp = System.currentTimeMillis()
@@ -313,7 +313,7 @@ class SmartListRepositoryImpl @Inject constructor(
     }
 
     override suspend fun updateDefinition(listId: Long, definition: SmartListDefinition) {
-        require(definition.isValid) { "An invalid definition cannot be saved" }
+        requireDefinition(definition)
         requireNotNewerStoredPayload(listId)
         smartListDao.upsertDefinition(definition.toEntity(listId, System.currentTimeMillis()))
     }
@@ -325,7 +325,7 @@ class SmartListRepositoryImpl @Inject constructor(
         coverUrl: String?,
         definition: SmartListDefinition,
     ) {
-        require(definition.isValid) { "An invalid definition cannot be saved" }
+        requireDefinition(definition)
         requireNotNewerStoredPayload(listId)
         transactionRunner.run {
             customListDao.updateListFields(
@@ -336,6 +336,18 @@ class SmartListRepositoryImpl @Inject constructor(
                 System.currentTimeMillis(),
             )
             smartListDao.upsertDefinition(definition.toEntity(listId, System.currentTimeMillis()))
+        }
+    }
+
+    /**
+     * A definition is writable only when every field is legal **and** no pair of rules contradicts
+     * itself. Legacy rows may still carry a contradiction (D-E: a list an older build saved stays a
+     * smart list), so reads accept them; every write path refuses to create a new impossible pair.
+     */
+    private fun requireDefinition(definition: SmartListDefinition) {
+        require(definition.isValid) { "An invalid definition cannot be saved" }
+        require(definition.conditions.contradictions(definition.scope).isEmpty()) {
+            "A contradictory definition cannot be saved"
         }
     }
 
@@ -458,17 +470,20 @@ class SmartListRepositoryImpl @Inject constructor(
             yearTo = conditions.yearTo,
             minImdb = conditions.minImdbRating,
             minMyRating = conditions.minMyRating,
-            personalStatus = conditions.personalStatus,
+            watchState = conditions.watchState,
+            inWatchlist = conditions.inWatchlist,
+            liked = conditions.liked,
+            reviewed = conditions.reviewed,
             genreIds = conditions.genreIds.sorted(),
             maxMyRating = conditions.maxMyRating,
             unratedOnly = conditions.unratedOnly,
-            reviewedOnly = conditions.reviewedOnly,
             watchedWithinDays = conditions.watchedWithinDays,
             addedWithinDays = conditions.addedWithinDays,
             ratedWithinDays = conditions.ratedWithinDays,
             inLibrary = conditions.inLibrary,
             memberOfListId = conditions.memberOfListId,
             showId = conditions.showId,
+            seasonNumber = conditions.seasonNumber,
             animeOnly = conditions.animeOnly,
             // The window rules are measured from now, and now is the repository's to read: the plan
             // itself stays a pure function of its parameters.

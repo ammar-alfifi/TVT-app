@@ -1,7 +1,5 @@
 package com.alfifi.tvtracker.feature.library.ui
 
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import com.alfifi.tvtracker.core.domain.format.foldForSearch
 import com.alfifi.tvtracker.core.domain.format.formatShortDate
 import com.alfifi.tvtracker.core.domain.model.ListItem
@@ -34,16 +32,6 @@ internal fun ListItemType.toFilter(): ListTypeFilter = when (this) {
     ListItemType.EPISODE -> ListTypeFilter.EPISODE
     ListItemType.PERSON -> ListTypeFilter.PERSON
     ListItemType.CHARACTER -> ListTypeFilter.CHARACTER
-}
-
-@Composable
-internal fun ListItemType.kindLabel(): String = when (this) {
-    ListItemType.MOVIE -> stringResource(R.string.library_list_type_movie)
-    ListItemType.TV -> stringResource(R.string.library_list_type_tv)
-    ListItemType.SEASON -> stringResource(R.string.library_list_type_season)
-    ListItemType.EPISODE -> stringResource(R.string.library_list_type_episode)
-    ListItemType.PERSON -> stringResource(R.string.library_list_type_person)
-    ListItemType.CHARACTER -> stringResource(R.string.library_list_type_character)
 }
 
 internal fun ListTypeFilter.labelRes(): Int = when (this) {

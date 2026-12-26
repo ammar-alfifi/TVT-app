@@ -222,8 +222,6 @@ internal class FakeLibraryRepository : LibraryRepository {
         itemRatings += Triple(listId, itemKey, rating)
     }
 
-    override suspend fun setItemImage(listId: Long, itemKey: String, path: String?) = Unit
-
     override suspend fun setItemPersonal(
         listId: Long,
         itemKey: String,
@@ -279,8 +277,6 @@ internal class FakeLibraryRepository : LibraryRepository {
     }
 
     override suspend fun renameFolder(id: Long, name: String) = Unit
-
-    override suspend fun moveFolder(id: Long, parentId: Long?) = Unit
 
     override suspend fun deleteFolder(id: Long) = Unit
 

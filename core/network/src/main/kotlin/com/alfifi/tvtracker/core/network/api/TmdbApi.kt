@@ -65,13 +65,6 @@ interface TmdbApi {
         @Query("page") page: Int = 1,
     ): TmdbPagedResponse
 
-    /** The series currently airing new episodes. */
-    @GET("tmdb/tv/on_the_air")
-    suspend fun onTheAirSeries(
-        @Query("language") language: String = "ar",
-        @Query("page") page: Int = 1,
-    ): TmdbPagedResponse
-
     @GET("tmdb/genre/{kind}/list")
     suspend fun genres(
         @Path("kind") kind: String,

@@ -6,7 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alfifi.tvtracker.core.database.dao.SmartListPreviewRow
 import com.alfifi.tvtracker.core.database.dao.SmartListQuery
-import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
+import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import kotlinx.coroutines.flow.first
@@ -68,7 +68,7 @@ class SmartListQueryEngineTest {
                 rows(
                     SmartListQuery.Params(
                         scope = SmartListScope.WORKS,
-                        personalStatus = SmartListPersonalStatus.WATCHED,
+                        watchState = SmartListWatchState.WATCHED,
                     ),
                 ).map { it.mediaId },
             )
@@ -294,7 +294,7 @@ class SmartListQueryEngineTest {
         val episodes = SmartListQuery.Params(
             scope = SmartListScope.EPISODES,
             excludedListId = 9,
-            reviewedOnly = true,
+            reviewed = true,
         )
 
         // (19): the rule and the card read the same expression, so the note written here counts.
@@ -354,7 +354,7 @@ class SmartListQueryEngineTest {
         // The old row is the only one with no score of mine (the pair with a ceiling is refused by
         // the domain, so it never reaches a query).
         assertEquals(listOf(2L), ids(base.copy(unratedOnly = true)))
-        assertEquals(listOf(1L), ids(base.copy(reviewedOnly = true)))
+        assertEquals(listOf(1L), ids(base.copy(reviewed = true)))
         assertEquals(listOf(1L), ids(base.copy(maxMyRating = 5.0)))
         assertEquals(emptyList<Long>(), ids(base.copy(maxMyRating = 4.0)))
     }
@@ -501,7 +501,7 @@ class SmartListQueryEngineTest {
 
         val params = SmartListQuery.Params(
             scope = SmartListScope.WORKS,
-            personalStatus = SmartListPersonalStatus.IN_PROGRESS,
+            watchState = SmartListWatchState.IN_PROGRESS,
         )
 
         assertEquals(listOf(5L), rows(params).map { it.mediaId })
@@ -530,6 +530,91 @@ class SmartListQueryEngineTest {
 
         assertEquals(listOf(1L), rows(base.copy(ratedWithinDays = 30)).map { it.mediaId })
         assertEquals(3, rows(base).size)
+    }
+
+    @Test
+    fun a_recent_score_on_this_lists_own_row_counts_for_its_window_only() = runBlocking {
+        val day = 24L * 60 * 60 * 1000
+        val now = 1_700_000_000_000L
+        list(id = 9)
+        list(id = 10)
+        // The library row exists but has no rating date; the score was typed on this list's card.
+        personal(id = 1, type = "movie", watched = true)
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `custom_list_items` (`listId`, `itemKey`, `itemType`, `position`, " +
+                "`title`, `imageKind`, `personalRating`, `addedAt`, `isLiked`, `reviewed`, " +
+                "`ratedAt`) VALUES " +
+                "(9, 'movie:1', 'movie', 0, 'Work 1', 'POSTER', 8.0, 1, 0, 0, ${now - 3 * day})",
+        )
+        val base = SmartListQuery.Params(
+            scope = SmartListScope.MOVIES,
+            ratedWithinDays = 30,
+            nowMillis = now,
+        )
+
+        assertEquals(listOf(1L), rows(base.copy(excludedListId = 9)).map { it.mediaId })
+        // D-J: the score and its date belong to list 9 alone.
+        assertEquals(emptyList<Long>(), rows(base.copy(excludedListId = 10)).map { it.mediaId })
+        // The row's list also displays the score and its date as the same expression read them.
+        val row = rows(base.copy(excludedListId = 9)).single()
+        assertEquals(8.0, row.userRating ?: 0.0, 0.0)
+        assertEquals(now - 3 * day, row.ratedAt)
+    }
+
+    @Test
+    fun independent_personal_dimensions_combine_and_negative_shelves_match() = runBlocking {
+        // One film: unwatched but on the watchlist, liked, and without a review.
+        personal(id = 1, type = "movie", watched = false)
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `user_media` SET `isInWatchlist` = 1, `isLiked` = 1, `review` = NULL " +
+                "WHERE `mediaId` = 1",
+        )
+        // A second film: watched, outside the watchlist, liked, and with a review.
+        personal(id = 2, type = "movie", watched = true)
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `user_media` SET `isInWatchlist` = 0, `isLiked` = 1, `review` = 'ملاحظة' " +
+                "WHERE `mediaId` = 2",
+        )
+        val base = SmartListQuery.Params(scope = SmartListScope.MOVIES)
+
+        assertEquals(
+            listOf(1L),
+            rows(
+                base.copy(
+                    watchState = SmartListWatchState.UNWATCHED,
+                    inWatchlist = true,
+                    liked = true,
+                    reviewed = false,
+                ),
+            ).map { it.mediaId },
+        )
+        assertEquals(
+            listOf(2L),
+            rows(base.copy(watchState = SmartListWatchState.WATCHED, inWatchlist = false))
+                .map { it.mediaId },
+        )
+        assertEquals(listOf(2L), rows(base.copy(reviewed = true)).map { it.mediaId })
+        // No film is unliked: «لم يعجبني» matches nothing.
+        assertEquals(emptyList<Long>(), rows(base.copy(liked = false)).map { it.mediaId })
+    }
+
+    @Test
+    fun one_season_of_a_show_can_be_named_and_an_unreviewed_episode_matches() = runBlocking {
+        episode(show = 5, season = 1, number = 1, watched = true)
+        episode(show = 5, season = 1, number = 2, watched = false)
+        episode(show = 5, season = 2, number = 1, watched = false)
+        val base = SmartListQuery.Params(scope = SmartListScope.EPISODES)
+
+        assertEquals(
+            listOf(1, 2),
+            rows(base.copy(showId = 5, seasonNumber = 1)).map { it.episode },
+        )
+        assertEquals(
+            listOf(1),
+            rows(base.copy(seasonNumber = 2)).map { it.episode },
+        )
+        // An episode's own review column is what «بلا مراجعة» reads.
+        assertEquals(3, rows(base.copy(reviewed = false)).size)
     }
 
     private suspend fun rows(params: SmartListQuery.Params) =

@@ -7,7 +7,6 @@
     <string name="library_tab_liked">Liked</string>
     <string name="library_tab_count_desc">%1$s, %2$d</string>
 
-    <string name="library_library_options">Library options</string>
     <string name="library_write_failed">The change could not be saved.</string>
 
     <string name="library_loading">Loading your library…</string>
@@ -42,7 +41,6 @@
     <string name="library_rated_series_title">Series ratings</string>
     <string name="library_rated_episodes_title">Episode ratings</string>
     <string name="library_rated_hub_hint">Pick a category to see its ratings.</string>
-    <string name="library_rated_hub_empty">No ratings yet. Rate a movie, a series or an episode to see them here.</string>
     <plurals name="library_rated_films_count">
         <item quantity="one">%1$d rated movie</item>
         <item quantity="other">%1$d rated movies</item>
@@ -350,7 +348,6 @@
     <string name="library_row_dated_watched">Watched on %1$s</string>
     <string name="library_row_dated_rated">Rated %1$s</string>
     <string name="library_row_rating_desc">IMDb rating %1$s</string>
-    <string name="library_list_types_badge">%1$s</string>
     <plurals name="library_items_removed_count">
         <item quantity="zero">Nothing removed.</item>
         <item quantity="one">1 item removed.</item>
@@ -418,7 +415,6 @@
     <string name="library_smart_status_conflict">"Unwatched" cannot be combined with "watched within": clear one of them.</string>
     <string name="library_smart_section_status">Status</string>
     <string name="library_smart_status_in_progress">Watching now</string>
-    <string name="library_smart_section_show">Show</string>
     <string name="library_smart_show_any">All shows</string>
     <string name="library_smart_show_missing">That show is no longer in «Watching now»; the rule stays and still matches its episodes.</string>
     <string name="library_smart_show_error">A show rule belongs to the episodes scope.</string>
@@ -432,11 +428,8 @@
     <string name="library_smart_member_error">The list id is not valid.</string>
     <string name="library_smart_rated_within">Rated within (days)</string>
     <string name="library_smart_status_error">This state does not fit this scope.</string>
-    <string name="library_smart_status_any">Every work</string>
     <string name="library_smart_status_unwatched">Not watched</string>
     <string name="library_smart_status_watched">Watched</string>
-    <string name="library_smart_status_watchlist">On the watchlist</string>
-    <string name="library_smart_status_liked">In Liked</string>
     <string name="library_smart_save">Save list</string>
     <string name="library_smart_save_failed">Couldn’t save the smart list.</string>
     <string name="library_smart_empty_title">Nothing matches the rules</string>
@@ -447,12 +440,14 @@
     <string name="library_smart_preview_count_zero">No device titles match right now</string>
     <string name="library_smart_catalog_note">Catalog works are fetched when you open the list.</string>
     <string name="library_smart_catalog_failed">Could not fetch catalog works. Showing the works on your device.</string>
+    <string name="library_smart_catalog_more">Fetch more from the catalog</string>
+    <string name="library_smart_catalog_loading">Fetching catalog works</string>
+    <string name="library_smart_catalog_retry">Try again</string>
+    <string name="library_smart_library_conflict">Not in my library does not go with a rule that needs a library row: clear one of the two rules.</string>
+    <string name="library_smart_rated_within_unrated_conflict">Unrated does not go with Rated within: clear one of the two rules.</string>
     <string name="library_smart_delete_text">The smart list “%1$s” will be removed. No works are deleted.</string>
     <string name="library_smart_tile_subtitle">Smart list · %1$s</string>
     <string name="library_smart_rules_line">Rules · %1$s</string>
-    <string name="library_smart_source_line">Source · %1$s</string>
-    <string name="library_smart_source_wide">Every work in the catalog and your library, de-duplicated</string>
-    <string name="library_smart_source_rules">Works that match every rule</string>
     <string name="library_smart_hide_item">Hide from this list</string>
     <string name="library_smart_restore_hidden">Restore hidden (%1$s)</string>
     <string name="library_smart_hide_selected">Hide selected (%1$d)</string>
@@ -462,7 +457,6 @@
     <string name="library_smart_all_hidden_title">All results are hidden</string>
     <string name="library_smart_all_hidden_desc">You hid every row the rules match. Restore them to bring the list back.</string>
     <string name="library_smart_restore_all">Restore all</string>
-    <string name="library_list_separator">", "</string>
 
     <!-- Pinned lists -->
     <string name="library_pinned_view_rows">Show rows</string>
@@ -542,6 +536,29 @@
     <string name="smart_list_name_my_rating">My rating ≥ %1$s</string>
 
     <string name="smart_list_name_anime">Anime</string>
+    <string name="library_smart_section_templates">Start from a template</string>
+    <string name="library_smart_template_movies">Unwatched movies</string>
+    <string name="library_smart_template_best">Best unwatched</string>
+    <string name="library_smart_template_watchlist">Watchlist, unwatched</string>
+    <string name="library_smart_template_recent">Added within 30 days</string>
+    <string name="library_smart_template_liked">Liked</string>
+    <string name="library_smart_template_episodes">Unwatched episodes</string>
+    <string name="library_smart_template_anime">Anime</string>
+    <string name="library_smart_watch_state">Watching</string>
+    <string name="library_smart_watchlist_section">Watchlist</string>
+    <string name="library_smart_in_watchlist">On the watchlist</string>
+    <string name="library_smart_not_in_watchlist">Not on the watchlist</string>
+    <string name="library_smart_liked_section">Liked</string>
+    <string name="library_smart_not_liked">Not liked</string>
+    <string name="library_smart_review_section">Review</string>
+    <string name="library_smart_unreviewed">No review</string>
+    <string name="library_smart_section_show_season">Show and season</string>
+    <string name="library_smart_season">Season</string>
+    <string name="library_smart_season_error">Enter a season between 0 and 999.</string>
+    <string name="smart_list_name_not_watchlist">Not on my watchlist</string>
+    <string name="smart_list_name_not_liked">Not liked</string>
+    <string name="smart_list_name_unreviewed">No review</string>
+    <string name="smart_list_name_season">Season %1$s</string>
     <string name="library_smart_section_anime">Anime</string>
     <string name="library_smart_anime_only">Anime only</string>
     <string name="library_smart_anime_error">The anime rule does not apply to an episodes scope</string>

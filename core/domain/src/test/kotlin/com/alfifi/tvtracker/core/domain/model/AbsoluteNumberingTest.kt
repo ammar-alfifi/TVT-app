@@ -43,6 +43,46 @@ class AbsoluteNumberingTest {
     }
 
     @Test
+    fun `a normal series total is its regular seasons sum`() {
+        assertThat(seasons.regularEpisodeTotal()).isEqualTo(274)
+    }
+
+    @Test
+    fun `a mixed numbering space total uses the highest spine number`() {
+        val mixed = listOf(
+            SeasonSummary(
+                seasonNumber = 1,
+                name = null,
+                overview = null,
+                posterPath = null,
+                airDate = null,
+                episodeCount = 1180,
+                numbers = (1..1180).toList(),
+            ),
+            SeasonSummary(
+                seasonNumber = 2,
+                name = null,
+                overview = null,
+                posterPath = null,
+                airDate = null,
+                episodeCount = 16,
+                numbers = (62..77).toList(),
+            ),
+            SeasonSummary(
+                seasonNumber = 23,
+                name = null,
+                overview = null,
+                posterPath = null,
+                airDate = null,
+                episodeCount = 25,
+                numbers = (1156..1180).toList(),
+            ),
+        )
+
+        assertThat(mixed.regularEpisodeTotal()).isEqualTo(1180)
+    }
+
+    @Test
     fun `mixed numbering spaces never manufacture an absolute`() {
         // One Piece shape: season 1 sealed with IMDb's absolute 1..1180, season 23 listed
         // by TMDB from 1156. Summing sizes would print «#2275» for S23E1156; instead the

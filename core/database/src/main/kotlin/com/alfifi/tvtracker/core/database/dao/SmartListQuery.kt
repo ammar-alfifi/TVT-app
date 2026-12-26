@@ -2,9 +2,9 @@ package com.alfifi.tvtracker.core.database.dao
 
 import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteQuery
-import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 import java.time.Instant
 import java.time.ZoneId
 
@@ -133,7 +133,7 @@ object SmartListQuery {
         ${ownRow(listId, "secondaryImagePath", WORK_KEY)} AS secondaryImagePath,
         ${ownRow(listId, "secondaryImageSource", WORK_KEY)} AS secondaryImageSource,
         COALESCE(${ownRow(listId, "watchedDate", WORK_KEY)}, um.watchedAt) AS watchedDate,
-        um.ratedAt AS ratedAt,
+        COALESCE(${ownRow(listId, "ratedAt", WORK_KEY)}, um.ratedAt) AS ratedAt,
         COALESCE(${ownRow(listId, "addedAt", WORK_KEY)}, um.createdAt, 0) AS addedAt,
         m.genreIds AS genreIds, m.overview AS overview, um.runtimeMinutes AS runtimeMinutes,
         COALESCE(m.isAdult, 0) AS isAdult,
@@ -179,7 +179,7 @@ object SmartListQuery {
         ${ownRow(listId, "secondaryImagePath", EPISODE_KEY)} AS secondaryImagePath,
         ${ownRow(listId, "secondaryImageSource", EPISODE_KEY)} AS secondaryImageSource,
         COALESCE(${ownRow(listId, "watchedDate", EPISODE_KEY)}, e.watchedAt) AS watchedDate,
-        e.ratedAt AS ratedAt,
+        COALESCE(${ownRow(listId, "ratedAt", EPISODE_KEY)}, e.ratedAt) AS ratedAt,
         0 AS addedAt,
         -- The show's synopsis is not the episode's: the row stays silent and the shared snapshot
         -- fills the episode's own summary and runtime (ع8).
@@ -271,12 +271,18 @@ object SmartListQuery {
         val yearTo: Int? = null,
         val minImdb: Double? = null,
         val minMyRating: Double? = null,
-        val personalStatus: SmartListPersonalStatus = SmartListPersonalStatus.ANY,
+        /** «المشاهدة»: unconstrained, unwatched, watched or «أتابعها الآن». */
+        val watchState: SmartListWatchState = SmartListWatchState.ANY,
+        /** «قائمة الانتظار»: true/false/null; works and series only. */
+        val inWatchlist: Boolean? = null,
+        /** «أعجبني»: true/false/null. */
+        val liked: Boolean? = null,
+        /** «المراجعة»: true = has a review, false = no review, null = unconstrained. */
+        val reviewed: Boolean? = null,
         /** TMDB genre ids, matched as "any of"; empty means "any genre". */
         val genreIds: List<Int> = emptyList(),
         val maxMyRating: Double? = null,
         val unratedOnly: Boolean = false,
-        val reviewedOnly: Boolean = false,
         val watchedWithinDays: Int? = null,
         val addedWithinDays: Int? = null,
         val ratedWithinDays: Int? = null,
@@ -286,6 +292,8 @@ object SmartListQuery {
         val memberOfListId: Long? = null,
         /** One show's episodes; an episode scope only. */
         val showId: Long? = null,
+        /** One season's episodes; an episode scope only. */
+        val seasonNumber: Int? = null,
         /** «أنمي فقط»: Japanese anime over the stored raw origin. */
         val animeOnly: Boolean = false,
         /** The instant the «خلال … يوم» windows are measured back from; the caller owns the clock. */
@@ -353,8 +361,14 @@ object SmartListQuery {
 
     private fun pieceFor(params: Params): Piece {
         val episodes = params.scope == SmartListScope.EPISODES
-        if (episodes && params.minImdb != null) {
-            throw IllegalArgumentException("An episode scope cannot carry an IMDb rule")
+        require(!(episodes && params.minImdb != null)) {
+            "An episode scope cannot carry an IMDb rule"
+        }
+        require(!(episodes && params.inWatchlist != null)) {
+            "An episode scope cannot carry a watchlist rule"
+        }
+        require(!(!episodes && params.seasonNumber != null)) {
+            "A season rule belongs to an episode scope"
         }
         // The list id is inlined as a number, never bound: it appears inside correlated subqueries
         // (columns, order, conditions), and adding a parameter per appearance would renumber every
@@ -419,9 +433,18 @@ object SmartListQuery {
         membershipRules(params, episodes, conditions, args)
         personalRules(params, episodes, listId, conditions, args)
         if (episodes) {
-            episodeStatus(params.personalStatus, listId)?.let(conditions::add)
+            episodeWatchState(params.watchState)?.let(conditions::add)
         } else {
-            workStatus(params.personalStatus, listId)?.let(conditions::add)
+            workWatchState(params.watchState)?.let(conditions::add)
+        }
+        if (!episodes) {
+            params.inWatchlist?.let { inWatchlist ->
+                conditions += "COALESCE(um.isInWatchlist, 0) = ${if (inWatchlist) 1 else 0}"
+            }
+        }
+        params.liked?.let { liked ->
+            val expression = if (episodes) episodeLiked(listId) else workLiked(listId)
+            conditions += "$expression = ${if (liked) 1 else 0}"
         }
         params.excludedListId?.let { listId ->
             conditions += "NOT EXISTS (SELECT 1 FROM smart_list_exclusions x " +
@@ -467,6 +490,11 @@ object SmartListQuery {
             require(episodes) { "A show rule belongs to an episode scope" }
             conditions += "e.showId = ?"
             args += it
+        }
+        params.seasonNumber?.let {
+            require(episodes) { "A season rule belongs to an episode scope" }
+            conditions += "e.season = ?"
+            args += it.toLong()
         }
         libraryMembership(params.inLibrary, episodes, conditions)
         params.memberOfListId?.let { listId ->
@@ -526,10 +554,10 @@ object SmartListQuery {
             args += it
         }
         if (params.unratedOnly) conditions += "$myRating IS NULL"
-        if (params.reviewedOnly) {
+        params.reviewed?.let { hasReview ->
             // The same expression the row draws: a note written on this list's card counts.
             val review = if (episodes) episodeReview(listId) else workReview(listId)
-            conditions += "$review IS NOT NULL"
+            conditions += if (hasReview) "$review IS NOT NULL" else "$review IS NULL"
         }
         windowRules(params, episodes, listId, conditions, args)
     }
@@ -578,7 +606,13 @@ object SmartListQuery {
             args += windowStartMillis(params.nowMillis, days)
         }
         params.ratedWithinDays?.let { days ->
-            val ratedAt = if (episodes) "e.ratedAt" else "um.ratedAt"
+            // The score written on this list's own row counts for its own window, exactly as the
+            // watched/added windows and the row's precedence already do (D-J: no other list).
+            val ratedAt = if (episodes) {
+                "COALESCE(${ownRow(listId, "ratedAt", EPISODE_KEY)}, e.ratedAt)"
+            } else {
+                "COALESCE(${ownRow(listId, "ratedAt", WORK_KEY)}, um.ratedAt)"
+            }
             conditions += "$ratedAt IS NOT NULL AND $ratedAt >= ?"
             args += windowStartMillis(params.nowMillis, days)
         }
@@ -593,34 +627,30 @@ object SmartListQuery {
         }
     }
 
-    private fun workStatus(status: SmartListPersonalStatus, listId: Long?): String? = when (status) {
-        SmartListPersonalStatus.ANY -> null
-        SmartListPersonalStatus.UNWATCHED ->
+    private fun workWatchState(status: SmartListWatchState): String? = when (status) {
+        SmartListWatchState.ANY -> null
+        SmartListWatchState.UNWATCHED ->
             "NOT $WATCHED_EPISODE AND COALESCE(um.isWatched, 0) = 0"
 
-        SmartListPersonalStatus.WATCHED ->
+        SmartListWatchState.WATCHED ->
             "(um.isWatched = 1 OR $WATCHED_EPISODE)"
 
         // «أتابعها الآن»: an episode of it was watched and the show itself is not finished. A film
         // has no episodes, so the first half is false and it can never appear in this list.
-        SmartListPersonalStatus.IN_PROGRESS ->
+        SmartListWatchState.IN_PROGRESS ->
             "$WATCHED_EPISODE AND COALESCE(um.isWatched, 0) = 0"
-
-        SmartListPersonalStatus.WATCHLIST -> "COALESCE(um.isInWatchlist, 0) = 1"
-        // The like of this list's own row is the one the card shows, so it is the one the rule reads.
-        SmartListPersonalStatus.LIKED -> "${workLiked(listId)} = 1"
     }
 
-    private fun episodeStatus(status: SmartListPersonalStatus, listId: Long?): String? = when (status) {
-        SmartListPersonalStatus.ANY -> null
-        SmartListPersonalStatus.UNWATCHED -> "e.isWatched = 0"
-        SmartListPersonalStatus.WATCHED -> "e.isWatched = 1"
+    private fun episodeWatchState(status: SmartListWatchState): String? = when (status) {
+        SmartListWatchState.ANY -> null
+        SmartListWatchState.UNWATCHED -> "e.isWatched = 0"
+        SmartListWatchState.WATCHED -> "e.isWatched = 1"
         // «أتابعها الآن» is a fact of the show, not of its episode rows; the domain refuses it here.
-        SmartListPersonalStatus.IN_PROGRESS -> "1 = 0"
-        // There is no per-episode watchlist row; the editor never offers the choice.
-        SmartListPersonalStatus.WATCHLIST -> "1 = 0"
-        SmartListPersonalStatus.LIKED -> "${episodeLiked(listId)} = 1"
+        SmartListWatchState.IN_PROGRESS -> "1 = 0"
     }
+
+    // The like of a work is rendered by [workLiked] (a list row first, the library second); the
+    // episode's by [episodeLiked], so both the row and the rule read one expression.
 
     /** A total order with an identity tie-break: no row moves or repeats between pages. */
     private fun order(params: Params, episodes: Boolean, listId: Long?): String {
@@ -643,7 +673,8 @@ object SmartListQuery {
             SmartListSort.ADDED -> if (episodes) {
                 "COALESCE(e.watchedAt, 0) DESC"
             } else {
-                "COALESCE(um.createdAt, 0) DESC"
+                // The displayed date prefers this list's own row, so the order must read it too.
+                "COALESCE(${ownRow(listId, "addedAt", WORK_KEY)}, um.createdAt, 0) DESC"
             }
             SmartListSort.RATING -> {
                 val rating = if (episodes) episodeRating(listId) else workMyRating(listId)

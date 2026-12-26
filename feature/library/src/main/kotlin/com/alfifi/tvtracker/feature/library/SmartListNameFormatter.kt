@@ -59,13 +59,15 @@ class AndroidSmartListNameFormatter @Inject constructor(
      * Years reach the resources as text, not `%d`: an Arabic locale formats `%d` with Arabic-Indic
      * digits, but `docs/TERMS.md` requires Western digits in every user-facing number.
      */
-    @Suppress("CyclomaticComplexMethod") // one branch per language-free part.
+    @Suppress("CyclomaticComplexMethod", "LongMethod") // one branch per language-free part.
     private fun partText(part: SmartListNamePart, source: SmartListNameSource): String = when (part) {
         SmartListNamePart.Everything -> context.getString(R.string.smart_list_name_everything)
         SmartListNamePart.Unwatched -> context.getString(R.string.smart_list_name_unwatched)
         SmartListNamePart.Watched -> context.getString(R.string.smart_list_name_watched)
         SmartListNamePart.Watchlist -> context.getString(R.string.smart_list_name_watchlist)
+        SmartListNamePart.NotWatchlist -> context.getString(R.string.smart_list_name_not_watchlist)
         SmartListNamePart.Liked -> context.getString(R.string.smart_list_name_liked)
+        SmartListNamePart.NotLiked -> context.getString(R.string.smart_list_name_not_liked)
         SmartListNamePart.InProgress -> context.getString(R.string.smart_list_name_in_progress)
         SmartListNamePart.InLibrary -> context.getString(R.string.smart_list_name_in_library)
         SmartListNamePart.NotInLibrary -> context.getString(R.string.smart_list_name_not_in_library)
@@ -78,6 +80,8 @@ class AndroidSmartListNameFormatter @Inject constructor(
         is SmartListNamePart.OneShow -> source.showTitles[part.showId]?.let { title ->
             context.getString(R.string.smart_list_name_one_show, title)
         } ?: context.getString(R.string.smart_list_name_one_show_unknown)
+        is SmartListNamePart.Season ->
+            context.getString(R.string.smart_list_name_season, part.number.toString())
         SmartListNamePart.Movies -> context.getString(R.string.smart_list_name_movies)
         SmartListNamePart.Series -> context.getString(R.string.smart_list_name_series)
         SmartListNamePart.Episodes -> context.getString(R.string.smart_list_name_episodes)
@@ -118,6 +122,7 @@ class AndroidSmartListNameFormatter @Inject constructor(
 
         SmartListNamePart.Unrated -> context.getString(R.string.smart_list_name_unrated)
         SmartListNamePart.Reviewed -> context.getString(R.string.smart_list_name_reviewed)
+        SmartListNamePart.Unreviewed -> context.getString(R.string.smart_list_name_unreviewed)
 
         is SmartListNamePart.WatchedWithin ->
             context.getString(R.string.smart_list_name_watched_within, part.days.toString())

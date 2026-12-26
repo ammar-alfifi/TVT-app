@@ -3,8 +3,8 @@ package com.alfifi.tvtracker.core.data.mapper
 import com.alfifi.tvtracker.core.domain.model.SMART_LIST_SCHEMA_VERSION
 import com.alfifi.tvtracker.core.domain.model.SmartListConditions
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
-import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -19,7 +19,7 @@ class SmartListDefinitionCodecTest {
                 yearFrom = 2000,
                 yearTo = 2016,
                 minMyRating = 7.5,
-                personalStatus = SmartListPersonalStatus.WATCHED,
+                watchState = SmartListWatchState.WATCHED,
             ),
         )
         val raw = SmartListDefinitionCodec.encode(definition)
@@ -56,6 +56,14 @@ class SmartListDefinitionCodecTest {
         assertThat(definition).isNotNull()
         assertThat(definition!!.isValid).isTrue()
         assertThat(definition.conditions.contradictions()).isNotEmpty()
+
+        // The ceiling twin reads too: it is an editor contradiction, not an unreadable payload.
+        val withCeiling =
+            """{"schemaVersion":2,"scope":"movies","conditions":{"unratedOnly":true,"maxMyRating":6.0}}"""
+        val ceiling = SmartListDefinitionCodec.decode(withCeiling)
+        assertThat(ceiling).isNotNull()
+        assertThat(ceiling!!.isValid).isTrue()
+        assertThat(ceiling.conditions.contradictions()).isNotEmpty()
     }
 
     @Test
@@ -96,7 +104,7 @@ class SmartListDefinitionCodecTest {
         assertThat(decoded?.schemaVersion).isEqualTo(SMART_LIST_SCHEMA_VERSION)
         assertThat(decoded?.conditions?.genreIds).containsExactly(10759)
         assertThat(decoded?.conditions?.minImdbRating).isEqualTo(7.0)
-        assertThat(decoded?.conditions?.personalStatus).isEqualTo(SmartListPersonalStatus.WATCHED)
+        assertThat(decoded?.conditions?.watchState).isEqualTo(SmartListWatchState.WATCHED)
         assertThat(decoded?.conditions?.addedWithinDays).isEqualTo(30)
         // The upgrade is a read: the list gives the same rows it gave before.
         assertThat(decoded?.isValid).isTrue()
@@ -113,7 +121,7 @@ class SmartListDefinitionCodecTest {
                 inLibrary = true,
                 memberOfListId = 12L,
                 ratedWithinDays = 30,
-                personalStatus = SmartListPersonalStatus.IN_PROGRESS,
+                watchState = SmartListWatchState.IN_PROGRESS,
             ),
         )
 
@@ -124,7 +132,7 @@ class SmartListDefinitionCodecTest {
         assertThat(raw).contains("\"memberOfListId\":12")
         assertThat(raw).contains("\"inLibrary\":true")
         assertThat(raw).contains("\"ratedWithinDays\":30")
-        assertThat(raw).contains("\"personalStatus\":\"in_progress\"")
+        assertThat(raw).contains("\"watchState\":\"in_progress\"")
         assertThat(SmartListDefinitionCodec.decode(raw)).isEqualTo(definition)
     }
 
@@ -180,7 +188,7 @@ class SmartListDefinitionCodecTest {
                 yearFrom = 2000,
                 yearTo = 2016,
                 minImdbRating = 8.0,
-                personalStatus = SmartListPersonalStatus.UNWATCHED,
+                watchState = SmartListWatchState.UNWATCHED,
             ),
         )
         // «any genre» is exactly what the v1 list meant, so its results do not change.
@@ -196,7 +204,8 @@ class SmartListDefinitionCodecTest {
 
         val decoded = SmartListDefinitionCodec.decode(migrated)
 
-        assertThat(decoded?.conditions?.personalStatus).isEqualTo(SmartListPersonalStatus.WATCHLIST)
+        assertThat(decoded?.conditions?.inWatchlist).isTrue()
+        assertThat(decoded?.conditions?.watchState).isEqualTo(SmartListWatchState.ANY)
         assertThat(decoded?.isValid).isTrue()
     }
 
@@ -206,7 +215,7 @@ class SmartListDefinitionCodecTest {
             scope = SmartListScope.SERIES,
             conditions = SmartListConditions(
                 maxMyRating = 6.5,
-                reviewedOnly = true,
+                reviewed = true,
                 watchedWithinDays = 30,
                 addedWithinDays = 7,
             ),
@@ -224,5 +233,45 @@ class SmartListDefinitionCodecTest {
         assertThat(
             SmartListDefinitionCodec.decode(SmartListDefinitionCodec.encode(unrated)),
         ).isEqualTo(unrated)
+    }
+
+    @Test
+    fun `the version 5 dimensions round-trip and older statuses upgrade into them`() {
+        val definition = SmartListDefinition(
+            scope = SmartListScope.SERIES,
+            conditions = SmartListConditions(
+                watchState = SmartListWatchState.UNWATCHED,
+                inWatchlist = true,
+                liked = false,
+                reviewed = false,
+                seasonNumber = null,
+            ),
+        )
+        val raw = SmartListDefinitionCodec.encode(definition)
+        assertThat(raw).contains("\"watchState\":\"unwatched\"")
+        assertThat(raw).contains("\"inWatchlist\":true")
+        assertThat(raw).contains("\"liked\":false")
+        assertThat(raw).contains("\"reviewed\":false")
+        assertThat(SmartListDefinitionCodec.decode(raw)).isEqualTo(definition)
+
+        // A v4 payload that only knew the single status and «لها مراجعة» reads as the same rules.
+        val v4 = """{"schemaVersion":4,"scope":"movies","conditions":{""" +
+            """"personalStatus":"liked","reviewedOnly":true,"animeOnly":false}}"""
+        val upgraded = SmartListDefinitionCodec.decode(v4)
+        assertThat(upgraded).isNotNull()
+        assertThat(upgraded!!.conditions.watchState).isEqualTo(SmartListWatchState.ANY)
+        assertThat(upgraded.conditions.liked).isTrue()
+        assertThat(upgraded.conditions.reviewed).isTrue()
+        assertThat(upgraded.conditions.inWatchlist).isNull()
+
+        // An episode season round-trips; a works season is refused by the domain on read.
+        val episodeSeason = SmartListDefinition(
+            scope = SmartListScope.EPISODES,
+            conditions = SmartListConditions(seasonNumber = 2, showId = 5L),
+        )
+        assertThat(SmartListDefinitionCodec.decode(SmartListDefinitionCodec.encode(episodeSeason)))
+            .isEqualTo(episodeSeason)
+        val invalidSeason = """{"schemaVersion":5,"scope":"works","conditions":{"seasonNumber":2}}"""
+        assertThat(SmartListDefinitionCodec.decode(invalidSeason)).isNull()
     }
 }

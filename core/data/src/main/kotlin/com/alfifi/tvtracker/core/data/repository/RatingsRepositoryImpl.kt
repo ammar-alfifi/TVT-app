@@ -250,12 +250,6 @@ class RatingsRepositoryImpl @Inject constructor(
             .getOrDefault(emptyList())
             .toRatingMap()
 
-    /** Enrichment is fire-and-forget from the paging/library layers. */
-    override fun enrichBrowseInBackground(label: String, items: List<MediaSummary>) {
-        if (items.isEmpty()) return
-        scope.launch { enrichBrowse(label, items) }
-    }
-
     override fun enrichLibraryInBackground(entries: List<LibraryEntry>) {
         if (entries.isEmpty()) return
         scope.launch { enrichLibrary(entries) }

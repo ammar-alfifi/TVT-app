@@ -8,6 +8,7 @@ import com.alfifi.tvtracker.core.data.mapper.SmartListDefinitionCodec
 import com.alfifi.tvtracker.core.data.mapper.toResultEntity
 import com.alfifi.tvtracker.core.database.TvDatabase
 import com.alfifi.tvtracker.core.database.dao.SmartListQuery
+import com.alfifi.tvtracker.core.database.entity.BrowseItemEntity
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListExclusionEntity
@@ -138,6 +139,35 @@ class SmartListSnapshotFreshnessTest {
 
         val page = awaitPlan(listId)
         assertEquals(listOf("movie:900001"), page.items.map { it.itemKey })
+    }
+
+    @Test
+    fun a_catalog_dao_replace_insert_is_visible_to_the_next_read() = runBlocking {
+        val listId = list(SmartListDefinition(scope = SmartListScope.MOVIES))
+        awaitPlan(listId)
+
+        // The real catalog path writes through Room's INSERT OR REPLACE, whose conflict policy
+        // used to reset the revision trigger row instead of bumping it.
+        db.browseDao().insertAll(
+            listOf(
+                BrowseItemEntity(
+                    label = "smart|catalog-test",
+                    orderIndex = 1,
+                    mediaId = 900_002,
+                    mediaType = "movie",
+                    title = "وصل من الكتالوج",
+                    posterPath = null,
+                    backdropPath = null,
+                    overview = null,
+                    releaseDate = null,
+                    isAdult = false,
+                    fetchedAt = 2,
+                ),
+            ),
+        )
+
+        val page = awaitPlan(listId)
+        assertEquals(listOf("movie:900002"), page.items.map { it.itemKey })
     }
 
     @Test
@@ -475,17 +505,21 @@ class SmartListSnapshotFreshnessTest {
                     yearTo = definition.conditions.yearTo,
                     minImdb = definition.conditions.minImdbRating,
                     minMyRating = definition.conditions.minMyRating,
-                    personalStatus = definition.conditions.personalStatus,
+                    watchState = definition.conditions.watchState,
+                    inWatchlist = definition.conditions.inWatchlist,
+                    liked = definition.conditions.liked,
+                    reviewed = definition.conditions.reviewed,
                     genreIds = definition.conditions.genreIds.sorted(),
                     maxMyRating = definition.conditions.maxMyRating,
                     unratedOnly = definition.conditions.unratedOnly,
-                    reviewedOnly = definition.conditions.reviewedOnly,
                     watchedWithinDays = definition.conditions.watchedWithinDays,
                     addedWithinDays = definition.conditions.addedWithinDays,
                     ratedWithinDays = definition.conditions.ratedWithinDays,
                     inLibrary = definition.conditions.inLibrary,
                     memberOfListId = definition.conditions.memberOfListId,
                     showId = definition.conditions.showId,
+                    seasonNumber = definition.conditions.seasonNumber,
+                    animeOnly = definition.conditions.animeOnly,
                     nowMillis = System.currentTimeMillis(),
                     hideAdult = filter.hideAdult.value,
                     excludedListId = listId,

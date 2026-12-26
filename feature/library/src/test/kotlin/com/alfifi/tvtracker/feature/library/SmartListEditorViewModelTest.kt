@@ -13,9 +13,9 @@ import com.alfifi.tvtracker.core.domain.model.SmartListConditions
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListField
 import com.alfifi.tvtracker.core.domain.model.SmartListNamePart
-import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.core.testing.rule.TestDispatcherRule
@@ -71,7 +71,7 @@ class SmartListEditorViewModelTest {
         val viewModel = viewModel()
         viewModel.load(null)
         viewModel.onNumberChange(SmartRuleField.MIN_IMDB, "8")
-        viewModel.onStatusSelect(SmartListPersonalStatus.WATCHLIST)
+        viewModel.onWatchlistSelect(true)
         advanceUntilIdle()
 
         viewModel.onScopeSelect(SmartListScope.EPISODES)
@@ -79,7 +79,8 @@ class SmartListEditorViewModelTest {
 
         val state = viewModel.uiState.value
         assertThat(state.minImdb).isEmpty()
-        assertThat(state.status).isEqualTo(SmartListPersonalStatus.ANY)
+        assertThat(state.inWatchlist).isNull()
+        assertThat(state.definition.conditions.inWatchlist).isNull()
         assertThat(state.definition.conditions.minImdbRating).isNull()
         assertThat(state.definition.scope).isEqualTo(SmartListScope.EPISODES)
         assertThat(state.definition.isValid).isTrue()
@@ -351,19 +352,76 @@ class SmartListEditorViewModelTest {
     }
 
     @Test
+    fun `a saved rated-within rule survives reopening the editor`() = runTest(testDispatcher) {
+        val saved = SmartListDefinition(
+            scope = SmartListScope.MOVIES,
+            conditions = SmartListConditions(ratedWithinDays = 30),
+        )
+        smartLists.kinds.value = mapOf(5L to CustomListKind.Smart(saved))
+        val viewModel = viewModel()
+
+        viewModel.load(5L)
+        advanceUntilIdle()
+
+        // The form must copy the rule back into its number box, or saving would silently drop it.
+        assertThat(viewModel.uiState.value.ratedWithin).isEqualTo("30")
+        assertThat(viewModel.uiState.value.definition.conditions.ratedWithinDays).isEqualTo(30)
+
+        viewModel.onNameChange("تقييماتي الأخيرة")
+        viewModel.onSave()
+        advanceUntilIdle()
+        assertThat(smartLists.updated.single().second.conditions.ratedWithinDays).isEqualTo(30)
+    }
+
+    @Test
+    fun `unrated with a rated-within window is refused at the window field`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.load(null)
+        viewModel.onUnratedOnlyChange()
+        viewModel.onNumberChange(SmartRuleField.RATED_WITHIN, "30")
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.fieldErrors[SmartListField.RATED_WITHIN])
+            .isEqualTo(R.string.library_smart_rated_within_unrated_conflict)
+        assertThat(state.canSave).isFalse()
+        // Nothing was cleared to make the form saveable (D-E).
+        assertThat(state.ratedWithin).isEqualTo("30")
+        assertThat(state.unrated).isTrue()
+    }
+
+    @Test
+    fun `not in my library with a rated-within window is refused at both fields`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            viewModel.load(null)
+            viewModel.onScopeSelect(SmartListScope.MOVIES)
+            viewModel.onLibraryMembershipSelect(false)
+            viewModel.onNumberChange(SmartRuleField.RATED_WITHIN, "30")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertThat(state.fieldErrors[SmartListField.LIBRARY_MEMBERSHIP])
+                .isEqualTo(R.string.library_smart_library_conflict)
+            assertThat(state.fieldErrors[SmartListField.RATED_WITHIN])
+                .isEqualTo(R.string.library_smart_library_conflict)
+            assertThat(state.canSave).isFalse()
+        }
+
+    @Test
     fun `watching now is offered only where it can be honoured`() = runTest(testDispatcher) {
         val viewModel = viewModel()
         viewModel.load(null)
         viewModel.onScopeSelect(SmartListScope.SERIES)
-        viewModel.onStatusSelect(SmartListPersonalStatus.IN_PROGRESS)
+        viewModel.onWatchStateSelect(SmartListWatchState.IN_PROGRESS)
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.canSave).isTrue()
 
         // A film scope keeps no «أتابعها الآن»: the rule leaves with the kind.
         viewModel.onScopeSelect(SmartListScope.MOVIES)
         advanceUntilIdle()
-        assertThat(viewModel.uiState.value.definition.conditions.personalStatus)
-            .isEqualTo(SmartListPersonalStatus.ANY)
+        assertThat(viewModel.uiState.value.definition.conditions.watchState)
+            .isEqualTo(SmartListWatchState.ANY)
     }
 
     @Test
@@ -439,7 +497,7 @@ class SmartListEditorViewModelTest {
             viewModel.onNumberChange(SmartRuleField.WATCHED_WITHIN, "٣٠")
             viewModel.onNumberChange(SmartRuleField.ADDED_WITHIN, "7")
             viewModel.onUnratedOnlyChange()
-            viewModel.onReviewedOnlyChange()
+            viewModel.onReviewSelect(true)
             advanceUntilIdle()
 
             val conditions = viewModel.uiState.value.definition.conditions
@@ -449,7 +507,7 @@ class SmartListEditorViewModelTest {
             // No bound was typed, so the chip contradicts nothing here.
             assertThat(conditions.unratedOnly).isTrue()
             assertThat(conditions.maxMyRating).isNull()
-            assertThat(conditions.reviewedOnly).isTrue()
+            assertThat(conditions.reviewed).isTrue()
             assertThat(viewModel.uiState.value.canSave).isTrue()
 
             viewModel.onSave()
@@ -499,14 +557,14 @@ class SmartListEditorViewModelTest {
         viewModel.load(null)
 
         viewModel.onNumberChange(SmartRuleField.WATCHED_WITHIN, "30")
-        viewModel.onStatusSelect(SmartListPersonalStatus.UNWATCHED)
+        viewModel.onWatchStateSelect(SmartListWatchState.UNWATCHED)
         advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.statusConflict).isTrue()
         assertThat(viewModel.uiState.value.canSave).isFalse()
         // Nothing was erased to make the form saveable.
         assertThat(viewModel.uiState.value.watchedWithin).isEqualTo("30")
-        assertThat(viewModel.uiState.value.status).isEqualTo(SmartListPersonalStatus.UNWATCHED)
+        assertThat(viewModel.uiState.value.watchState).isEqualTo(SmartListWatchState.UNWATCHED)
     }
 
     @Test
@@ -518,6 +576,133 @@ class SmartListEditorViewModelTest {
         advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.fieldErrors).containsKey(SmartListField.WATCHED_WITHIN)
+        assertThat(viewModel.uiState.value.canSave).isFalse()
+    }
+
+    @Test
+    fun `watchlist like review and watch state reach one definition and stay independent`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            viewModel.load(null)
+            viewModel.onScopeSelect(SmartListScope.SERIES)
+            viewModel.onWatchStateSelect(SmartListWatchState.UNWATCHED)
+            viewModel.onWatchlistSelect(true)
+            viewModel.onLikedSelect(false)
+            viewModel.onReviewSelect(false)
+            advanceUntilIdle()
+
+            val conditions = viewModel.uiState.value.definition.conditions
+            assertThat(conditions.watchState).isEqualTo(SmartListWatchState.UNWATCHED)
+            assertThat(conditions.inWatchlist).isTrue()
+            assertThat(conditions.liked).isFalse()
+            assertThat(conditions.reviewed).isFalse()
+            assertThat(viewModel.uiState.value.canSave).isTrue()
+
+            viewModel.onSave()
+            advanceUntilIdle()
+            val saved = smartLists.created.single().third.conditions
+            assertThat(saved.inWatchlist).isTrue()
+            assertThat(saved.liked).isFalse()
+            assertThat(saved.reviewed).isFalse()
+
+            // A second tap on the chosen chip clears only that dimension.
+            viewModel.onLikedSelect(false)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.definition.conditions.liked).isNull()
+        }
+
+    @Test
+    fun `a template fills a new list and then disappears from the untouched form`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            viewModel.load(null)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.showTemplates).isTrue()
+
+            viewModel.onTemplateSelect(SmartListTemplate.WATCHLIST_UNWATCHED)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertThat(state.showTemplates).isFalse()
+            assertThat(state.scope).isEqualTo(SmartListScope.WORKS)
+            assertThat(state.watchState).isEqualTo(SmartListWatchState.UNWATCHED)
+            assertThat(state.inWatchlist).isTrue()
+            assertThat(state.nameEdited).isFalse()
+            assertThat(state.name).isNotEqualTo("كل الأعمال")
+            assertThat(state.definition.isValid).isTrue()
+        }
+
+    @Test
+    fun `a season rule belongs to episodes and leaves with the scope`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.load(null)
+        viewModel.onScopeSelect(SmartListScope.EPISODES)
+        viewModel.onNumberChange(SmartRuleField.SEASON, "٢")
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.definition.conditions.seasonNumber).isEqualTo(2)
+        assertThat(state.fieldErrors).isEmpty()
+        assertThat(state.canSave).isTrue()
+
+        viewModel.onSave()
+        advanceUntilIdle()
+        assertThat(smartLists.created.single().third.conditions.seasonNumber).isEqualTo(2)
+
+        viewModel.onScopeSelect(SmartListScope.SERIES)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.seasonNumber).isEmpty()
+        assertThat(viewModel.uiState.value.definition.conditions.seasonNumber).isNull()
+    }
+
+    @Test
+    fun `an integer box keeps only digits while a score box keeps one decimal separator`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            viewModel.load(null)
+
+            viewModel.onNumberChange(SmartRuleField.YEAR_FROM, "٢٠٢٠ سنة")
+            viewModel.onNumberChange(SmartRuleField.MIN_IMDB, "٨٫٥.٦")
+            advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.yearFrom).isEqualTo("2020")
+            assertThat(viewModel.uiState.value.minImdb).isEqualTo("8.56")
+        }
+
+    @Test
+    fun `not in my library conflicts at each library-dependent dimension`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            viewModel.load(null)
+            viewModel.onScopeSelect(SmartListScope.SERIES)
+            viewModel.onLibraryMembershipSelect(false)
+            viewModel.onWatchStateSelect(SmartListWatchState.WATCHED)
+            viewModel.onWatchlistSelect(true)
+            viewModel.onLikedSelect(true)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertThat(state.fieldErrors[SmartListField.LIBRARY_MEMBERSHIP])
+                .isEqualTo(R.string.library_smart_library_conflict)
+            assertThat(state.fieldErrors[SmartListField.WATCH_STATE])
+                .isEqualTo(R.string.library_smart_library_conflict)
+            assertThat(state.fieldErrors[SmartListField.WATCHLIST])
+                .isEqualTo(R.string.library_smart_library_conflict)
+            assertThat(state.fieldErrors[SmartListField.LIKED])
+                .isEqualTo(R.string.library_smart_library_conflict)
+            assertThat(state.canSave).isFalse()
+        }
+
+    @Test
+    fun `a season outside the range is refused at its field`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.load(null)
+        viewModel.onScopeSelect(SmartListScope.EPISODES)
+        viewModel.onNumberChange(SmartRuleField.SEASON, "1000")
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.fieldErrors[SmartListField.SEASON])
+            .isEqualTo(R.string.library_smart_season_error)
         assertThat(viewModel.uiState.value.canSave).isFalse()
     }
 }

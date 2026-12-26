@@ -9,7 +9,6 @@
     <string name="library_tab_count_desc">%1$s، %2$d</string>
 
     <!-- Screen-level actions -->
-    <string name="library_library_options">خيارات المكتبة</string>
     <string name="library_write_failed">تعذّر حفظ التغيير.</string>
 
     <!-- Loading / error / retry (shared by every library surface) -->
@@ -50,7 +49,6 @@
     <string name="library_rated_series_title">تقييمات المسلسلات</string>
     <string name="library_rated_episodes_title">تقييمات الحلقات</string>
     <string name="library_rated_hub_hint">اختر فئة لعرض تقييماتها.</string>
-    <string name="library_rated_hub_empty">لا تقييمات بعد. قيّم فيلماً أو مسلسلاً أو حلقة لتظهر هنا.</string>
     <plurals name="library_rated_films_count">
         <item quantity="zero">لا أفلام مقيّمة</item>
         <item quantity="one">فيلم واحد مقيّم</item>
@@ -418,7 +416,6 @@
     <string name="library_row_dated_watched">تمت المشاهدة في %1$s</string>
     <string name="library_row_dated_rated">قيّم في %1$s</string>
     <string name="library_row_rating_desc">تقييم IMDb %1$s</string>
-    <string name="library_list_types_badge">%1$s</string>
     <plurals name="library_items_removed_count">
         <item quantity="zero">لم يُحذف شيء.</item>
         <item quantity="one">حُذف عنصر واحد.</item>
@@ -487,7 +484,6 @@
     <string name="library_smart_status_conflict">«لم أشاهدها» لا تجتمع مع «شوهدت خلال»: امسح أحد الشرطين.</string>
     <string name="library_smart_section_status">الحالة</string>
     <string name="library_smart_status_in_progress">أتابعها الآن</string>
-    <string name="library_smart_section_show">المسلسل</string>
     <string name="library_smart_show_any">كل المسلسلات</string>
     <string name="library_smart_show_missing">المسلسل لم يبقَ في «أتابعها»؛ القاعدة تبقى وتطابق حلقاته.</string>
     <string name="library_smart_show_error">المسلسل لا يصلح لنطاق غير الحلقات.</string>
@@ -501,11 +497,8 @@
     <string name="library_smart_member_error">معرّف القائمة غير صالح.</string>
     <string name="library_smart_rated_within">قيّمتها خلال (يوم)</string>
     <string name="library_smart_status_error">هذه الحالة لا تصلح لهذا النطاق.</string>
-    <string name="library_smart_status_any">كل الأعمال</string>
     <string name="library_smart_status_unwatched">لم أشاهدها</string>
     <string name="library_smart_status_watched">شاهدتها</string>
-    <string name="library_smart_status_watchlist">في قائمة الانتظار</string>
-    <string name="library_smart_status_liked">في أعجبني</string>
     <string name="library_smart_save">حفظ القائمة</string>
     <string name="library_smart_save_failed">تعذّر حفظ القائمة الذكية.</string>
     <string name="library_smart_empty_title">لا شيء يطابق الشروط</string>
@@ -516,12 +509,14 @@
     <string name="library_smart_preview_count_zero">لا يطابق الآن أي عنصر من أعمال جهازك</string>
     <string name="library_smart_catalog_note">وتُجلب أعمال الكتالوج عند فتح القائمة.</string>
     <string name="library_smart_catalog_failed">تعذّر جلب أعمال الكتالوج. تُعرض أعمال جهازك.</string>
+    <string name="library_smart_catalog_more">جلب المزيد من الكتالوج</string>
+    <string name="library_smart_catalog_loading">جارٍ جلب أعمال الكتالوج</string>
+    <string name="library_smart_catalog_retry">إعادة المحاولة</string>
+    <string name="library_smart_library_conflict">«ليست في مكتبتي» لا تجتمع مع قاعدة تحتاج صف المكتبة: امسح أحد الشرطين.</string>
+    <string name="library_smart_rated_within_unrated_conflict">«غير مقيّم» لا يجتمع مع «قيّمتها خلال»: امسح أحد الشرطين.</string>
     <string name="library_smart_delete_text">ستُحذف القائمة الذكية «%1$s» نهائياً. لا تُحذف أي أعمال.</string>
     <string name="library_smart_tile_subtitle">قائمة ذكية · %1$s</string>
     <string name="library_smart_rules_line">القواعد · %1$s</string>
-    <string name="library_smart_source_line">المصدر · %1$s</string>
-    <string name="library_smart_source_wide">كل أعمال الكتالوج ومكتبتك، بلا تكرار</string>
-    <string name="library_smart_source_rules">الأعمال المطابقة لكل القواعد</string>
     <string name="library_smart_hide_item">إخفاء من القائمة</string>
     <string name="library_smart_restore_hidden">استعادة المخفي (%1$s)</string>
     <string name="library_smart_hide_selected">إخفاء المحدد (%1$d)</string>
@@ -531,7 +526,6 @@
     <string name="library_smart_all_hidden_title">كل النتائج مخفية</string>
     <string name="library_smart_all_hidden_desc">أخفيت كل ما تطابقه الشروط. أعِد المخفي لتعود القائمة.</string>
     <string name="library_smart_restore_all">استعادة الكل</string>
-    <string name="library_list_separator">"، "</string>
 
     <!-- Pinned lists -->
     <string name="library_pinned_view_rows">عرض صفوف</string>
@@ -598,6 +592,29 @@
     <string name="smart_list_name_my_rating">تقييمي ≥ %1$s</string>
 
     <string name="smart_list_name_anime">أنمي</string>
+    <string name="library_smart_section_templates">ابدأ من قالب</string>
+    <string name="library_smart_template_movies">أفلام لم أشاهدها</string>
+    <string name="library_smart_template_best">أفضل ما لم أشاهده</string>
+    <string name="library_smart_template_watchlist">قائمة الانتظار، لم أشاهدها</string>
+    <string name="library_smart_template_recent">أُضيفت خلال 30 يوماً</string>
+    <string name="library_smart_template_liked">أعجبني</string>
+    <string name="library_smart_template_episodes">حلقات لم أشاهدها</string>
+    <string name="library_smart_template_anime">أنمي</string>
+    <string name="library_smart_watch_state">المشاهدة</string>
+    <string name="library_smart_watchlist_section">قائمة الانتظار</string>
+    <string name="library_smart_in_watchlist">في قائمة الانتظار</string>
+    <string name="library_smart_not_in_watchlist">ليست في قائمة الانتظار</string>
+    <string name="library_smart_liked_section">أعجبني</string>
+    <string name="library_smart_not_liked">لم يعجبني</string>
+    <string name="library_smart_review_section">المراجعة</string>
+    <string name="library_smart_unreviewed">بلا مراجعة</string>
+    <string name="library_smart_section_show_season">المسلسل والموسم</string>
+    <string name="library_smart_season">الموسم</string>
+    <string name="library_smart_season_error">أدخل موسماً بين 0 و999.</string>
+    <string name="smart_list_name_not_watchlist">ليست في قائمة الانتظار</string>
+    <string name="smart_list_name_not_liked">لم يعجبني</string>
+    <string name="smart_list_name_unreviewed">بلا مراجعة</string>
+    <string name="smart_list_name_season">الموسم %1$s</string>
     <string name="library_smart_section_anime">الأنمي</string>
     <string name="library_smart_anime_only">أنمي فقط</string>
     <string name="library_smart_anime_error">قاعدة الأنمي لا تعمل في نطاق الحلقات</string>

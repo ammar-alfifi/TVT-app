@@ -5,6 +5,7 @@ import androidx.room.Query
 import androidx.room.Upsert
 import com.alfifi.tvtracker.core.database.entity.EpisodeNumberEntity
 import com.alfifi.tvtracker.core.database.entity.SeasonNumberingEntity
+import kotlinx.coroutines.flow.Flow
 
 /**
  * The season numbering spine: the episode numbers of a season and the seal that says where they
@@ -28,18 +29,19 @@ interface SeasonNumberingDao {
     )
     suspend fun seal(showId: Long, mediaType: String, season: Int): SeasonNumberingEntity?
 
+    /** The series' regular-season seals, observed so details counts update when one lands. */
+    @Query(
+        """
+        SELECT * FROM season_numbering
+        WHERE showId = :showId AND mediaType = :mediaType AND season >= 1
+        ORDER BY season ASC
+        """
+    )
+    fun observeSeals(showId: Long, mediaType: String): Flow<List<SeasonNumberingEntity>>
+
     /** Writes the season's seal; a season has exactly one, so a re-resolve replaces it. */
     @Upsert
     suspend fun upsertSeal(entity: SeasonNumberingEntity)
-
-    /** Drops the seal, so the next read re-resolves the season from scratch. */
-    @Query(
-        """
-        DELETE FROM season_numbering
-        WHERE showId = :showId AND mediaType = :mediaType AND season = :season
-        """
-    )
-    suspend fun deleteSeal(showId: Long, mediaType: String, season: Int)
 
     /** The season's spine, ascending — the numbers themselves, nothing else. */
     @Query(

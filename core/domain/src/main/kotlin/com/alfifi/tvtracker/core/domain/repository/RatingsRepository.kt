@@ -32,9 +32,6 @@ interface RatingsRepository {
     /** Resolve + persist IMDb ratings for the library rows the user is looking at. */
     suspend fun enrichLibrary(entries: List<LibraryEntry>)
 
-    /** Non-blocking variant for the paging layer: fire-and-forget enrichment. */
-    fun enrichBrowseInBackground(label: String, items: List<MediaSummary>)
-
     /** Non-blocking variant for the library screens. */
     fun enrichLibraryInBackground(entries: List<LibraryEntry>)
 

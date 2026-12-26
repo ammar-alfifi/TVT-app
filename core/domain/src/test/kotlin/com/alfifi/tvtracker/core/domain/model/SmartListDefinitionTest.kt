@@ -23,7 +23,7 @@ class SmartListDefinitionTest {
                 yearTo = 2016,
                 minImdbRating = 8.0,
                 minMyRating = 7.5,
-                personalStatus = SmartListPersonalStatus.UNWATCHED,
+                watchState = SmartListWatchState.UNWATCHED,
             ),
         )
         assertThat(definition.activeConditionCount).isEqualTo(5)
@@ -60,7 +60,7 @@ class SmartListDefinitionTest {
                 yearTo = 2000,
                 minImdbRating = 8.0,
                 minMyRating = Double.NaN,
-                personalStatus = SmartListPersonalStatus.WATCHLIST,
+                watchState = SmartListWatchState.IN_PROGRESS,
             ),
         )
         assertThat(bad.isValid).isFalse()
@@ -69,7 +69,7 @@ class SmartListDefinitionTest {
             SmartListField.YEAR_TO,
             SmartListField.MIN_IMDB,
             SmartListField.MIN_MY_RATING,
-            SmartListField.PERSONAL_STATUS,
+            SmartListField.WATCH_STATE,
         )
     }
 
@@ -85,19 +85,34 @@ class SmartListDefinitionTest {
 
         val watchedButUnwatched = SmartListConditions(
             watchedWithinDays = 30,
-            personalStatus = SmartListPersonalStatus.UNWATCHED,
+            watchState = SmartListWatchState.UNWATCHED,
         )
         assertThat(watchedButUnwatched.contradictions())
-            .containsExactly(SmartListField.WATCHED_WITHIN, SmartListField.PERSONAL_STATUS)
+            .containsExactly(SmartListField.WATCHED_WITHIN, SmartListField.WATCH_STATE)
+
+        // «غير مقيّم» and «قيّمتها خلال» are each other's negation too.
+        val unratedButRatedRecently = SmartListConditions(unratedOnly = true, ratedWithinDays = 30)
+        assertThat(unratedButRatedRecently.contradictions())
+            .containsExactly(SmartListField.RATED_WITHIN)
 
         // Rules that agree contradict nothing.
         val coherent = SmartListConditions(
             minMyRating = 6.0,
             maxMyRating = 9.0,
             watchedWithinDays = 30,
-            personalStatus = SmartListPersonalStatus.WATCHED,
+            watchState = SmartListWatchState.WATCHED,
         )
         assertThat(coherent.contradictions()).isEmpty()
+    }
+
+    @Test
+    fun `unrated with a ceiling is a contradiction, not an invalid field`() {
+        // An older saved payload with both must stay a readable smart list (D-E), never become
+        // «تحتاج إصلاح»; the editor blocks saving it through contradictions instead.
+        val conditions = SmartListConditions(unratedOnly = true, maxMyRating = 6.0)
+        assertThat(conditions.invalidFields(SmartListScope.MOVIES)).isEmpty()
+        assertThat(conditions.contradictions(SmartListScope.MOVIES))
+            .containsExactly(SmartListField.MIN_MY_RATING, SmartListField.MAX_MY_RATING)
     }
 
     @Test
@@ -204,7 +219,7 @@ class SmartListDefinitionTest {
     fun `the cheap rules are validated, counted and named`() {
         val conditions = SmartListConditions(
             maxMyRating = 6.5,
-            reviewedOnly = true,
+            reviewed = true,
             watchedWithinDays = 30,
         )
         val definition = SmartListDefinition(scope = SmartListScope.MOVIES, conditions = conditions)
@@ -224,13 +239,15 @@ class SmartListDefinitionTest {
             ).nameParts(),
         ).containsAtLeast(SmartListNamePart.Unrated, SmartListNamePart.AddedWithin(7))
 
-        // A ceiling and «غير مقيّم» cannot both hold: the form refuses the pair.
-        assertThat(
-            SmartListDefinition(
-                scope = SmartListScope.MOVIES,
-                conditions = SmartListConditions(maxMyRating = 6.5, unratedOnly = true),
-            ).conditions.invalidFields(SmartListScope.MOVIES),
-        ).contains(SmartListField.MAX_MY_RATING)
+        // A ceiling and «غير مقيّم» cannot both hold: the form refuses the pair as a contradiction
+        // (a legacy row stays readable instead of turning into «تحتاج إصلاح»).
+        val unratedAndCeiling = SmartListDefinition(
+            scope = SmartListScope.MOVIES,
+            conditions = SmartListConditions(maxMyRating = 6.5, unratedOnly = true),
+        )
+        assertThat(unratedAndCeiling.conditions.invalidFields(SmartListScope.MOVIES)).isEmpty()
+        assertThat(unratedAndCeiling.conditions.contradictions(SmartListScope.MOVIES))
+            .contains(SmartListField.MAX_MY_RATING)
 
         // A window of zero days is a typo, not "everything watched today".
         assertThat(
@@ -283,10 +300,10 @@ class SmartListDefinitionTest {
                 SmartListDefinition(
                     scope = scope,
                     conditions = SmartListConditions(
-                        personalStatus = SmartListPersonalStatus.IN_PROGRESS,
+                        watchState = SmartListWatchState.IN_PROGRESS,
                     ),
                 ).conditions.invalidFields(scope),
-            ).contains(SmartListField.PERSONAL_STATUS)
+            ).contains(SmartListField.WATCH_STATE)
         }
         // A window of zero days and a non-positive list id are typos, never "off".
         assertThat(
@@ -303,14 +320,22 @@ class SmartListDefinitionTest {
             scope = SmartListScope.MOVIES,
             conditions = SmartListConditions(
                 inLibrary = false,
-                personalStatus = SmartListPersonalStatus.WATCHLIST,
+                inWatchlist = true,
             ),
         )
         assertThat(outside.isValid).isTrue()
-        assertThat(outside.conditions.contradictions()).containsAtLeast(
-            SmartListField.LIBRARY_MEMBERSHIP,
-            SmartListField.PERSONAL_STATUS,
+        assertThat(outside.conditions.contradictions())
+            .contains(SmartListField.LIBRARY_MEMBERSHIP)
+        // A works list can never have a recent score outside the library (the date lives there).
+        val outsideButRatedRecently = SmartListDefinition(
+            scope = SmartListScope.MOVIES,
+            conditions = SmartListConditions(inLibrary = false, ratedWithinDays = 30),
         )
+        assertThat(outsideButRatedRecently.conditions.contradictions(SmartListScope.MOVIES))
+            .containsAtLeast(
+                SmartListField.LIBRARY_MEMBERSHIP,
+                SmartListField.RATED_WITHIN,
+            )
 
         // A plain «ليست في مكتبتي» contradicting nothing is a legal list.
         assertThat(
@@ -351,7 +376,7 @@ class SmartListDefinitionTest {
             conditions = SmartListConditions(
                 genreIds = setOf(35, 28),
                 inLibrary = false,
-                personalStatus = SmartListPersonalStatus.IN_PROGRESS,
+                watchState = SmartListWatchState.IN_PROGRESS,
             ),
         )
         // The ids are sorted, so two builds suggest the same name for the same rules.
@@ -361,5 +386,89 @@ class SmartListDefinitionTest {
             SmartListNamePart.Genres(listOf(28, 35)),
             SmartListNamePart.NotInLibrary,
         ).inOrder()
+    }
+
+    @Test
+    fun `watch progress watchlist like and review are independent dimensions`() {
+        val definition = SmartListDefinition(
+            scope = SmartListScope.SERIES,
+            conditions = SmartListConditions(
+                watchState = SmartListWatchState.UNWATCHED,
+                inWatchlist = true,
+                liked = true,
+                reviewed = false,
+            ),
+        )
+        assertThat(definition.isValid).isTrue()
+        assertThat(definition.activeConditionCount).isEqualTo(4)
+        assertThat(definition.nameParts()).containsAtLeast(
+            SmartListNamePart.Unwatched,
+            SmartListNamePart.Watchlist,
+            SmartListNamePart.Liked,
+            SmartListNamePart.Unreviewed,
+        ).inOrder()
+
+        // A watchlist rule is a works/series rule: an episode has no watchlist row.
+        listOf(
+            SmartListConditions(inWatchlist = true),
+            SmartListConditions(inWatchlist = false),
+        ).forEach { conditions ->
+            assertThat(
+                SmartListDefinition(scope = SmartListScope.EPISODES, conditions = conditions)
+                    .conditions.invalidFields(SmartListScope.EPISODES),
+            ).containsExactly(SmartListField.WATCHLIST)
+        }
+        // A like and a review exist on episodes too.
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.EPISODES,
+                conditions = SmartListConditions(liked = false, reviewed = true),
+            ).isValid,
+        ).isTrue()
+        // «ليست في مكتبتي» only conflicts with the positive shelf rules, not with their negation.
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.MOVIES,
+                conditions = SmartListConditions(
+                    inLibrary = false,
+                    inWatchlist = false,
+                    liked = false,
+                    reviewed = false,
+                ),
+            ).conditions.contradictions(SmartListScope.MOVIES),
+        ).isEmpty()
+    }
+
+    @Test
+    fun `a season rule lives inside an episode scope and only there`() {
+        val episodes = SmartListDefinition(
+            scope = SmartListScope.EPISODES,
+            conditions = SmartListConditions(seasonNumber = 1),
+        )
+        assertThat(episodes.isValid).isTrue()
+        assertThat(episodes.nameParts()).containsAtLeast(
+            SmartListNamePart.Episodes,
+            SmartListNamePart.Season(1),
+        ).inOrder()
+
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.WORKS,
+                conditions = SmartListConditions(seasonNumber = 1),
+            ).conditions.invalidFields(SmartListScope.WORKS),
+        ).containsExactly(SmartListField.SEASON)
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.EPISODES,
+                conditions = SmartListConditions(seasonNumber = 1000),
+            ).conditions.invalidFields(SmartListScope.EPISODES),
+        ).containsExactly(SmartListField.SEASON)
+        // Season 0 is the specials season, not "off".
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.EPISODES,
+                conditions = SmartListConditions(seasonNumber = 0),
+            ).isValid,
+        ).isTrue()
     }
 }

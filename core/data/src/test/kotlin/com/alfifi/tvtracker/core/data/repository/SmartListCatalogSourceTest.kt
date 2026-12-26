@@ -16,8 +16,6 @@ import com.alfifi.tvtracker.core.network.api.TmdbApi
 import com.alfifi.tvtracker.core.network.model.TmdbMediaDto
 import com.alfifi.tvtracker.core.network.model.TmdbPagedResponse
 import com.google.common.truth.Truth.assertThat
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -86,6 +84,25 @@ class SmartListCatalogSourceTest {
     }
 
     @Test
+    fun `an anime-only list asks origin and language sides and stores each work once`() =
+        runTest {
+            val definition = SmartListDefinition(
+                scope = SmartListScope.MOVIES,
+                conditions = SmartListConditions(animeOnly = true),
+            )
+
+            val result = source.fetchPage(definition)
+
+            assertThat(api.calls).hasSize(2)
+            assertThat(api.calls.map { it.withGenres }).containsExactly("16", "16")
+            assertThat(api.calls.map { it.withOriginCountry to it.withOriginalLanguage })
+                .containsExactly("JP" to null, null to "ja")
+            // The fake answers the same two works to both calls; identity dedupe keeps one pair.
+            assertThat(result).isEqualTo(SmartListCatalogResult.Stored(added = 2, endReached = false))
+            assertThat(browse.items).hasSize(2)
+        }
+
+    @Test
     fun `an unfetchable definition never touches the network`() = runTest {
         val episodes = SmartListDefinition(scope = SmartListScope.EPISODES)
         val mine = SmartListDefinition(
@@ -101,7 +118,7 @@ class SmartListCatalogSourceTest {
             ),
         ).isEqualTo(SmartListCatalogResult.Unsupported)
         assertThat(
-            source.fetchPage(SmartListDefinition(conditions = SmartListConditions(reviewedOnly = true))),
+            source.fetchPage(SmartListDefinition(conditions = SmartListConditions(reviewed = true))),
         ).isEqualTo(SmartListCatalogResult.Unsupported)
         assertThat(api.calls).isEmpty()
         assertThat(browse.items).isEmpty()
@@ -162,8 +179,6 @@ class SmartListCatalogSourceTest {
         override fun pagingSource(label: String): PagingSource<Int, BrowseItemEntity> =
             error("not used by the feeder")
 
-        override fun observeCount(label: String): Flow<Int> = flowOf(0)
-
         override suspend fun count(label: String): Int = items.count { it.label == label }
 
         override suspend fun insertAll(items: List<BrowseItemEntity>) {
@@ -178,8 +193,6 @@ class SmartListCatalogSourceTest {
         override suspend fun deleteStaleSmartRows(cutoff: Long) {
             items.removeAll { it.label.startsWith("smart|") && it.fetchedAt < cutoff }
         }
-
-        override suspend fun deleteFrom(label: String, fromIndex: Int) = Unit
     }
 
     /** Records every `discover` call and answers with one configurable page. */
@@ -193,6 +206,9 @@ class SmartListCatalogSourceTest {
             val airYear: Int?,
             val releaseDateGte: String?,
             val firstAirDateGte: String?,
+            val withGenres: String? = null,
+            val withOriginalLanguage: String? = null,
+            val withOriginCountry: String? = null,
         )
 
         val calls = mutableListOf<Call>()
@@ -222,6 +238,9 @@ class SmartListCatalogSourceTest {
                         airYear = args[10] as Int?,
                         releaseDateGte = args[11] as String?,
                         firstAirDateGte = args[12] as String?,
+                        withGenres = args[4] as String?,
+                        withOriginalLanguage = args[14] as String?,
+                        withOriginCountry = args[15] as String?,
                     )
                     TmdbPagedResponse(page = page, results = results, totalPages = totalPages)
                 }

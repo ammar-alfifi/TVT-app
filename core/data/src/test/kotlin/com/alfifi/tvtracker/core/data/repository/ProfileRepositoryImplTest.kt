@@ -599,9 +599,6 @@ private class ProfileUserMediaDao : UserMediaDao {
 
     val allRows = MutableStateFlow<List<UserMediaEntity>>(emptyList())
 
-    override fun observeWatchedMovieCount(): Flow<Int> = moviesWatched
-    override fun observeWatchedSeriesCount(): Flow<Int> = seriesWatched
-
     // The card reads every counter from one row so they can never disagree.
     override fun observeProfileCounts(): Flow<ProfileCounts> =
         combine(moviesWatched, seriesWatched, rated, liked) { movies, series, ratings, likes ->
@@ -615,15 +612,8 @@ private class ProfileUserMediaDao : UserMediaDao {
         }
 
     override fun observeRatedCount(mediaType: String?): Flow<Int> = rated
-    override fun observePerfectRatedCount(scale: Double): Flow<Int> = perfectRatings
     override fun observeLikedCount(mediaType: String?): Flow<Int> = liked
     override fun observeWatchlistCount(mediaType: String?): Flow<Int> = watchlist
-    override fun observeClassicMovieCount(before: String): Flow<Int> = classicMovies
-    override fun observeLowRatingCount(): Flow<Int> = lowRatings
-
-    override suspend fun countWatchedMoviesSince(since: Long): Int = 0
-
-    override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> = unused()
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> = unused()
     override fun observeWatchlistAll(): Flow<List<UserMediaEntity>> = unused()
     override fun observeWatched(mediaType: String): Flow<List<UserMediaEntity>> = unused()
@@ -674,8 +664,6 @@ private class ProfileUserMediaDao : UserMediaDao {
 
     override suspend fun upsert(entity: UserMediaEntity) = unused()
     override suspend fun delete(mediaId: Long, mediaType: String) = unused()
-    override suspend fun insertReplace(entity: UserMediaEntity) = unused()
-
     override suspend fun staleForLanguage(language: String, limit: Int): List<UserMediaEntity> =
         unused()
 
@@ -704,10 +692,6 @@ private class ProfileEpisodeDao : EpisodeDao {
 
     override fun observeWatchedCount(mediaType: String?): Flow<Int> = watchedEpisodes
 
-    override fun observeWatchedShowsCount(): Flow<Int> = watchedRows.map { rows ->
-        rows.map { it.showId }.distinct().size
-    }
-
     override fun observeLikedCount(mediaType: String?): Flow<Int> =
         watchedRows.map { rows -> rows.count { it.isLiked } }
 
@@ -721,8 +705,6 @@ private class ProfileEpisodeDao : EpisodeDao {
     override suspend fun upsertAll(shown: List<EpisodeEntity>) = unused()
     override suspend fun countWatched(showId: Long): Int = unused()
 
-    override suspend fun countWatchedSince(since: Long): Int = 0
-
     override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> = unused()
     override suspend fun watchedFor(showId: Long, mediaType: String): List<EpisodeEntity> = unused()
 }
@@ -733,8 +715,6 @@ private class ProfileCustomListDao : CustomListDao {
     val maxItemsInList = MutableStateFlow(0)
 
     override fun observeListCount(): Flow<Int> = listCount
-    override fun observeMaxItemsInList(): Flow<Int> = maxItemsInList
-
     override fun observeLists(): Flow<List<CustomListEntity>> = unused()
 
     /** The single-row read serves the editors; these fakes are read through the flow. */
@@ -761,14 +741,11 @@ private class ProfileCustomListDao : CustomListDao {
     override suspend fun updateDescription(id: Long, description: String?, updatedAt: Long) = unused()
     override suspend fun insertItems(items: List<CustomListItemEntity>) = unused()
     override suspend fun upsertItem(entity: CustomListItemEntity) = unused()
-    override suspend fun updatePosition(listId: Long, itemKey: String, position: Int) = unused()
     override suspend fun updateItemRating(listId: Long, itemKey: String, rating: Double?) = unused()
     override suspend fun updateItemImage(listId: Long, itemKey: String, path: String?) = unused()
     override suspend fun deleteList(id: Long) = unused()
     override suspend fun deleteItemsOfList(listId: Long) = unused()
     override suspend fun deleteItem(listId: Long, itemKey: String) = unused()
-    override suspend fun maxSortOrderInFolder(folderId: Long): Int = unused()
-    override suspend fun updateSortOrder(id: Long, sortOrder: Int) = unused()
     override suspend fun bySourceId(sourceId: String): CustomListEntity? = unused()
     override suspend fun rename(id: Long, name: String, updatedAt: Long) = unused()
     override suspend fun updatePresentation(

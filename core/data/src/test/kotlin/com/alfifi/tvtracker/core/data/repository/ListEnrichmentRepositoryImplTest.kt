@@ -318,7 +318,6 @@ class ListEnrichmentRepositoryImplTest {
         override suspend fun maxPosition(listId: Long): Int = unsupported()
         override suspend fun item(listId: Long, itemKey: String): CustomListItemEntity? = unsupported()
         override suspend fun maxSortOrder(): Int = unsupported()
-        override suspend fun maxSortOrderInFolder(folderId: Long): Int = unsupported()
         override suspend fun bySourceId(sourceId: String): CustomListEntity? = unsupported()
         override suspend fun upsertList(entity: CustomListEntity): Long = unsupported()
         override suspend fun updateListFields(
@@ -347,12 +346,10 @@ class ListEnrichmentRepositoryImplTest {
             sortMode: String,
             typeFilter: String,
         ) = unsupported()
-        override suspend fun updateSortOrder(id: Long, sortOrder: Int) = unsupported()
         override suspend fun allIdsInFolder(folderId: Long): List<Long> = unsupported()
         override suspend fun insertItems(items: List<CustomListItemEntity>) = unsupported()
         override suspend fun insertItemsIgnoring(items: List<CustomListItemEntity>): List<Long> = unsupported()
         override suspend fun upsertItem(entity: CustomListItemEntity) = unsupported()
-        override suspend fun updatePosition(listId: Long, itemKey: String, position: Int) = unsupported()
         override suspend fun updateItemRating(listId: Long, itemKey: String, rating: Double?) = unsupported()
         override suspend fun updateItemPersonal(
             listId: Long,
@@ -417,8 +414,6 @@ class ListEnrichmentRepositoryImplTest {
         override suspend fun deleteItemsOfList(listId: Long) = unsupported()
         override suspend fun deleteItem(listId: Long, itemKey: String) = unsupported()
         override fun observeListCount(): Flow<Int> = unsupported()
-        override fun observeMaxItemsInList(): Flow<Int> = unsupported()
-
         private fun unsupported(): Nothing = error("not used by this test")
     }
 }

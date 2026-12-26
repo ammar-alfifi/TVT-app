@@ -76,14 +76,6 @@ data class ProfileCounts(
 @Dao
 interface UserMediaDao {
 
-    @Query(
-        """
-        SELECT * FROM user_media
-        WHERE mediaType = :mediaType ORDER BY updatedAt DESC
-        """
-    )
-    fun observeByType(mediaType: String): Flow<List<UserMediaEntity>>
-
     @Query("SELECT * FROM user_media WHERE isInWatchlist = 1 AND mediaType = :mediaType ORDER BY updatedAt DESC")
     fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>>
 
@@ -289,16 +281,6 @@ interface UserMediaDao {
     )
     fun observeLikedCount(mediaType: String? = null): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM user_media WHERE isWatched = 1 AND mediaType = 'movie'")
-    fun observeWatchedMovieCount(): Flow<Int>
-
-    /**
-     * Watched series, counted with the same definition the profile chip uses: the show's own
-     * watched flag **or** any watched episode, so the chip and the series counter agree.
-     */
-    @Query("SELECT COUNT(*) FROM ($WATCHED_SERIES_IDS)")
-    fun observeWatchedSeriesCount(): Flow<Int>
-
     /**
      * Every number the profile card shows, in a single statement.
      *
@@ -321,45 +303,10 @@ interface UserMediaDao {
     )
     fun observeProfileCounts(): Flow<ProfileCounts>
 
-    /** Ratings at the top of the personal scale (the web's `perfectRatings`). */
-    @Query("SELECT COUNT(*) FROM user_media WHERE userRating IS NOT NULL AND userRating >= :scale")
-    fun observePerfectRatedCount(scale: Double): Flow<Int>
-
-    /** Ratings at or below one star (the web's `hasLowRating`). */
-    @Query(
-        """
-        SELECT COUNT(*) FROM user_media
-        WHERE userRating IS NOT NULL AND userRating > 0 AND userRating <= 1
-        """
-    )
-    fun observeLowRatingCount(): Flow<Int>
-
-    /** Watched movies released before [before] (`yyyy-MM-dd`). */
-    @Query(
-        """
-        SELECT COUNT(*) FROM user_media
-        WHERE isWatched = 1 AND mediaType = 'movie'
-        AND releaseDate IS NOT NULL AND releaseDate < :before
-        """
-    )
-    fun observeClassicMovieCount(before: String): Flow<Int>
-
-    /** Weekly digest: watched movies logged since a cutoff. */
-    @Query(
-        """
-        SELECT COUNT(*) FROM user_media
-        WHERE isWatched = 1 AND mediaType = 'movie' AND watchedAt >= :since
-        """
-    )
-    suspend fun countWatchedMoviesSince(since: Long): Int
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertReplace(entity: UserMediaEntity)
-
     companion object {
         /**
          * The single definition of «a watched series» — its own watched flag or any watched
-         * episode. Both counters above read it, so the chip and the summary can never disagree.
+         * episode.
          */
         const val WATCHED_SERIES_IDS: String =
             "SELECT mediaId AS id FROM user_media WHERE isWatched = 1 AND mediaType = 'tv' " +

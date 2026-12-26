@@ -158,6 +158,38 @@ private fun hasMixedNumberingSpace(seasons: List<SeasonSummary>): Boolean =
     seasons.filter { it.seasonNumber > 0 }
         .any { season -> season.effectiveNumbers.firstOrNull()?.let { it != 1 } == true }
 
+/**
+ * The regular-season episode total for this list of seasons (specials excluded).
+ *
+ * A normal show's seasons number locally from 1, so its total is their sum. In a mixed
+ * numbering space (One Piece shape: one absolute-spined season covers the whole run while
+ * later seasons overlap it with absolute episodes) summing would double-count every overlapping
+ * episode; the highest spine number is the canonical total instead.
+ */
+fun List<SeasonSummary>.regularEpisodeTotal(): Int {
+    val regular = filter { it.seasonNumber > 0 }
+    return when {
+        regular.isEmpty() -> 0
+        hasMixedNumberingSpace(regular) ->
+            regular.maxOfOrNull { it.effectiveNumbers.maxOrNull() ?: it.episodeCount } ?: 0
+        else -> regular.sumOf { it.episodeCount.coerceAtLeast(0) }
+    }
+}
+
+/**
+ * The series' regular-spine episode total, shared by counts, completion and protection. Specials
+ * (season 0) are never part of it, and a stale TMDB total never overrides the per-season canonical
+ * counts. With no usable regular-season data it falls back to TMDB's total minus specials; 0 means
+ * unknown.
+ */
+fun MediaDetails.regularEpisodeTotal(): Int {
+    val regular = seasons.filter { it.seasonNumber > 0 }
+    val regularTotal = regular.regularEpisodeTotal()
+    val specials = seasons.firstOrNull { it.seasonNumber == 0 }?.episodeCount?.coerceAtLeast(0) ?: 0
+    val fallback = numberOfEpisodes?.takeIf { it > 0 }?.let { (it - specials).coerceAtLeast(0) } ?: 0
+    return if (regularTotal > 0) regularTotal else fallback
+}
+
 /** A single episode with its TMDB metadata. */
 data class EpisodeItem(
     /** TMDB's id for the episode; null when the spine knows the number but no listing backs it. */

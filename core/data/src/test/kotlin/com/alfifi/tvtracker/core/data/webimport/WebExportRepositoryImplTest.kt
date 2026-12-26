@@ -737,7 +737,6 @@ private class ExportListDao(
     override suspend fun maxPosition(listId: Long): Int = unused()
     override suspend fun item(listId: Long, itemKey: String): CustomListItemEntity? = unused()
     override suspend fun maxSortOrder(): Int = unused()
-    override suspend fun maxSortOrderInFolder(folderId: Long): Int = unused()
     override suspend fun bySourceId(sourceId: String): CustomListEntity? = unused()
     override suspend fun upsertList(entity: CustomListEntity): Long = unused()
     override suspend fun updateListFields(
@@ -765,11 +764,9 @@ private class ExportListDao(
         typeFilter: String,
     ) = unused()
     override suspend fun allIdsInFolder(folderId: Long): List<Long> = unused()
-    override suspend fun updateSortOrder(id: Long, sortOrder: Int) = unused()
     override suspend fun insertItems(items: List<CustomListItemEntity>) = unused()
     override suspend fun insertItemsIgnoring(items: List<CustomListItemEntity>): List<Long> = unused()
     override suspend fun upsertItem(entity: CustomListItemEntity) = unused()
-    override suspend fun updatePosition(listId: Long, itemKey: String, position: Int) = unused()
     override suspend fun updateItemRating(listId: Long, itemKey: String, rating: Double?) = unused()
     override suspend fun updateItemPersonal(
         listId: Long,
@@ -828,7 +825,6 @@ private class ExportListDao(
     override suspend fun deleteItemsOfList(listId: Long) = unused()
     override suspend fun deleteItem(listId: Long, itemKey: String) = unused()
     override fun observeListCount(): Flow<Int> = unused()
-    override fun observeMaxItemsInList(): Flow<Int> = unused()
 }
 
 private class ExportFolderDao(
@@ -846,11 +842,9 @@ private class ExportFolderDao(
 
     override fun observeAll(): Flow<List<ListFolderEntity>> = unused()
     override suspend fun bySourceId(sourceId: String): ListFolderEntity? = unused()
-    override fun observeCount(): Flow<Int> = unused()
     override suspend fun upsert(entity: ListFolderEntity): Long = unused()
     override suspend fun rename(id: Long, name: String, updatedAt: Long) = unused()
     override suspend fun moveTo(id: Long, parentId: Long?, updatedAt: Long) = unused()
-    override suspend fun updateSortOrder(id: Long, sortOrder: Int) = unused()
     override suspend fun maxRootSortOrder(): Int = unused()
     override suspend fun maxSortOrderIn(parentId: Long): Int = unused()
     override suspend fun delete(id: Long) = unused()
@@ -883,7 +877,6 @@ private class ExportUserMediaDao(
             )
         }
 
-    override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> = unused()
     override suspend fun watchedOrWatchlistMovieReleases(): List<UserMediaEntity> = emptyList()
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> = unused()
     override fun observeWatchlistAll(): Flow<List<UserMediaEntity>> = unused()
@@ -930,7 +923,6 @@ private class ExportUserMediaDao(
 
     override suspend fun upsert(entity: UserMediaEntity) = unused()
     override suspend fun delete(mediaId: Long, mediaType: String) = unused()
-    override suspend fun insertReplace(entity: UserMediaEntity) = unused()
     override suspend fun staleForLanguage(language: String, limit: Int): List<UserMediaEntity> =
         unused()
     override suspend fun updateLocalized(
@@ -949,16 +941,8 @@ private class ExportUserMediaDao(
     override fun observeRatedCount(mediaType: String?): Flow<Int> = unused()
     override fun observeWatchlistCount(mediaType: String?): Flow<Int> = unused()
     override fun observeLikedCount(mediaType: String?): Flow<Int> = unused()
-    override fun observeWatchedMovieCount(): Flow<Int> = unused()
-    override fun observeWatchedSeriesCount(): Flow<Int> = unused()
-
     override fun observeProfileCounts(): Flow<ProfileCounts> =
         flowOf(ProfileCounts(0, 0, 0, 0, 0))
-
-    override fun observePerfectRatedCount(scale: Double): Flow<Int> = unused()
-    override fun observeLowRatingCount(): Flow<Int> = unused()
-    override fun observeClassicMovieCount(before: String): Flow<Int> = unused()
-    override suspend fun countWatchedMoviesSince(since: Long): Int = unused()
 }
 
 private class ExportPersonDao(
@@ -970,8 +954,6 @@ private class ExportPersonDao(
     override fun observeAll(): Flow<List<FavoritePersonEntity>> = unused()
     override fun observe(personId: Long): Flow<FavoritePersonEntity?> = unused()
     override suspend fun upsert(entity: FavoritePersonEntity) = unused()
-    override suspend fun setCheckedWorks(personId: Long, workIds: String) = unused()
-    override fun observeCount(): Flow<Int> = unused()
     override suspend fun remove(personId: Long) = unused()
 }
 
@@ -987,11 +969,6 @@ private class ExportSubscriptionDao(
         mediaId: Long,
         mediaType: String,
     ): NotificationFollowEntity? = unused()
-    override fun observeForMedia(
-        mediaId: Long,
-        mediaType: String,
-    ): Flow<NotificationFollowEntity?> = unused()
-    override fun observeCount(): Flow<Int> = unused()
     override suspend fun upsert(entity: NotificationFollowEntity) = unused()
     override suspend fun remove(mediaId: Long, mediaType: String) = unused()
     override fun observeWatchedFollows(): Flow<List<WatchedFollowRow>> = flowOf(watched)
@@ -1115,13 +1092,9 @@ private class ExportEpisodeDao(private val rows: List<EpisodeEntity>) : EpisodeD
 
     override fun observeWatchedCount(mediaType: String?): Flow<Int> = unused()
 
-    override fun observeWatchedShowsCount(): Flow<Int> = unused()
-
     override fun observeLikedCount(mediaType: String?): Flow<Int> = unused()
 
     override fun observeSealedSpine(mediaType: String?): Flow<List<SpineCompletionRow>> = unused()
-
-    override suspend fun countWatchedSince(since: Long): Int = unused()
 }
 
 private fun unused(): Nothing = error("not used by WebExportRepositoryImplTest")

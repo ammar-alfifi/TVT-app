@@ -248,6 +248,7 @@ private fun ListDetailScreen(
         onToggleReorderMode = viewModel::onToggleReorderMode,
         onEnrichMore = viewModel::onEnrichMore,
         onLoadMore = viewModel::onLoadMore,
+        onLoadMoreFromCatalog = viewModel::onLoadMoreFromCatalog,
         onRetry = viewModel::refresh,
         onRepair = onEdit,
         onSavePersonal = { item, rating, liked, review ->

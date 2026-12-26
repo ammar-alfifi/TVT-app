@@ -174,7 +174,6 @@ class ProfileSectionsViewModelTest {
         override suspend fun moveListToFolder(listId: Long, folderId: Long?) = unused()
         override suspend fun createFolder(name: String, parentId: Long?): Long = unused()
         override suspend fun renameFolder(id: Long, name: String) = unused()
-        override suspend fun moveFolder(id: Long, parentId: Long?) = unused()
         override suspend fun deleteFolder(id: Long) = unused()
         override suspend fun deleteList(id: Long) = unused()
         override suspend fun addToList(listId: Long, ref: ListItemRef, snapshot: ListItemSnapshot) = unused()
@@ -196,7 +195,6 @@ class ProfileSectionsViewModelTest {
 
         override suspend fun reorderList(listId: Long, orderedKeys: List<String>) = unused()
         override suspend fun setItemRating(listId: Long, itemKey: String, rating: Double?) = unused()
-        override suspend fun setItemImage(listId: Long, itemKey: String, path: String?) = unused()
 
         override suspend fun setItemPersonal(
             listId: Long,

@@ -133,6 +133,7 @@ internal fun CustomListDetailContent(
     onToggleReorderMode: () -> Unit,
     onEnrichMore: () -> Unit,
     onLoadMore: () -> Unit,
+    onLoadMoreFromCatalog: () -> Unit,
     onRetry: () -> Unit,
     onRepair: () -> Unit,
     onSavePersonal: (ListItem, Double?, Boolean, String?) -> Unit,
@@ -267,6 +268,7 @@ internal fun CustomListDetailContent(
                 onAddItems = onAddItems,
                 onEnrichMore = onEnrichMore,
                 onLoadMore = onLoadMore,
+                onLoadMoreFromCatalog = onLoadMoreFromCatalog,
                 onRetry = onRetry,
                 onRepair = onRepair,
                 onBack = onBack,
@@ -362,6 +364,7 @@ private fun ListScreenBody(
     onAddItems: () -> Unit,
     onEnrichMore: () -> Unit,
     onLoadMore: () -> Unit,
+    onLoadMoreFromCatalog: () -> Unit,
     onRetry: () -> Unit,
     onRepair: () -> Unit,
     onBack: () -> Unit,
@@ -431,6 +434,7 @@ private fun ListScreenBody(
                 onMove = onMove,
                 onAddItems = onAddItems,
                 onLoadMore = onLoadMore,
+                onLoadMoreFromCatalog = onLoadMoreFromCatalog,
                 onRestoreAll = onRestoreEveryTarget,
             )
         }
@@ -449,6 +453,7 @@ private fun EmptyRowsState(
     query: String,
     onAddItems: () -> Unit,
     onClearSearch: () -> Unit,
+    onCatalogMore: () -> Unit,
     onRestoreAll: (() -> Unit)?,
 ) {
     val hidden = state.smartDefinition != null && state.hiddenCount > 0
@@ -469,11 +474,33 @@ private fun EmptyRowsState(
             onAction = onRestoreAll,
         )
 
-        state.smartDefinition != null -> LibraryEmptyState(
-            // Nothing to add: a smart list fills itself once its rules match something.
-            title = stringResource(R.string.library_smart_empty_title),
-            description = stringResource(R.string.library_smart_empty_desc),
-        )
+        state.smartDefinition != null -> when (state.catalogState) {
+            CatalogState.LOADING -> LibraryEmptyState(
+                title = stringResource(R.string.library_smart_empty_title),
+                description = stringResource(R.string.library_smart_catalog_loading),
+            )
+
+            CatalogState.IDLE -> LibraryEmptyState(
+                // The device's catalog has one page; more of the same rules may exist on TMDB.
+                title = stringResource(R.string.library_smart_empty_title),
+                description = stringResource(R.string.library_smart_empty_desc),
+                actionLabel = stringResource(R.string.library_smart_catalog_more),
+                onAction = onCatalogMore,
+            )
+
+            CatalogState.FAILED -> LibraryEmptyState(
+                title = stringResource(R.string.library_smart_catalog_failed),
+                description = stringResource(R.string.library_smart_empty_desc),
+                actionLabel = stringResource(R.string.library_smart_catalog_retry),
+                onAction = onCatalogMore,
+            )
+
+            else -> LibraryEmptyState(
+                // Nothing to add: a smart list fills itself once its rules match something.
+                title = stringResource(R.string.library_smart_empty_title),
+                description = stringResource(R.string.library_smart_empty_desc),
+            )
+        }
 
         else -> LibraryEmptyState(
             title = stringResource(R.string.library_list_empty_title),
@@ -503,6 +530,7 @@ private fun ListContent(
     onMove: (Int, Int) -> Unit,
     onAddItems: () -> Unit,
     onLoadMore: () -> Unit,
+    onLoadMoreFromCatalog: () -> Unit,
     modifier: Modifier = Modifier,
     onRestoreAll: (() -> Unit)? = null,
 ) {
@@ -528,6 +556,7 @@ private fun ListContent(
                     query = query,
                     onAddItems = onAddItems,
                     onClearSearch = onClearSearch,
+                    onCatalogMore = onLoadMoreFromCatalog,
                     onRestoreAll = onRestoreAll,
                 )
             }
@@ -557,19 +586,54 @@ private fun ListContent(
                 onMove = moveFiltered,
                 listState = listState,
                 header = { ListHeader(data = header) },
-                // A smart list can match more works than one read returns; the footer is how the
-                // next window is asked for. A plain list never reaches it.
-                footer = if (state.canLoadMore) {
-                    { LoadMoreFooter(onLoadMore = onLoadMore) }
-                } else {
-                    null
-                },
+                footer = listFooter(state, onLoadMore, onLoadMoreFromCatalog),
             )
         }
     }
 }
 
+/**
+ * The footer action of a smart list: the next local window when it holds more rows, otherwise
+ * the catalog's next page (or its retry). A plain list never reaches it.
+ */
+private fun listFooter(
+    state: CustomListDetailUiState,
+    onLoadMore: () -> Unit,
+    onLoadMoreFromCatalog: () -> Unit,
+): (@Composable () -> Unit)? = when {
+    state.canLoadMore -> {
+        { LoadMoreFooter(onLoadMore = onLoadMore) }
+    }
+
+    state.catalogState == CatalogState.IDLE -> {
+        { CatalogFooter(R.string.library_smart_catalog_more, onLoadMoreFromCatalog) }
+    }
+
+    state.catalogState == CatalogState.FAILED -> {
+        { CatalogFooter(R.string.library_smart_catalog_retry, onLoadMoreFromCatalog) }
+    }
+
+    else -> null
+}
+
 /** The end of a page: one more window of the list's results. */
+@Composable
+private fun CatalogFooter(labelRes: Int, onLoadMore: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = TvSpacing.sm),
+        contentAlignment = Alignment.Center,
+    ) {
+        TextButton(
+            onClick = onLoadMore,
+            modifier = Modifier.heightIn(min = MinTouchTarget),
+        ) {
+            Text(text = stringResource(labelRes))
+        }
+    }
+}
+
 @Composable
 private fun LoadMoreFooter(onLoadMore: () -> Unit, modifier: Modifier = Modifier) {
     Box(
@@ -590,7 +654,7 @@ private fun LoadMoreFooter(onLoadMore: () -> Unit, modifier: Modifier = Modifier
 /**
  * The body of an empty list.
  *
- * The header above it is tall (a cover, a name, a description and the kinds badge), so a short
+ * The header above it is tall (a cover, a name, a description and the rules chip), so a short
  * screen or a 130% font scale can push the message out of reach. The empty state scrolls with it
  * instead of being clipped.
  */
@@ -1092,11 +1156,8 @@ private data class ListHeaderData(
     val description: String?,
     val updatedAt: Long,
     val cover: String?,
-    val kinds: List<String>,
     /** A smart list's rules as one line, so the header can say why each work is here. */
     val rules: String? = null,
-    /** Where a smart list's works come from, above the rules that narrow them. */
-    val source: String? = null,
 )
 
 /**
@@ -1106,24 +1167,12 @@ private data class ListHeaderData(
 @Composable
 private fun listHeaderData(state: CustomListDetailUiState): ListHeaderData {
     val definition = state.smartDefinition
-    // The only part of the header that reads every row: remember it, or a scroll recomputes it.
-    val kinds = remember(state.items) { state.items.map { it.itemType }.distinct() }
     return ListHeaderData(
         name = state.list?.name.orEmpty(),
         description = state.list?.description,
         updatedAt = state.list?.updatedAt ?: 0L,
         cover = state.list?.effectiveCoverPath,
-        kinds = kinds.map { it.kindLabel() },
         rules = definition?.let { smartRulesSummary(it, state) },
-        source = definition?.let {
-            stringResource(
-                if (it.activeConditionCount == 0) {
-                    R.string.library_smart_source_wide
-                } else {
-                    R.string.library_smart_source_rules
-                },
-            )
-        },
     )
 }
 
@@ -1195,7 +1244,7 @@ private fun ListHeader(
                 )
             }
             val updated = formatDate(data.updatedAt)
-            ListHeaderRules(rules = data.rules, source = data.source)
+            ListHeaderRuleChip(rules = data.rules)
             if (updated != null) {
                 Text(
                     text = stringResource(R.string.library_list_updated_at, updated),
@@ -1205,23 +1254,6 @@ private fun ListHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
-            }
-            if (data.kinds.isNotEmpty()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.padding(top = TvSpacing.xxs),
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.library_list_types_badge,
-                            data.kinds.joinToString(META_SEPARATOR),
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
             }
         }
     }
@@ -1331,18 +1363,6 @@ private fun RepairBanner(onRepair: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * A smart list's explanation, under its description: the rules that admit a work, and the source
- * they are applied to. A plain list draws nothing here.
- */
-@Composable
-private fun ListHeaderRules(rules: String?, source: String?) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        ListHeaderRuleChip(rules = rules)
-        ListHeaderRuleSource(source = source)
-    }
-}
-
 /** The rules themselves, as one chip: the reason each work is in the list. */
 @Composable
 private fun ListHeaderRuleChip(rules: String?) {
@@ -1361,21 +1381,6 @@ private fun ListHeaderRuleChip(rules: String?) {
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
-    }
-}
-
-/** Where the works come from, under the rule chip. */
-@Composable
-private fun ListHeaderRuleSource(source: String?) {
-    if (source != null) {
-        Text(
-            text = stringResource(R.string.library_smart_source_line, source),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp),
-        )
     }
 }
 

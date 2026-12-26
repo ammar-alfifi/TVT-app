@@ -380,6 +380,100 @@ class CustomListDetailViewModelTest {
     }
 
     @Test
+    fun `a short list can ask the catalog for more without widening its local window`() =
+        runTest(testDispatcher) {
+            repository.lists.value = listOf(
+                customList(id = LIST_ID, name = "قصيرة").copy(
+                    kind = CustomListKind.Smart(SmartListDefinition.ALL),
+                ),
+            )
+            smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 1, null)
+            smartLists.catalogResult = SmartListCatalogResult.Stored(added = 5, endReached = false)
+            val model = viewModel()
+            val windowsBefore = smartLists.pageRequests.toList()
+
+            model.onLoadMoreFromCatalog()
+            advanceUntilIdle()
+
+            assertThat(smartLists.catalogFetches).hasSize(2)
+            assertThat(smartLists.pageRequests).isEqualTo(windowsBefore)
+            assertThat(model.uiState.value.catalogState).isEqualTo(CatalogState.IDLE)
+        }
+
+    @Test
+    fun `a failed catalog fetch can be retried from a short list`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
+        )
+        smartLists.page.value = SmartListPage(emptyList(), 0, null)
+        smartLists.catalogResult = SmartListCatalogResult.Failed
+        val model = viewModel()
+
+        assertThat(model.uiState.value.catalogState).isEqualTo(CatalogState.FAILED)
+
+        smartLists.catalogResult = SmartListCatalogResult.Stored(added = 3, endReached = false)
+        model.onLoadMoreFromCatalog()
+        advanceUntilIdle()
+
+        assertThat(smartLists.catalogFetches).hasSize(2)
+        assertThat(model.uiState.value.catalogState).isEqualTo(CatalogState.IDLE)
+    }
+
+    @Test
+    fun `a full window that cannot be fetched still reports unsupported`() = runTest(testDispatcher) {
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "شخصية").copy(
+                kind = CustomListKind.Smart(SmartListDefinition.ALL),
+            ),
+        )
+        smartLists.page.value = SmartListPage(
+            (0 until SMART_PAGE_SIZE).map { libraryItem(it.toLong(), position = it) },
+            totalCount = 450,
+            coverPath = null,
+        )
+        smartLists.catalogsSupported = false
+        val model = viewModel()
+        advanceUntilIdle()
+
+        assertThat(smartLists.catalogFetches).isEmpty()
+        assertThat(model.uiState.value.catalogState).isEqualTo(CatalogState.UNSUPPORTED)
+    }
+
+    @Test
+    fun `an empty episode list still names its chosen show from the library`() = runTest(testDispatcher) {
+        val definition = SmartListDefinition(
+            scope = com.alfifi.tvtracker.core.domain.model.SmartListScope.EPISODES,
+            conditions = com.alfifi.tvtracker.core.domain.model.SmartListConditions(showId = SHOW_ID),
+        )
+        repository.lists.value = listOf(
+            customList(id = LIST_ID, name = "حلقات").copy(kind = CustomListKind.Smart(definition)),
+        )
+        smartLists.kinds.value = mapOf(LIST_ID to CustomListKind.Smart(definition))
+        repository.entries.value = listOf(
+            com.alfifi.tvtracker.core.domain.model.LibraryEntry(
+                mediaId = SHOW_ID,
+                mediaType = "tv",
+                title = "مسلسل الاختبار",
+                posterPath = null,
+                backdropPath = null,
+                userRating = null,
+                review = null,
+                isLiked = false,
+                isInWatchlist = false,
+                isWatched = false,
+                watchedAt = null,
+                updatedAt = 0,
+            ),
+        )
+        smartLists.page.value = SmartListPage(emptyList(), 0, null)
+
+        val model = viewModel()
+        advanceUntilIdle()
+
+        assertThat(model.uiState.value.showTitle).isEqualTo("مسلسل الاختبار")
+    }
+
+    @Test
     fun `a list that already fills the window fetches nothing on open`() = runTest(testDispatcher) {
         repository.lists.value = listOf(
             customList(id = LIST_ID, name = "ممتلئة").copy(

@@ -78,7 +78,7 @@ import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
         EpisodeNumberEntity::class,
         SeasonNumberingEntity::class,
     ],
-    version = 36,
+    version = 37,
     exportSchema = true,
 )
 abstract class TvDatabase : RoomDatabase() {

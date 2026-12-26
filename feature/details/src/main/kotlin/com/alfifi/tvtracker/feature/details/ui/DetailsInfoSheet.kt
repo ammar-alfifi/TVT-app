@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
+import com.alfifi.tvtracker.core.domain.model.regularEpisodeTotal
 import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
@@ -97,7 +98,7 @@ fun DetailsInfoSheet(
                 }
             }
             if (details.isSeries) {
-                details.numberOfEpisodes?.takeIf { it > 0 }?.let { episodes ->
+                details.regularEpisodeTotal().takeIf { it > 0 }?.let { episodes ->
                     item {
                         // The label already names the concept: the value is the number alone,
                         // never «الحلقات: 73» repeating it in the same row.

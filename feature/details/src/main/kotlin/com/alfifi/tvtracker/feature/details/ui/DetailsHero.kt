@@ -67,6 +67,7 @@ import coil.request.ImageRequest
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.AgeRating
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.regularEpisodeTotal
 import com.alfifi.tvtracker.core.ui.component.PosterWithFallback
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.genreLabel
@@ -455,12 +456,13 @@ private fun MetadataLine(
             details.numberOfSeasons?.takeIf { it > 0 }?.let {
                 add(stringResource(R.string.details_seasons_count, it.toString()))
             }
+            val totalEpisodes = details.regularEpisodeTotal().takeIf { it > 0 }
             // The episode total is only a fact of its own until a progress figure exists; after
             // that «1 من 20» already carries it and the row repeated the same number twice.
-            details.numberOfEpisodes?.takeIf { it > 0 && watchedEpisodes <= 0 }?.let {
+            totalEpisodes?.takeIf { watchedEpisodes <= 0 }?.let {
                 add(stringResource(R.string.details_episode_count_short, it.toString()))
             }
-            watchedProgress(watchedEpisodes, details.numberOfEpisodes)?.let { progress ->
+            watchedProgress(watchedEpisodes, totalEpisodes)?.let { progress ->
                 val total = progress.total
                 if (total == null) {
                     // More watched rows than the list holds (orphans, a shortened season): a

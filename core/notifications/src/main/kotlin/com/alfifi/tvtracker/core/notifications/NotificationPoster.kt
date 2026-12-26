@@ -59,8 +59,6 @@ class NotificationPoster @Inject constructor(
         NotificationManagerCompat.from(context).cancel(androidId)
     }
 
-    override fun cancelAll() = NotificationManagerCompat.from(context).cancelAll()
-
     private fun groups(pending: List<PendingNotification>): List<List<PendingNotification>> {
         val grouped = linkedMapOf<String, MutableList<PendingNotification>>()
         pending.sortedBy { it.event.occurredAt }.forEach { item ->

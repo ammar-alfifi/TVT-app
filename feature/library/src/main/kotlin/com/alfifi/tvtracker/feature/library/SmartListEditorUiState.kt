@@ -3,8 +3,8 @@ package com.alfifi.tvtracker.feature.library
 import com.alfifi.tvtracker.core.domain.model.SmartListConditions
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListField
-import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 
 /** One genre chip of the editor: the TMDB id and the name the catalogue returned for it. */
 data class SmartListGenre(val id: Int, val name: String)
@@ -25,6 +25,62 @@ enum class SmartRuleField {
     WATCHED_WITHIN,
     ADDED_WITHIN,
     RATED_WITHIN,
+    SEASON,
+}
+
+/**
+ * Ready-made starting points for a new smart list: the common cases a user builds from scratch.
+ *
+ * Each is an ordinary definition — no hidden rule, no special path afterwards — so a template is
+ * only a quick first edit; the user can loosen or replace any condition.
+ */
+enum class SmartListTemplate(val labelRes: Int) {
+    UNWATCHED_MOVIES(R.string.library_smart_template_movies),
+    BEST_UNWATCHED(R.string.library_smart_template_best),
+    WATCHLIST_UNWATCHED(R.string.library_smart_template_watchlist),
+    RECENTLY_ADDED(R.string.library_smart_template_recent),
+    LIKED(R.string.library_smart_template_liked),
+    UNWATCHED_EPISODES(R.string.library_smart_template_episodes),
+    ANIME(R.string.library_smart_template_anime),
+    ;
+
+    val definition: SmartListDefinition
+        get() = when (this) {
+            UNWATCHED_MOVIES -> SmartListDefinition(
+                scope = SmartListScope.MOVIES,
+                conditions = SmartListConditions(watchState = SmartListWatchState.UNWATCHED),
+            )
+            BEST_UNWATCHED -> SmartListDefinition(
+                scope = SmartListScope.WORKS,
+                conditions = SmartListConditions(
+                    watchState = SmartListWatchState.UNWATCHED,
+                    minImdbRating = 8.0,
+                ),
+            )
+            WATCHLIST_UNWATCHED -> SmartListDefinition(
+                scope = SmartListScope.WORKS,
+                conditions = SmartListConditions(
+                    watchState = SmartListWatchState.UNWATCHED,
+                    inWatchlist = true,
+                ),
+            )
+            RECENTLY_ADDED -> SmartListDefinition(
+                scope = SmartListScope.WORKS,
+                conditions = SmartListConditions(addedWithinDays = 30),
+            )
+            LIKED -> SmartListDefinition(
+                scope = SmartListScope.WORKS,
+                conditions = SmartListConditions(liked = true),
+            )
+            UNWATCHED_EPISODES -> SmartListDefinition(
+                scope = SmartListScope.EPISODES,
+                conditions = SmartListConditions(watchState = SmartListWatchState.UNWATCHED),
+            )
+            ANIME -> SmartListDefinition(
+                scope = SmartListScope.WORKS,
+                conditions = SmartListConditions(animeOnly = true),
+            )
+        }
 }
 
 /**
@@ -46,11 +102,17 @@ data class SmartListEditorUiState(
     val minMyRating: String = "",
     val maxMyRating: String = "",
     val unrated: Boolean = false,
-    val reviewed: Boolean = false,
     val watchedWithin: String = "",
     val addedWithin: String = "",
     val ratedWithin: String = "",
-    val status: SmartListPersonalStatus = SmartListPersonalStatus.ANY,
+    /** «المشاهدة»: unconstrained, unwatched, watched or «أتابعها الآن». */
+    val watchState: SmartListWatchState = SmartListWatchState.ANY,
+    /** «قائمة الانتظار»: true = in it, false = not in it, null = unconstrained. */
+    val inWatchlist: Boolean? = null,
+    /** «أعجبني»: true = liked, false = not liked, null = unconstrained. */
+    val liked: Boolean? = null,
+    /** «المراجعة»: true = has a review, false = no review, null = unconstrained. */
+    val reviewed: Boolean? = null,
     /** TMDB genre ids, as "any of", offered only inside «أفلام» or «مسلسلات» (ids are per kind). */
     val genreIds: Set<Int> = emptySet(),
     /** The genres of the current kind, as the catalogue localized them. */
@@ -67,6 +129,8 @@ data class SmartListEditorUiState(
     val shows: List<SmartListShow> = emptyList(),
     /** «حلقات مسلسل»: the chosen show, or null for «كل الحلقات». */
     val showId: Long? = null,
+    /** «الحلقات من موسم بعينه»: the chosen season, or null for all seasons. */
+    val seasonNumber: String = "",
     /** True once the user typed a name; the suggested one stops following the rules. */
     val nameEdited: Boolean = false,
     val loaded: Boolean = false,
@@ -98,17 +162,20 @@ data class SmartListEditorUiState(
                 yearTo = yearTo.trim().toIntOrNull(),
                 minImdbRating = minImdb.trim().toDoubleOrNull(),
                 minMyRating = minMyRating.trim().toDoubleOrNull(),
-                personalStatus = status,
-                genreIds = genreIds,
+                watchState = watchState,
+                inWatchlist = inWatchlist,
+                liked = liked,
+                reviewed = reviewed,
                 maxMyRating = maxMyRating.trim().toDoubleOrNull(),
                 unratedOnly = unrated,
-                reviewedOnly = reviewed,
+                genreIds = genreIds,
                 watchedWithinDays = watchedWithin.trim().toIntOrNull(),
                 addedWithinDays = addedWithin.trim().toIntOrNull(),
                 ratedWithinDays = ratedWithin.trim().toIntOrNull(),
                 inLibrary = inLibrary,
                 memberOfListId = memberOfListId,
                 showId = showId,
+                seasonNumber = seasonNumber.trim().toIntOrNull(),
                 animeOnly = animeOnly && scope.animeSupported,
             ),
         )
@@ -151,7 +218,7 @@ data class SmartListEditorUiState(
 
     /** The fields holding a pair of rules that contradict each other (D-E): saving is blocked. */
     val contradictionFields: Set<SmartListField>
-        get() = definition.conditions.contradictions()
+        get() = definition.conditions.contradictions(scope)
 
     /**
      * One message per field, so each box says its own reason instead of one line for three boxes.
@@ -163,6 +230,7 @@ data class SmartListEditorUiState(
      * [definition] itself is already cached), so the map cannot change between reads — while the
      * editor reads it for every box on every recomposition.
      */
+    @Suppress("CyclomaticComplexMethod", "LongMethod")
     val fieldErrors: Map<SmartListField, Int> by lazy(LazyThreadSafetyMode.NONE) {
         val conditions = definition.conditions
         val invalid = invalidFields
@@ -208,23 +276,59 @@ data class SmartListEditorUiState(
             } else if (SmartListField.WATCHED_WITHIN in invalid) {
                 put(SmartListField.WATCHED_WITHIN, R.string.library_smart_window_error)
             }
-            if (SmartListField.ADDED_WITHIN in invalid) {
+            if (SmartListField.ADDED_WITHIN in conflicts) {
+                put(SmartListField.ADDED_WITHIN, R.string.library_smart_library_conflict)
+            } else if (SmartListField.ADDED_WITHIN in invalid) {
                 put(SmartListField.ADDED_WITHIN, R.string.library_smart_window_error)
             }
-            if (SmartListField.PERSONAL_STATUS in invalid) {
-                put(SmartListField.PERSONAL_STATUS, R.string.library_smart_status_error)
+            if (SmartListField.WATCH_STATE in invalid) {
+                put(SmartListField.WATCH_STATE, R.string.library_smart_status_error)
+            } else if (SmartListField.WATCH_STATE in conflicts) {
+                put(
+                    SmartListField.WATCH_STATE,
+                    if (conditions.watchState == SmartListWatchState.UNWATCHED) {
+                        R.string.library_smart_status_conflict
+                    } else {
+                        R.string.library_smart_library_conflict
+                    },
+                )
+            }
+            if (SmartListField.WATCHLIST in invalid) {
+                put(SmartListField.WATCHLIST, R.string.library_smart_status_error)
+            } else if (SmartListField.WATCHLIST in conflicts) {
+                put(SmartListField.WATCHLIST, R.string.library_smart_library_conflict)
+            }
+            if (SmartListField.LIKED in conflicts) {
+                put(SmartListField.LIKED, R.string.library_smart_library_conflict)
             }
             if (SmartListField.GENRE in invalid) {
                 put(SmartListField.GENRE, R.string.library_smart_genre_error)
             }
-            if (SmartListField.RATED_WITHIN in invalid) {
+            if (SmartListField.RATED_WITHIN in conflicts) {
+                // «قيّمتها خلال» and «غير مقيّم» cannot both hold; the same pair under «ليست في
+                // مكتبتي» is the library contradiction.
+                put(
+                    SmartListField.RATED_WITHIN,
+                    if (conditions.unratedOnly) {
+                        R.string.library_smart_rated_within_unrated_conflict
+                    } else {
+                        R.string.library_smart_library_conflict
+                    },
+                )
+            } else if (SmartListField.RATED_WITHIN in invalid) {
                 put(SmartListField.RATED_WITHIN, R.string.library_smart_window_error)
+            }
+            if (SmartListField.LIBRARY_MEMBERSHIP in conflicts) {
+                put(SmartListField.LIBRARY_MEMBERSHIP, R.string.library_smart_library_conflict)
             }
             if (SmartListField.MEMBER_OF_LIST in invalid) {
                 put(SmartListField.MEMBER_OF_LIST, R.string.library_smart_member_error)
             }
             if (SmartListField.SHOW in invalid) {
                 put(SmartListField.SHOW, R.string.library_smart_show_error)
+            }
+            if (SmartListField.SEASON in invalid) {
+                put(SmartListField.SEASON, R.string.library_smart_season_error)
             }
             if (SmartListField.ANIME in invalid) {
                 put(SmartListField.ANIME, R.string.library_smart_anime_error)
@@ -234,10 +338,14 @@ data class SmartListEditorUiState(
 
     /** A watch window over «لم أشاهدها» can never match a row; the chips say so under themselves. */
     val statusConflict: Boolean
-        get() = SmartListField.PERSONAL_STATUS in contradictionFields
+        get() = watchState == SmartListWatchState.UNWATCHED && watchedWithin.isNotBlank()
 
     /** True when the active kind can carry a genre rule at all. */
     val genreAvailable: Boolean get() = scope.genreSupported
+
+    /** A new list with no rule yet may start from one of the ready-made templates. */
+    val showTemplates: Boolean
+        get() = listId == null && !nameEdited && definition.activeConditionCount == 0
 
     /** Saving is blocked by a blank name, by any invalid box and by two rules that contradict. */
     val canSave: Boolean

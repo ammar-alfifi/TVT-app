@@ -76,8 +76,15 @@ class SmartListsDataModelTest {
             assertEquals("a repair row has no snapshot: ${model.name}", 0, model.rows)
             return
         }
-        assertTrue("payload version for ${model.name}", model.payloadVersion in 1..3)
-        assertEquals("current schema in storage: ${model.name}", 3, model.definition.schemaVersion)
+        assertTrue(
+            "payload version for ${model.name}",
+            model.payloadVersion in 1..com.alfifi.tvtracker.core.domain.model.SMART_LIST_SCHEMA_VERSION,
+        )
+        assertEquals(
+            "current schema in storage: ${model.name}",
+            com.alfifi.tvtracker.core.domain.model.SMART_LIST_SCHEMA_VERSION,
+            model.definition.schemaVersion,
+        )
         assertEquals("stats vs rows: ${model.name}", model.stats, model.rows)
         assertEquals("a row iff the count is positive: ${model.name}", model.stats > 0, model.firstTitle != null)
         if (model.definition.scope.isEpisodes) {

@@ -119,6 +119,7 @@ import coil.size.Size
 import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
+import com.alfifi.tvtracker.core.domain.model.regularEpisodeTotal
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.component.TvSwitch
@@ -297,12 +298,16 @@ fun MediaShareSheet(
             .takeIf { it.isNotBlank() },
         shareScale(details),
     ).joinToString(BYLINE_SEPARATOR)
-    val progressFraction = if (details.isSeries) {
-        ShareInsights.watchedFraction(state.watchedEpisodes, details.numberOfEpisodes)
+    val totalEpisodes = if (details.isSeries) {
+        details.regularEpisodeTotal().takeIf { it > 0 }
     } else {
         null
     }
-    val totalEpisodes = details.numberOfEpisodes
+    val progressFraction = if (details.isSeries) {
+        ShareInsights.watchedFraction(state.watchedEpisodes, totalEpisodes)
+    } else {
+        null
+    }
     val progressLabel = if (progressFraction != null && totalEpisodes != null) {
         pluralStringResource(
             R.plurals.details_share_watched_part,
@@ -850,7 +855,9 @@ private fun SeasonsSettings(
         point.seasonNumber to (seasonsByNumber[point.seasonNumber]?.effectiveNumbers?.size ?: point.episodeCount)
     }
     val selected = settings.selectedSeasons
-    val totalEpisodes = rows.sumOf { it.second }
+    val shownSummaries = rows.mapNotNull { (seasonNumber, _) -> seasonsByNumber[seasonNumber] }
+    val totalEpisodes = shownSummaries.regularEpisodeTotal().takeIf { it > 0 }
+        ?: rows.sumOf { it.second }
     Column {
         SettingsSectionTitle(
             text = stringResource(R.string.details_share_seasons_title),
@@ -1162,7 +1169,7 @@ private fun shareScale(details: MediaDetails): String? = if (details.isSeries) {
         details.numberOfSeasons?.takeIf { it > 0 }?.let {
             pluralStringResource(R.plurals.details_share_seasons_part, it, it)
         },
-        details.numberOfEpisodes?.takeIf { it > 0 }?.let {
+        details.regularEpisodeTotal().takeIf { it > 0 }?.let {
             pluralStringResource(R.plurals.details_share_episodes_part, it, it)
         },
     ).joinToString(BYLINE_SEPARATOR).takeIf { it.isNotBlank() }
@@ -1510,7 +1517,11 @@ private fun ShareTitleCard(
             add(stringResource(R.string.details_share_fact_age) to age.display)
         }
     }
-    val totalEpisodes = details.numberOfEpisodes
+    val totalEpisodes = if (details.isSeries) {
+        details.regularEpisodeTotal().takeIf { it > 0 }
+    } else {
+        null
+    }
     val progress = if (details.isSeries) {
         ShareInsights.watchedFraction(state.watchedEpisodes, totalEpisodes)
     } else {

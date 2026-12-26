@@ -146,7 +146,7 @@ abstract class SmartListDao {
      */
     @Query(
         "SELECT * FROM smart_list_results WHERE listId = :listId " +
-            "AND searchText LIKE '%' || :needle || '%' ESCAPE '\' " +
+            "AND searchText LIKE '%' || :needle || '%' ESCAPE '\\' " +
             "ORDER BY sortRank ASC LIMIT :limit OFFSET :offset",
     )
     abstract fun observeResultsMatching(
@@ -159,7 +159,7 @@ abstract class SmartListDao {
     /** How many rows of the list match the same folded query; the search's honest total. */
     @Query(
         "SELECT COUNT(*) FROM smart_list_results WHERE listId = :listId " +
-            "AND searchText LIKE '%' || :needle || '%' ESCAPE '\'",
+            "AND searchText LIKE '%' || :needle || '%' ESCAPE '\\'",
     )
     abstract fun observeMatchCount(listId: Long, needle: String): Flow<Int>
 

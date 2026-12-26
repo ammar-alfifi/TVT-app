@@ -164,7 +164,6 @@
     <string name="details_info_instagram">Instagram</string>
     <string name="details_info_twitter">X</string>
     <string name="details_info_imdb">IMDb</string>
-    <string name="details_info_tmdb">TMDB</string>
     <string name="details_episode_count_short">%1$s eps.</string>
     <string name="details_status_released">Released</string>
     <string name="details_status_ended">Ended</string>

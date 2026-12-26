@@ -848,8 +848,6 @@ internal class StubUserMediaDao : UserMediaDao {
 
     private val rows = MutableStateFlow<List<UserMediaEntity>>(emptyList())
     private fun key(mediaId: Long, mediaType: String) = "$mediaType-$mediaId"
-    override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> =
-        rows.map { all -> all.filter { it.mediaType == mediaType } }
 
     /** عد1: a full-table read of `user_media` — the three derived shelves must not make one. */
     var allRowReads = 0
@@ -970,33 +968,9 @@ internal class StubUserMediaDao : UserMediaDao {
         rows.map { all -> all.count { it.isWatched && it.matches(mediaType) } }
     override fun observeLikedCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.isLiked && it.matches(mediaType) } }
-    override fun observeWatchedMovieCount(): Flow<Int> =
-        rows.map { all -> all.count { it.isWatched && it.mediaType == "movie" } }
 
-    // The real count is flag-or-any-watched-episode (WATCHED_SERIES_IDS); tests that seed
-    // episodes through the episode fake add the show ids here to mirror it.
-    val episodeWatchedShowIds = mutableSetOf<Long>()
-
-    override fun observeWatchedSeriesCount(): Flow<Int> =
-        rows.map { all ->
-            all.count {
-                it.mediaType == "tv" && (it.isWatched || it.mediaId in episodeWatchedShowIds)
-            }
-        }
     override fun observeProfileCounts(): Flow<ProfileCounts> =
         flowOf(ProfileCounts(0, 0, 0, 0, 0))
-    override fun observePerfectRatedCount(scale: Double): Flow<Int> =
-        rows.map { all -> all.count { (it.userRating ?: 0.0) >= scale } }
-    override fun observeLowRatingCount(): Flow<Int> =
-        rows.map { all -> all.count { row -> row.userRating?.let { it > 0 && it <= 1 } == true } }
-    override fun observeClassicMovieCount(before: String): Flow<Int> = rows.map { all ->
-        all.count { row ->
-            val releaseDate = row.releaseDate
-            row.isWatched && row.mediaType == "movie" && releaseDate != null && releaseDate < before
-        }
-    }
-    override suspend fun countWatchedMoviesSince(since: Long): Int = 0
-    override suspend fun insertReplace(entity: UserMediaEntity) = upsert(entity)
     override suspend fun staleForLanguage(language: String, limit: Int): List<UserMediaEntity> =
         rows.value
             .filter { it.lang == null || it.lang != language || it.originCountries == null }
@@ -1061,15 +1035,12 @@ internal class StubEpisodeDao : EpisodeDao {
     }
     override suspend fun countWatched(showId: Long): Int =
         rows.value.count { it.showId == showId && it.isWatched }
-    override suspend fun countWatchedSince(since: Long): Int = 0
     override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> =
         rows.value.filter { it.showId == showId && it.mediaType == mediaType }
     override suspend fun watchedFor(showId: Long, mediaType: String): List<EpisodeEntity> =
         rows.value.filter { it.showId == showId && it.isWatched }
     override fun observeWatchedCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.isWatched && it.matches(mediaType) } }
-    override fun observeWatchedShowsCount(): Flow<Int> =
-        rows.map { all -> all.filter { it.isWatched }.map { it.showId }.distinct().size }
     override fun observeLikedCount(mediaType: String?): Flow<Int> =
         rows.map { all -> all.count { it.isLiked } }
     override fun observeSealedSpine(mediaType: String?): Flow<List<SpineCompletionRow>> = rows.map { all ->
@@ -1182,12 +1153,6 @@ internal class StubCustomListDao : CustomListDao {
             it.listId == entity.listId && it.itemKey == entity.itemKey
         } + entity
     }
-    override suspend fun updatePosition(listId: Long, itemKey: String, position: Int) {
-        updatePositionCalls++
-        itemRows.value = itemRows.value.map {
-            if (it.listId == listId && it.itemKey == itemKey) it.copy(position = position) else it
-        }
-    }
     override suspend fun updateItemRating(listId: Long, itemKey: String, rating: Double?) {
         itemRows.value = itemRows.value.map {
             if (it.listId == listId && it.itemKey == itemKey) it.copy(personalRating = rating) else it
@@ -1208,14 +1173,6 @@ internal class StubCustomListDao : CustomListDao {
         itemRows.value = itemRows.value.filterNot { it.listId == listId && it.itemKey == itemKey }
     }
     override fun observeListCount(): Flow<Int> = listRows.map { it.size }
-    override fun observeMaxItemsInList(): Flow<Int> = itemRows.map { rows ->
-        rows.groupBy { it.listId }.values.maxOfOrNull { it.size } ?: 0
-    }
-    override suspend fun maxSortOrderInFolder(folderId: Long): Int =
-        listRows.value.filter { it.folderId == folderId }.maxOfOrNull { it.sortOrder } ?: -1
-    override suspend fun updateSortOrder(id: Long, sortOrder: Int) {
-        listRows.value = listRows.value.map { if (it.id == id) it.copy(sortOrder = sortOrder) else it }
-    }
     override suspend fun bySourceId(sourceId: String): CustomListEntity? =
         listRows.value.firstOrNull { it.sourceId == sourceId }
     override suspend fun rename(id: Long, name: String, updatedAt: Long) {
@@ -1405,7 +1362,6 @@ internal class StubListFolderDao : ListFolderDao {
     override suspend fun get(id: Long): ListFolderEntity? = rows.value.firstOrNull { it.id == id }
     override suspend fun bySourceId(sourceId: String): ListFolderEntity? =
         rows.value.firstOrNull { it.sourceId == sourceId }
-    override fun observeCount(): Flow<Int> = rows.map { it.size }
     override suspend fun upsert(entity: ListFolderEntity): Long {
         val id = if (entity.id == 0L) nextId++ else entity.id
         rows.value = rows.value.filterNot { it.id == id } + entity.copy(id = id)
@@ -1418,9 +1374,6 @@ internal class StubListFolderDao : ListFolderDao {
         rows.value = rows.value.map {
             if (it.id == id) it.copy(parentId = parentId, updatedAt = updatedAt) else it
         }
-    }
-    override suspend fun updateSortOrder(id: Long, sortOrder: Int) {
-        rows.value = rows.value.map { if (it.id == id) it.copy(sortOrder = sortOrder) else it }
     }
     override suspend fun maxRootSortOrder(): Int =
         rows.value.filter { it.parentId == null }.maxOfOrNull { it.sortOrder } ?: -1

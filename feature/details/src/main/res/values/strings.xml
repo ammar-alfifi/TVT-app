@@ -160,7 +160,6 @@
     <string name="details_info_instagram">إنستغرام</string>
     <string name="details_info_twitter">إكس</string>
     <string name="details_info_imdb">IMDb</string>
-    <string name="details_info_tmdb">TMDB</string>
     <string name="details_episode_count_short">الحلقات: %1$s</string>
     <string name="details_status_released">صدر</string>
     <string name="details_status_ended">انتهى</string>

@@ -7,8 +7,8 @@ import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
-import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 import com.alfifi.tvtracker.core.domain.model.smartRatingText
 import com.alfifi.tvtracker.core.domain.repository.BrowseRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
@@ -183,16 +183,20 @@ class SmartListEditorViewModel @Inject constructor(
         minMyRating = definition.conditions.minMyRating?.let(::smartRatingText).orEmpty(),
         maxMyRating = definition.conditions.maxMyRating?.let(::smartRatingText).orEmpty(),
         unrated = definition.conditions.unratedOnly,
-        reviewed = definition.conditions.reviewedOnly,
+        reviewed = definition.conditions.reviewed,
         watchedWithin = definition.conditions.watchedWithinDays?.toString().orEmpty(),
         addedWithin = definition.conditions.addedWithinDays?.toString().orEmpty(),
-        status = definition.conditions.personalStatus,
+        ratedWithin = definition.conditions.ratedWithinDays?.toString().orEmpty(),
+        watchState = definition.conditions.watchState,
+        inWatchlist = definition.conditions.inWatchlist,
+        liked = definition.conditions.liked,
         genreIds = definition.conditions.genreIds,
         animeOnly = definition.conditions.animeOnly,
         genres = genres,
         inLibrary = definition.conditions.inLibrary,
         memberOfListId = definition.conditions.memberOfListId,
         showId = definition.conditions.showId,
+        seasonNumber = definition.conditions.seasonNumber?.toString().orEmpty(),
         lists = lists,
         shows = shows,
         loaded = true,
@@ -277,18 +281,20 @@ class SmartListEditorViewModel @Inject constructor(
                 animeOnly = if (scope.animeSupported) state.animeOnly else false,
                 // Episodes have no «أضيفت» date, so the rule leaves with that scope.
                 addedWithin = if (episodes) "" else state.addedWithin,
-                // «حلقات مسلسل بعينه» is an episode rule alone; the works scope ignores a show.
+                // «حلقات مسلسل بعينه» and its season are episode rules alone.
                 showId = if (episodes) state.showId else null,
+                seasonNumber = if (episodes) state.seasonNumber else "",
                 genres = if (scope.genreSupported) state.genres else emptyList(),
-                status = when {
-                    episodes && state.status == SmartListPersonalStatus.WATCHLIST ->
-                        SmartListPersonalStatus.ANY
-                    // «أتابعها الآن» is about a series; a film scope keeps no such rule.
-                    state.status == SmartListPersonalStatus.IN_PROGRESS &&
-                        !scope.inProgressSupported -> SmartListPersonalStatus.ANY
-
-                    else -> state.status
+                watchState = if (
+                    state.watchState == SmartListWatchState.IN_PROGRESS &&
+                    !scope.inProgressSupported
+                ) {
+                    SmartListWatchState.ANY
+                } else {
+                    state.watchState
                 },
+                // Episodes have no watchlist row; the rule leaves with that scope.
+                inWatchlist = if (scope.supportsWatchlist) state.inWatchlist else null,
                 dirty = state.dirty || scope != state.scope,
                 matchCount = null,
             ).named()
@@ -328,10 +334,6 @@ class SmartListEditorViewModel @Inject constructor(
         it.copy(animeOnly = !it.animeOnly, dirty = true, matchCount = null).named()
     }
 
-    fun onReviewedOnlyChange() = _uiState.update {
-        it.copy(reviewed = !it.reviewed, dirty = true, matchCount = null).named()
-    }
-
     /** Toggles one genre chip: several ids mean «أي من هذه», never «كلها» together. */
     fun onGenreSelect(genreId: Int?) = _uiState.update { state ->
         val selected = state.genreIds
@@ -350,6 +352,74 @@ class SmartListEditorViewModel @Inject constructor(
             dirty = true,
             matchCount = null,
         ).named()
+    }
+
+    /** «قائمة الانتظار»: in, not in, or unconstrained (second tap on the chosen answer clears it). */
+    fun onWatchlistSelect(inWatchlist: Boolean?) = _uiState.update { state ->
+        state.copy(
+            inWatchlist = if (state.inWatchlist == inWatchlist) null else inWatchlist,
+            dirty = true,
+            matchCount = null,
+        ).named()
+    }
+
+    /** «أعجبني»: liked, not liked, or unconstrained. */
+    fun onLikedSelect(liked: Boolean?) = _uiState.update { state ->
+        state.copy(
+            liked = if (state.liked == liked) null else liked,
+            dirty = true,
+            matchCount = null,
+        ).named()
+    }
+
+    /** «المراجعة»: has a review, no review, or unconstrained. */
+    fun onReviewSelect(reviewed: Boolean?) = _uiState.update { state ->
+        state.copy(
+            reviewed = if (state.reviewed == reviewed) null else reviewed,
+            dirty = true,
+            matchCount = null,
+        ).named()
+    }
+
+    /**
+     * Applies a ready-made definition to a new list as its first edit.
+     *
+     * Every condition box is replaced (the template is a complete definition); the user can then
+     * loosen or replace any rule. The name stays generated until they type their own.
+     */
+    fun onTemplateSelect(template: SmartListTemplate) {
+        val definition = template.definition
+        val conditions = definition.conditions
+        _uiState.update { state ->
+            state.copy(
+                scope = definition.scope,
+                yearFrom = conditions.yearFrom?.toString().orEmpty(),
+                yearTo = conditions.yearTo?.toString().orEmpty(),
+                minImdb = conditions.minImdbRating?.let(::smartRatingText).orEmpty(),
+                minMyRating = conditions.minMyRating?.let(::smartRatingText).orEmpty(),
+                maxMyRating = conditions.maxMyRating?.let(::smartRatingText).orEmpty(),
+                unrated = conditions.unratedOnly,
+                watchedWithin = conditions.watchedWithinDays?.toString().orEmpty(),
+                addedWithin = conditions.addedWithinDays?.toString().orEmpty(),
+                ratedWithin = conditions.ratedWithinDays?.toString().orEmpty(),
+                watchState = conditions.watchState,
+                inWatchlist = conditions.inWatchlist,
+                liked = conditions.liked,
+                reviewed = conditions.reviewed,
+                genreIds = conditions.genreIds,
+                animeOnly = conditions.animeOnly,
+                inLibrary = conditions.inLibrary,
+                memberOfListId = conditions.memberOfListId,
+                showId = conditions.showId,
+                seasonNumber = conditions.seasonNumber?.toString().orEmpty(),
+                genres = if (definition.scope.genreSupported) state.genres else emptyList(),
+                nameEdited = false,
+                dirty = true,
+                matchCount = null,
+            ).named()
+        }
+        loadGenres()
+        loadShows()
     }
 
     /** «من قائمة»: picks a manual list, or clears the rule with the same chip. */
@@ -383,7 +453,10 @@ class SmartListEditorViewModel @Inject constructor(
     }
 
     fun onNumberChange(field: SmartRuleField, value: String) = _uiState.update { state ->
-        val cleaned = value.sanitisedNumber()
+        val decimal = field == SmartRuleField.MIN_IMDB ||
+            field == SmartRuleField.MIN_MY_RATING ||
+            field == SmartRuleField.MAX_MY_RATING
+        val cleaned = value.sanitisedNumber(allowDecimal = decimal)
         val edited = when (field) {
             SmartRuleField.YEAR_FROM -> state.copy(yearFrom = cleaned)
             SmartRuleField.YEAR_TO -> state.copy(yearTo = cleaned)
@@ -394,12 +467,14 @@ class SmartListEditorViewModel @Inject constructor(
             SmartRuleField.WATCHED_WITHIN -> state.copy(watchedWithin = cleaned)
             SmartRuleField.ADDED_WITHIN -> state.copy(addedWithin = cleaned)
             SmartRuleField.RATED_WITHIN -> state.copy(ratedWithin = cleaned)
+            SmartRuleField.SEASON -> state.copy(seasonNumber = cleaned)
         }
         edited.copy(dirty = true, matchCount = null).named()
     }
 
-    fun onStatusSelect(status: SmartListPersonalStatus) = _uiState.update {
-        it.copy(status = status, dirty = true, matchCount = null).named()
+    /** «المشاهدة»: any, unwatched, watched or «أتابعها الآن» (offered only where it applies). */
+    fun onWatchStateSelect(watchState: SmartListWatchState) = _uiState.update {
+        it.copy(watchState = watchState, dirty = true, matchCount = null).named()
     }
 
     fun onSave() {
@@ -440,11 +515,15 @@ class SmartListEditorViewModel @Inject constructor(
      * `Char.isDigit()` and then fail `toIntOrNull()`, so a year typed on an Arabic keyboard used to
      * be answered with an error for a perfectly valid year.
      */
-    private fun String.sanitisedNumber(): String {
-        val filtered = withWesternDigits().filter { it.isDigit() || it == '.' }
+    private fun String.sanitisedNumber(allowDecimal: Boolean): String {
+        val filtered = withWesternDigits()
+            .filter { it.isDigit() || (allowDecimal && it == '.') }
         val firstDot = filtered.indexOf('.')
-        if (firstDot < 0) return filtered
-        return filtered.take(firstDot + 1) + filtered.drop(firstDot + 1).replace(".", "")
+        return if (firstDot < 0) {
+            filtered
+        } else {
+            filtered.take(firstDot + 1) + filtered.drop(firstDot + 1).replace(".", "")
+        }
     }
 }
 

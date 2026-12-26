@@ -1,10 +1,12 @@
-@file:Suppress("TooManyFunctions") // one screen: its sections, its two number rows and its save bar.
+@file:Suppress("TooManyFunctions") // one screen: its sections, its number rows and its save bar.
 
 package com.alfifi.tvtracker.feature.library.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -18,7 +20,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -33,34 +38,53 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.model.SMART_LIST_NAME_SEPARATOR
 import com.alfifi.tvtracker.core.domain.model.SmartListField
-import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
+import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.R
 import com.alfifi.tvtracker.feature.library.SmartListEditorUiState
 import com.alfifi.tvtracker.feature.library.SmartListGenre
+import com.alfifi.tvtracker.feature.library.SmartListTemplate
 import com.alfifi.tvtracker.feature.library.SmartRuleField
 
+/** The collapsible groups of the rule builder. Scope, name and description stay above them. */
+private enum class SmartEditorSection {
+    YEARS,
+    GENRE,
+    ANIME,
+    RATINGS,
+    STATUS,
+    LIBRARY,
+    HISTORY,
+    SHOW,
+}
+
 /**
- * The rule editor of a smart list: a name, an optional description and the five conditions the
- * list is computed from.
+ * The rule editor of a smart list: a name, an optional description and the conditions the list is
+ * computed from.
  *
  * Every rule is optional and "empty" means off, so the screen opens as the widest possible list and
- * the user narrows it. The name follows the rules until they type one — a name the user chose must
- * never be rewritten by a later edit of the rules.
+ * the user narrows it. Inactive groups stay collapsed as one compact row; a group opens when it
+ * already holds an active rule or an error (or when the user taps it), so the form never shows a
+ * wall of empty boxes. A new list also offers ready-made starting templates.
  *
- * One screen: its top bar, its form, its save bar and the discard dialog, each a named piece.
+ * The name follows the rules until they type one — a name the user chose must never be rewritten
+ * by a later edit of the rules.
  */
-@Suppress("LongMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun SmartListEditorContent(
     state: SmartListEditorUiState,
@@ -68,14 +92,17 @@ internal fun SmartListEditorContent(
     onNameChange: (String) -> Unit,
     onDescriptionChange: (String) -> Unit,
     onScopeSelect: (SmartListScope) -> Unit,
+    onTemplateSelect: (SmartListTemplate) -> Unit,
     onNumberChange: (SmartRuleField, String) -> Unit,
-    onStatusSelect: (SmartListPersonalStatus) -> Unit,
+    onWatchStateSelect: (SmartListWatchState) -> Unit,
+    onWatchlistSelect: (Boolean?) -> Unit,
+    onLikedSelect: (Boolean?) -> Unit,
+    onReviewSelect: (Boolean?) -> Unit,
     onGenreSelect: (Int?) -> Unit,
     onLibraryMembershipSelect: (Boolean?) -> Unit,
     onMemberListSelect: (Long?) -> Unit,
     onShowSelect: (Long?) -> Unit,
     onUnratedOnlyChange: () -> Unit,
-    onReviewedOnlyChange: () -> Unit,
     onAnimeOnlyChange: () -> Unit,
     onSave: () -> Unit,
     onRetry: () -> Unit,
@@ -113,14 +140,17 @@ internal fun SmartListEditorContent(
                 onNameChange = onNameChange,
                 onDescriptionChange = onDescriptionChange,
                 onScopeSelect = onScopeSelect,
+                onTemplateSelect = onTemplateSelect,
                 onNumberChange = onNumberChange,
-                onStatusSelect = onStatusSelect,
+                onWatchStateSelect = onWatchStateSelect,
+                onWatchlistSelect = onWatchlistSelect,
+                onLikedSelect = onLikedSelect,
+                onReviewSelect = onReviewSelect,
                 onGenreSelect = onGenreSelect,
                 onLibraryMembershipSelect = onLibraryMembershipSelect,
                 onMemberListSelect = onMemberListSelect,
                 onShowSelect = onShowSelect,
                 onUnratedOnlyChange = onUnratedOnlyChange,
-                onReviewedOnlyChange = onReviewedOnlyChange,
                 onAnimeOnlyChange = onAnimeOnlyChange,
                 modifier = Modifier.padding(padding),
             )
@@ -226,23 +256,66 @@ private fun SmartEditorSaveBar(
     }
 }
 
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 private fun SmartEditorForm(
     state: SmartListEditorUiState,
     onNameChange: (String) -> Unit,
     onDescriptionChange: (String) -> Unit,
     onScopeSelect: (SmartListScope) -> Unit,
+    onTemplateSelect: (SmartListTemplate) -> Unit,
     onNumberChange: (SmartRuleField, String) -> Unit,
-    onStatusSelect: (SmartListPersonalStatus) -> Unit,
+    onWatchStateSelect: (SmartListWatchState) -> Unit,
+    onWatchlistSelect: (Boolean?) -> Unit,
+    onLikedSelect: (Boolean?) -> Unit,
+    onReviewSelect: (Boolean?) -> Unit,
     onGenreSelect: (Int?) -> Unit,
     onLibraryMembershipSelect: (Boolean?) -> Unit,
     onMemberListSelect: (Long?) -> Unit,
     onShowSelect: (Long?) -> Unit,
     onUnratedOnlyChange: () -> Unit,
-    onReviewedOnlyChange: () -> Unit,
     onAnimeOnlyChange: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Open/closed overrides for this visit; null (never toggled) means "open iff active or error".
+    val overrides = remember(state.listId, state.loaded) {
+        mutableStateMapOf<SmartEditorSection, Boolean>()
+    }
+    val fieldsWithErrors = state.fieldErrors.keys
+    val yearSummary = yearSummary(state)
+    val genreSummary = genreSummary(state)
+    val ratingsSummary = ratingsSummary(state)
+    val statusSummary = statusSummary(state)
+    val librarySummary = librarySummary(state)
+    val historySummary = historySummary(state)
+    val showSummary = showSummary(state)
+    val errors = SmartEditorErrors(
+        years = SmartListField.YEAR_FROM in fieldsWithErrors ||
+            SmartListField.YEAR_TO in fieldsWithErrors,
+        genre = SmartListField.GENRE in fieldsWithErrors,
+        anime = SmartListField.ANIME in fieldsWithErrors,
+        ratings = SmartListField.MIN_IMDB in fieldsWithErrors ||
+            SmartListField.MIN_MY_RATING in fieldsWithErrors ||
+            SmartListField.MAX_MY_RATING in fieldsWithErrors,
+        status = SmartListField.WATCH_STATE in fieldsWithErrors ||
+            SmartListField.WATCHLIST in fieldsWithErrors ||
+            SmartListField.LIKED in fieldsWithErrors,
+        library = SmartListField.LIBRARY_MEMBERSHIP in fieldsWithErrors ||
+            SmartListField.MEMBER_OF_LIST in fieldsWithErrors,
+        history = SmartListField.WATCHED_WITHIN in fieldsWithErrors ||
+            SmartListField.ADDED_WITHIN in fieldsWithErrors ||
+            SmartListField.RATED_WITHIN in fieldsWithErrors,
+        show = SmartListField.SHOW in fieldsWithErrors ||
+            SmartListField.SEASON in fieldsWithErrors,
+    )
+
+    fun isOpen(section: SmartEditorSection, active: Boolean, error: Boolean): Boolean =
+        overrides[section] ?: (active || error)
+
+    fun toggle(section: SmartEditorSection, active: Boolean, error: Boolean) {
+        overrides[section] = !isOpen(section, active, error)
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -254,16 +327,214 @@ private fun SmartEditorForm(
             SmartErrorText(text = stringResource(R.string.library_smart_repair_warning))
         }
         SmartIdentityFields(state, onNameChange, onDescriptionChange)
-        SmartKindAndYears(state, onScopeSelect, onNumberChange, onGenreSelect, onAnimeOnlyChange)
-        SmartShowRule(state, onShowSelect)
-        SmartMembershipRules(state, onLibraryMembershipSelect, onMemberListSelect)
-        SmartScoresAndStatus(
-            state = state,
-            onNumberChange = onNumberChange,
-            onStatusSelect = onStatusSelect,
-            onUnratedOnlyChange = onUnratedOnlyChange,
-            onReviewedOnlyChange = onReviewedOnlyChange,
-        )
+        SmartKindSelector(state, onScopeSelect)
+        if (state.showTemplates) {
+            SmartTemplates(onTemplateSelect)
+        }
+
+        SmartSectionGroup(
+            title = stringResource(R.string.library_smart_section_years),
+            summary = yearSummary,
+            expanded = isOpen(SmartEditorSection.YEARS, yearSummary != null, errors.years),
+            onToggle = {
+                toggle(SmartEditorSection.YEARS, yearSummary != null, errors.years)
+            },
+        ) {
+            SmartYearFields(state, onNumberChange)
+        }
+
+        if (state.genreAvailable) {
+            SmartSectionGroup(
+                title = stringResource(R.string.library_smart_section_genre),
+                summary = genreSummary,
+                expanded = isOpen(SmartEditorSection.GENRE, genreSummary != null, errors.genre),
+                onToggle = {
+                    toggle(SmartEditorSection.GENRE, genreSummary != null, errors.genre)
+                },
+            ) {
+                GenreChips(
+                    genres = state.genres,
+                    selected = state.genreIds,
+                    onSelect = onGenreSelect,
+                )
+                state.fieldErrors[SmartListField.GENRE]?.let { messageRes ->
+                    SmartErrorText(text = stringResource(messageRes))
+                }
+            }
+        }
+
+        if (state.scope.animeSupported) {
+            val animeSummary = if (state.animeOnly) {
+                stringResource(R.string.library_smart_anime_only)
+            } else {
+                null
+            }
+            SmartSectionGroup(
+                title = stringResource(R.string.library_smart_section_anime),
+                summary = animeSummary,
+                expanded = isOpen(SmartEditorSection.ANIME, animeSummary != null, errors.anime),
+                onToggle = {
+                    toggle(SmartEditorSection.ANIME, animeSummary != null, errors.anime)
+                },
+            ) {
+                SmartOption(
+                    label = stringResource(R.string.library_smart_anime_only),
+                    selected = state.animeOnly,
+                    onSelect = onAnimeOnlyChange,
+                )
+                state.fieldErrors[SmartListField.ANIME]?.let { messageRes ->
+                    SmartErrorText(text = stringResource(messageRes))
+                }
+            }
+        }
+
+        SmartSectionGroup(
+            title = stringResource(R.string.library_smart_section_ratings),
+            summary = ratingsSummary,
+            expanded = isOpen(SmartEditorSection.RATINGS, ratingsSummary != null, errors.ratings),
+            onToggle = {
+                toggle(SmartEditorSection.RATINGS, ratingsSummary != null, errors.ratings)
+            },
+        ) {
+            SmartRatingsRules(
+                state = state,
+                onNumberChange = onNumberChange,
+                onUnratedOnlyChange = onUnratedOnlyChange,
+                onReviewSelect = onReviewSelect,
+            )
+        }
+
+        SmartSectionGroup(
+            title = stringResource(R.string.library_smart_section_status),
+            summary = statusSummary,
+            expanded = isOpen(SmartEditorSection.STATUS, statusSummary != null, errors.status),
+            onToggle = {
+                toggle(SmartEditorSection.STATUS, statusSummary != null, errors.status)
+            },
+        ) {
+            SmartStatusRules(
+                state = state,
+                onWatchStateSelect = onWatchStateSelect,
+                onWatchlistSelect = onWatchlistSelect,
+                onLikedSelect = onLikedSelect,
+            )
+        }
+
+        SmartSectionGroup(
+            title = stringResource(R.string.library_smart_section_library),
+            summary = librarySummary,
+            expanded = isOpen(SmartEditorSection.LIBRARY, librarySummary != null, errors.library),
+            onToggle = {
+                toggle(SmartEditorSection.LIBRARY, librarySummary != null, errors.library)
+            },
+        ) {
+            SmartMembershipRules(
+                state = state,
+                onLibraryMembershipSelect = onLibraryMembershipSelect,
+                onMemberListSelect = onMemberListSelect,
+            )
+        }
+
+        SmartSectionGroup(
+            title = stringResource(R.string.library_smart_section_history),
+            summary = historySummary,
+            expanded = isOpen(SmartEditorSection.HISTORY, historySummary != null, errors.history),
+            onToggle = {
+                toggle(SmartEditorSection.HISTORY, historySummary != null, errors.history)
+            },
+        ) {
+            SmartHistoryRules(state, onNumberChange)
+        }
+
+        if (state.scope == SmartListScope.EPISODES) {
+            SmartSectionGroup(
+                title = stringResource(R.string.library_smart_section_show_season),
+                summary = showSummary,
+                expanded = isOpen(SmartEditorSection.SHOW, showSummary != null, errors.show),
+                onToggle = {
+                    toggle(SmartEditorSection.SHOW, showSummary != null, errors.show)
+                },
+            ) {
+                SmartShowRule(
+                    state = state,
+                    onShowSelect = onShowSelect,
+                    onNumberChange = onNumberChange,
+                )
+            }
+        }
+
+        SmartEditorNotes(state)
+    }
+}
+
+/** Which groups have a blocking error, so an error can never hide inside a collapsed row. */
+private data class SmartEditorErrors(
+    val years: Boolean,
+    val genre: Boolean,
+    val anime: Boolean,
+    val ratings: Boolean,
+    val status: Boolean,
+    val library: Boolean,
+    val history: Boolean,
+    val show: Boolean,
+)
+
+/**
+ * One collapsible rule group.
+ *
+ * The header is a 48dp row (title, active summary while collapsed, chevron); its content is only
+ * composed while open, which keeps the initial form short without hiding any capability.
+ */
+@Suppress("LongMethod")
+@Composable
+private fun SmartSectionGroup(
+    title: String,
+    summary: String?,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = MinTouchTarget)
+                .clickable(onClick = onToggle)
+                .padding(vertical = TvSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                if (!expanded && summary != null) {
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (expanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = TvSpacing.xxs, bottom = TvSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                content = content,
+            )
+        }
     }
 }
 
@@ -279,16 +550,14 @@ private fun SmartIdentityFields(
         value = state.name,
         onValueChange = onNameChange,
         label = { Text(text = stringResource(R.string.library_smart_name_label)) },
-        supportingText = {
-            Text(
-                text = stringResource(
-                    if (state.nameError) {
-                        R.string.library_editor_name_required
-                    } else {
-                        R.string.library_smart_name_hint
-                    },
-                ),
-            )
+        supportingText = when {
+            state.nameError -> {
+                { SmartErrorText(text = stringResource(R.string.library_editor_name_required)) }
+            }
+            !state.nameEdited && state.listId == null -> {
+                { Text(text = stringResource(R.string.library_smart_name_hint)) }
+            }
+            else -> null
         },
         isError = state.nameError,
         singleLine = true,
@@ -300,42 +569,24 @@ private fun SmartIdentityFields(
         onValueChange = onDescriptionChange,
         label = { Text(text = stringResource(R.string.library_smart_desc_label)) },
         minLines = SMART_DESCRIPTION_MIN_LINES,
+        maxLines = SMART_DESCRIPTION_MAX_LINES,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         modifier = Modifier.fillMaxWidth(),
     )
 }
 
-/** «أنمي فقط» spans both work kinds (unlike the genre rule); an episode scope can never hold it. */
-@Composable
-private fun SmartAnimeRule(
-    state: SmartListEditorUiState,
-    onAnimeOnlyChange: () -> Unit,
-) {
-    if (state.scope.animeSupported) {
-        SmartSection(title = stringResource(R.string.library_smart_section_anime))
-        SmartOption(
-            label = stringResource(R.string.library_smart_anime_only),
-            selected = state.animeOnly,
-            onSelect = onAnimeOnlyChange,
-        )
-        state.fieldErrors[SmartListField.ANIME]?.let { messageRes ->
-            SmartErrorText(text = stringResource(messageRes))
-        }
-    }
-}
-
-/** The kind of work and the release window, the two rules that read the catalog's own fields. */
+/** The kind of work: four chips, the first rule and always visible. */
 @OptIn(ExperimentalLayoutApi::class)
-@Suppress("MultipleEmitters", "LongMethod") // one fragment of the form: it emits its parent Column's rows.
+@Suppress("MultipleEmitters")
 @Composable
-private fun SmartKindAndYears(
+private fun SmartKindSelector(
     state: SmartListEditorUiState,
     onScopeSelect: (SmartListScope) -> Unit,
-    onNumberChange: (SmartRuleField, String) -> Unit,
-    onGenreSelect: (Int?) -> Unit,
-    onAnimeOnlyChange: () -> Unit,
 ) {
-    SmartSection(title = stringResource(R.string.library_smart_section_type))
+    Text(
+        text = stringResource(R.string.library_smart_section_type),
+        style = MaterialTheme.typography.titleSmall,
+    )
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
@@ -361,23 +612,36 @@ private fun SmartKindAndYears(
             onSelect = { onScopeSelect(SmartListScope.EPISODES) },
         )
     }
+}
 
-    // Genre ids are per kind, so the chips appear exactly where a genre rule can be honoured.
-    if (state.genreAvailable) {
-        SmartSection(title = stringResource(R.string.library_smart_section_genre))
-        GenreChips(
-            genres = state.genres,
-            selected = state.genreIds,
-            onSelect = onGenreSelect,
-        )
-        state.fieldErrors[SmartListField.GENRE]?.let { messageRes ->
-            SmartErrorText(text = stringResource(messageRes))
+/** Ready-made starts, shown only while a new list is still untouched. */
+@OptIn(ExperimentalLayoutApi::class)
+@Suppress("MultipleEmitters")
+@Composable
+private fun SmartTemplates(onTemplateSelect: (SmartListTemplate) -> Unit) {
+    Text(
+        text = stringResource(R.string.library_smart_section_templates),
+        style = MaterialTheme.typography.titleSmall,
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        SmartListTemplate.entries.forEach { template ->
+            AssistChip(
+                onClick = { onTemplateSelect(template) },
+                label = { Text(text = stringResource(template.labelRes)) },
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            )
         }
     }
+}
 
-    SmartAnimeRule(state = state, onAnimeOnlyChange = onAnimeOnlyChange)
-
-    SmartSection(title = stringResource(R.string.library_smart_section_years))
+@Composable
+private fun SmartYearFields(
+    state: SmartListEditorUiState,
+    onNumberChange: (SmartRuleField, String) -> Unit,
+) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         modifier = Modifier.fillMaxWidth(),
@@ -401,150 +665,164 @@ private fun SmartKindAndYears(
     }
 }
 
-/** The two score bounds and the one watch-state rule. */
+/** The two score bounds, «غير مقيّم» and the review state. */
 @Suppress("MultipleEmitters") // one fragment of the form: it emits its parent Column's rows.
 @Composable
-private fun SmartScoresAndStatus(
+private fun SmartRatingsRules(
     state: SmartListEditorUiState,
     onNumberChange: (SmartRuleField, String) -> Unit,
-    onStatusSelect: (SmartListPersonalStatus) -> Unit,
     onUnratedOnlyChange: () -> Unit,
-    onReviewedOnlyChange: () -> Unit,
+    onReviewSelect: (Boolean?) -> Unit,
 ) {
-    SmartSection(title = stringResource(R.string.library_smart_section_ratings))
-    val episodes = state.scope == SmartListScope.EPISODES
-    if (!episodes) SmartImdbField(state, onNumberChange)
-    // «تقييمي» is one row — from and to — with its «غير مقيّم» chip directly under it (ش4).
+    if (state.scope != SmartListScope.EPISODES) {
+        SmartImdbField(state, onNumberChange)
+    }
     SmartMyRatingRow(state, onNumberChange)
-    SmartRatingChips(
-        unrated = state.unrated,
-        reviewed = state.reviewed,
-        onUnratedOnlyChange = onUnratedOnlyChange,
-        onReviewedOnlyChange = onReviewedOnlyChange,
-    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        SmartOption(
+            label = stringResource(R.string.library_smart_unrated),
+            selected = state.unrated,
+            onSelect = onUnratedOnlyChange,
+        )
+    }
+    SmartRuleLabel(text = stringResource(R.string.library_smart_review_section))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        SmartOption(
+            label = stringResource(R.string.library_smart_any_membership),
+            selected = state.reviewed == null,
+            onSelect = { onReviewSelect(null) },
+        )
+        SmartOption(
+            label = stringResource(R.string.library_smart_reviewed),
+            selected = state.reviewed == true,
+            onSelect = { onReviewSelect(true) },
+        )
+        SmartOption(
+            label = stringResource(R.string.library_smart_unreviewed),
+            selected = state.reviewed == false,
+            onSelect = { onReviewSelect(false) },
+        )
+    }
+}
 
-    SmartHistoryRules(state = state, onNumberChange = onNumberChange)
+/** The watch state and the two personal shelves — independent, so any pair can combine. */
+@OptIn(ExperimentalLayoutApi::class)
+@Suppress("MultipleEmitters", "LongMethod") // one fragment of the form: it emits its parent Column's rows.
+@Composable
+private fun SmartStatusRules(
+    state: SmartListEditorUiState,
+    onWatchStateSelect: (SmartListWatchState) -> Unit,
+    onWatchlistSelect: (Boolean?) -> Unit,
+    onLikedSelect: (Boolean?) -> Unit,
+) {
+    SmartRuleLabel(text = stringResource(R.string.library_smart_watch_state))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        SmartOption(
+            label = stringResource(R.string.library_smart_any_membership),
+            selected = state.watchState == SmartListWatchState.ANY,
+            onSelect = { onWatchStateSelect(SmartListWatchState.ANY) },
+        )
+        SmartOption(
+            label = stringResource(R.string.library_smart_status_unwatched),
+            selected = state.watchState == SmartListWatchState.UNWATCHED,
+            onSelect = { onWatchStateSelect(SmartListWatchState.UNWATCHED) },
+        )
+        SmartOption(
+            label = stringResource(R.string.library_smart_status_watched),
+            selected = state.watchState == SmartListWatchState.WATCHED,
+            onSelect = { onWatchStateSelect(SmartListWatchState.WATCHED) },
+        )
+        if (state.scope.inProgressSupported) {
+            SmartOption(
+                label = stringResource(R.string.library_smart_status_in_progress),
+                selected = state.watchState == SmartListWatchState.IN_PROGRESS,
+                onSelect = { onWatchStateSelect(SmartListWatchState.IN_PROGRESS) },
+            )
+        }
+    }
+    state.fieldErrors[SmartListField.WATCH_STATE]?.let { messageRes ->
+        SmartErrorText(text = stringResource(messageRes))
+    }
 
-    SmartStatusRules(
-        state = state,
-        episodes = episodes,
-        onStatusSelect = onStatusSelect,
-    )
+    if (state.scope.supportsWatchlist) {
+        SmartRuleLabel(text = stringResource(R.string.library_smart_watchlist_section))
+        SmartTriStateRule(
+            selected = state.inWatchlist,
+            anyLabel = R.string.library_smart_any_membership,
+            yesLabel = R.string.library_smart_in_watchlist,
+            noLabel = R.string.library_smart_not_in_watchlist,
+            onSelect = onWatchlistSelect,
+        )
+        state.fieldErrors[SmartListField.WATCHLIST]?.let { messageRes ->
+            SmartErrorText(text = stringResource(messageRes))
+        }
+    }
 
-    Text(
-        text = stringResource(
-            if (episodes) {
-                R.string.library_smart_episode_note
-            } else {
-                R.string.library_smart_note
-            },
-        ),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = TvSpacing.xs),
+    SmartRuleLabel(text = stringResource(R.string.library_smart_liked_section))
+    SmartTriStateRule(
+        selected = state.liked,
+        anyLabel = R.string.library_smart_any_membership,
+        yesLabel = R.string.library_smart_liked_section,
+        noLabel = R.string.library_smart_not_liked,
+        onSelect = onLikedSelect,
     )
-    // The count above is the device's; this line says so, and says where the rest comes from.
-    if (state.catalogSupported) {
-        Text(
-            text = stringResource(R.string.library_smart_catalog_note),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = TvSpacing.lg),
+    state.fieldErrors[SmartListField.LIKED]?.let { messageRes ->
+        SmartErrorText(text = stringResource(messageRes))
+    }
+}
+
+/** A three-way rule (any / yes / no), used by watchlist, likes and reviews. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SmartTriStateRule(
+    selected: Boolean?,
+    anyLabel: Int,
+    yesLabel: Int,
+    noLabel: Int,
+    onSelect: (Boolean?) -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        SmartOption(
+            label = stringResource(anyLabel),
+            selected = selected == null,
+            onSelect = { onSelect(null) },
+        )
+        SmartOption(
+            label = stringResource(yesLabel),
+            selected = selected == true,
+            onSelect = { onSelect(true) },
+        )
+        SmartOption(
+            label = stringResource(noLabel),
+            selected = selected == false,
+            onSelect = { onSelect(false) },
         )
     }
 }
 
 @Composable
-private fun SmartSection(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleSmall,
-        modifier = Modifier.padding(top = TvSpacing.xs),
-    )
-}
-
-@Composable
-private fun SmartErrorText(text: String) {
+private fun SmartRuleLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.error,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
-/**
- * The genre chips, «الكل» first.
- *
- * The names come from the catalogue in the active language, so a chip is never a translation the
- * app invented. A flow, not a scroll row: a series can have twenty genres and the row must wrap.
- */
+/** «في مكتبتي» / «من قائمة» — the two rules about where a row already lives. */
 @OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun GenreChips(
-    genres: List<SmartListGenre>,
-    selected: Set<Int>,
-    onSelect: (Int?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    FlowRow(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-    ) {
-        SmartOption(
-            label = stringResource(R.string.library_smart_genre_any),
-            selected = selected.isEmpty(),
-            onSelect = { onSelect(null) },
-        )
-        genres.forEach { genre ->
-            SmartOption(
-                label = genre.name,
-                selected = genre.id in selected,
-                onSelect = { onSelect(genre.id) },
-            )
-        }
-    }
-}
-
-/**
- * «حلقات مسلسل بعينه»: the shows the user is watching, offered only for an episode scope.
- *
- * The ids are never typed: the chips carry the titles the library already holds.
- */
-@Suppress("MultipleEmitters") // one fragment of the form: it emits its parent Column's rows.
-@Composable
-private fun SmartShowRule(state: SmartListEditorUiState, onShowSelect: (Long?) -> Unit) {
-    if (state.scope != SmartListScope.EPISODES) return
-    SmartSection(title = stringResource(R.string.library_smart_section_show))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-    ) {
-        SmartOption(
-            label = stringResource(R.string.library_smart_show_any),
-            selected = state.showId == null,
-            onSelect = { onShowSelect(null) },
-        )
-        state.shows.forEach { show ->
-            SmartOption(
-                label = show.title,
-                selected = state.showId == show.id,
-                onSelect = { onShowSelect(show.id) },
-            )
-        }
-    }
-    // A show of a list saved elsewhere is not in this user's follow list: the rule stays, and the
-    // screen says why it no longer paints anything.
-    if (state.showMissing) SmartErrorText(text = stringResource(R.string.library_smart_show_missing))
-    state.fieldErrors[SmartListField.SHOW]?.let { SmartErrorText(text = stringResource(it)) }
-}
-
-/**
- * «في مكتبتي» / «من قائمة» — the two rules about where a row already lives.
- *
- * «من قائمة» offers the user's manual lists only: a smart list stores no rows, so naming one would
- * be a rule that can never match. A list deleted after the rule was saved is marked, not dropped.
- */
 @Suppress("MultipleEmitters") // one fragment of the form: it emits its parent Column's rows.
 @Composable
 private fun SmartMembershipRules(
@@ -552,7 +830,6 @@ private fun SmartMembershipRules(
     onLibraryMembershipSelect: (Boolean?) -> Unit,
     onMemberListSelect: (Long?) -> Unit,
 ) {
-    SmartSection(title = stringResource(R.string.library_smart_section_library))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
@@ -578,7 +855,7 @@ private fun SmartMembershipRules(
     }
 
     if (state.lists.isNotEmpty()) {
-        SmartSection(title = stringResource(R.string.library_smart_section_member_of))
+        SmartRuleLabel(text = stringResource(R.string.library_smart_section_member_of))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
@@ -605,40 +882,47 @@ private fun SmartMembershipRules(
     }
 }
 
-/** The watch-state chips; an episode has no watchlist row, so that choice is not offered. */
+/**
+ * «حلقات مسلسل بعينه» and its season: the shows the library already holds are chips, never ids.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Suppress("MultipleEmitters") // one fragment of the form: it emits its parent Column's rows.
 @Composable
-private fun SmartStatusRules(
+private fun SmartShowRule(
     state: SmartListEditorUiState,
-    episodes: Boolean,
-    onStatusSelect: (SmartListPersonalStatus) -> Unit,
+    onShowSelect: (Long?) -> Unit,
+    onNumberChange: (SmartRuleField, String) -> Unit,
 ) {
-    SmartSection(title = stringResource(R.string.library_smart_section_status))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
-        SmartListPersonalStatus.entries
-            .filterNot { episodes && it == SmartListPersonalStatus.WATCHLIST }
-            // «أتابعها الآن» says a show is being followed; a film scope has no such state.
-            .filterNot {
-                it == SmartListPersonalStatus.IN_PROGRESS && !state.scope.inProgressSupported
-            }
-            .forEach { status ->
-                SmartOption(
-                    label = stringResource(status.labelRes()),
-                    selected = state.status == status,
-                    onSelect = { onStatusSelect(status) },
-                )
-            }
+        SmartOption(
+            label = stringResource(R.string.library_smart_show_any),
+            selected = state.showId == null,
+            onSelect = { onShowSelect(null) },
+        )
+        state.shows.forEach { show ->
+            SmartOption(
+                label = show.title,
+                selected = state.showId == show.id,
+                onSelect = { onShowSelect(show.id) },
+            )
+        }
     }
-    if (state.statusConflict) {
-        SmartErrorText(text = stringResource(R.string.library_smart_status_conflict))
-    }
-    state.fieldErrors[SmartListField.PERSONAL_STATUS]?.let {
-        SmartErrorText(text = stringResource(it))
-    }
+    // A show of a list saved elsewhere is not in this user's follow list: the rule stays, and the
+    // screen says why it no longer paints anything.
+    if (state.showMissing) SmartErrorText(text = stringResource(R.string.library_smart_show_missing))
+    state.fieldErrors[SmartListField.SHOW]?.let { SmartErrorText(text = stringResource(it)) }
+
+    SmartNumberField(
+        value = state.seasonNumber,
+        onValueChange = { onNumberChange(SmartRuleField.SEASON, it) },
+        label = R.string.library_smart_season,
+        isError = SmartListField.SEASON in state.fieldErrors,
+        modifier = Modifier.fillMaxWidth(),
+        errorRes = state.fieldErrors[SmartListField.SEASON],
+    )
 }
 
 /** The public score floor; it has its own row so «تقييمي» can be the two bounds alone. */
@@ -692,36 +976,7 @@ private fun SmartMyRatingRow(
 }
 
 /**
- * The two one-chip states, directly under «تقييمي».
- *
- * A chip row cannot carry a supporting text, so the contradiction it may hold is said here.
- */
-@Composable
-private fun SmartRatingChips(
-    unrated: Boolean,
-    reviewed: Boolean,
-    onUnratedOnlyChange: () -> Unit,
-    onReviewedOnlyChange: () -> Unit,
-) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-    ) {
-        SmartOption(
-            label = stringResource(R.string.library_smart_unrated),
-            selected = unrated,
-            onSelect = onUnratedOnlyChange,
-        )
-        SmartOption(
-            label = stringResource(R.string.library_smart_reviewed),
-            selected = reviewed,
-            onSelect = onReviewedOnlyChange,
-        )
-    }
-}
-
-/**
- * The two «خلال … يوم» windows, under their own heading.
+ * The «خلال … يوم» windows.
  *
  * «أُضيفت خلال» is not offered for episodes: an episode row exists because it was watched or
  * scored, so it carries no «added» date to measure.
@@ -732,7 +987,6 @@ private fun SmartHistoryRules(
     state: SmartListEditorUiState,
     onNumberChange: (SmartRuleField, String) -> Unit,
 ) {
-    SmartSection(title = stringResource(R.string.library_smart_section_history))
     Row(
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
         modifier = Modifier.fillMaxWidth(),
@@ -765,6 +1019,67 @@ private fun SmartHistoryRules(
             modifier = Modifier.weight(1f),
             errorRes = state.fieldErrors[SmartListField.RATED_WITHIN],
         )
+    }
+}
+
+/** The closing notes: how the list refreshes and where the rest of its works come from. */
+@Suppress("MultipleEmitters") // one fragment of the form: it emits its parent Column's rows.
+@Composable
+private fun SmartEditorNotes(state: SmartListEditorUiState) {
+    Text(
+        text = stringResource(
+            if (state.scope == SmartListScope.EPISODES) {
+                R.string.library_smart_episode_note
+            } else {
+                R.string.library_smart_note
+            },
+        ),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = TvSpacing.xs),
+    )
+    // The count above is the device's; this line says so, and says where the rest comes from.
+    if (state.catalogSupported) {
+        Text(
+            text = stringResource(R.string.library_smart_catalog_note),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = TvSpacing.lg),
+        )
+    }
+}
+
+/**
+ * The genre chips, «الكل» first.
+ *
+ * The names come from the catalogue in the active language, so a chip is never a translation the
+ * app invented. A flow, not a scroll row: a series can have twenty genres and the row must wrap.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GenreChips(
+    genres: List<SmartListGenre>,
+    selected: Set<Int>,
+    onSelect: (Int?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        SmartOption(
+            label = stringResource(R.string.library_smart_genre_any),
+            selected = selected.isEmpty(),
+            onSelect = { onSelect(null) },
+        )
+        genres.forEach { genre ->
+            SmartOption(
+                label = genre.name,
+                selected = genre.id in selected,
+                onSelect = { onSelect(genre.id) },
+            )
+        }
     }
 }
 
@@ -806,15 +1121,144 @@ private fun SmartNumberField(
     )
 }
 
-/** Keeps a one-line description from collapsing into a field that looks empty. */
-private const val SMART_DESCRIPTION_MIN_LINES = 3
-
-/** The Arabic label of each watch-state rule, from the strings file. */
-private fun SmartListPersonalStatus.labelRes(): Int = when (this) {
-    SmartListPersonalStatus.ANY -> R.string.library_smart_status_any
-    SmartListPersonalStatus.UNWATCHED -> R.string.library_smart_status_unwatched
-    SmartListPersonalStatus.WATCHED -> R.string.library_smart_status_watched
-    SmartListPersonalStatus.IN_PROGRESS -> R.string.library_smart_status_in_progress
-    SmartListPersonalStatus.WATCHLIST -> R.string.library_smart_status_watchlist
-    SmartListPersonalStatus.LIKED -> R.string.library_smart_status_liked
+@Composable
+private fun SmartErrorText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.error,
+    )
 }
+
+// ---- collapsed-row summaries: read from the same form values, never a second rule source ------
+
+@Composable
+private fun yearSummary(state: SmartListEditorUiState): String? {
+    val from = state.yearFrom.trim()
+    val to = state.yearTo.trim()
+    return when {
+        from.isNotEmpty() && to.isNotEmpty() && from == to ->
+            stringResource(R.string.smart_list_name_year, from)
+        from.isNotEmpty() && to.isNotEmpty() ->
+            stringResource(R.string.smart_list_name_year_range, from, to)
+        from.isNotEmpty() -> stringResource(R.string.smart_list_name_year_from, from)
+        to.isNotEmpty() -> stringResource(R.string.smart_list_name_year_until, to)
+        else -> null
+    }
+}
+
+@Composable
+private fun genreSummary(state: SmartListEditorUiState): String? {
+    if (state.genreIds.isEmpty()) return null
+    val joiner = stringResource(R.string.smart_list_name_genre_joiner)
+    return state.genreIds.sorted().map { id ->
+        state.genreLabels[id] ?: stringResource(R.string.smart_list_name_genre)
+    }.joinToString(" $joiner ")
+}
+
+@Composable
+private fun ratingsSummary(state: SmartListEditorUiState): String? {
+    val parts = buildList {
+        state.minImdb.trim().takeIf { it.isNotEmpty() }?.let {
+            add(stringResource(R.string.smart_list_name_imdb, it))
+        }
+        state.minMyRating.trim().takeIf { it.isNotEmpty() }?.let {
+            add(stringResource(R.string.smart_list_name_my_rating, it))
+        }
+        state.maxMyRating.trim().takeIf { it.isNotEmpty() }?.let {
+            add(stringResource(R.string.smart_list_name_my_rating_max, it))
+        }
+        if (state.unrated) add(stringResource(R.string.smart_list_name_unrated))
+        when (state.reviewed) {
+            true -> add(stringResource(R.string.smart_list_name_reviewed))
+            false -> add(stringResource(R.string.smart_list_name_unreviewed))
+            null -> Unit
+        }
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(SMART_LIST_NAME_SEPARATOR)
+}
+
+@Composable
+private fun statusSummary(state: SmartListEditorUiState): String? {
+    val parts = buildList {
+        when (state.watchState) {
+            SmartListWatchState.UNWATCHED -> add(stringResource(R.string.smart_list_name_unwatched))
+            SmartListWatchState.WATCHED -> add(stringResource(R.string.smart_list_name_watched))
+            SmartListWatchState.IN_PROGRESS -> add(stringResource(R.string.smart_list_name_in_progress))
+            SmartListWatchState.ANY -> Unit
+        }
+        when (state.inWatchlist) {
+            true -> add(stringResource(R.string.smart_list_name_watchlist))
+            false -> add(stringResource(R.string.smart_list_name_not_watchlist))
+            null -> Unit
+        }
+        when (state.liked) {
+            true -> add(stringResource(R.string.smart_list_name_liked))
+            false -> add(stringResource(R.string.smart_list_name_not_liked))
+            null -> Unit
+        }
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(SMART_LIST_NAME_SEPARATOR)
+}
+
+@Composable
+private fun librarySummary(state: SmartListEditorUiState): String? {
+    val parts = buildList {
+        when (state.inLibrary) {
+            true -> add(stringResource(R.string.smart_list_name_in_library))
+            false -> add(stringResource(R.string.smart_list_name_not_in_library))
+            null -> Unit
+        }
+        state.memberOfListId?.let { id ->
+            val name = state.lists.firstOrNull { it.id == id }?.name
+            add(
+                if (name != null) {
+                    stringResource(R.string.smart_list_name_member_of, name)
+                } else {
+                    stringResource(R.string.smart_list_name_member_of_unknown)
+                },
+            )
+        }
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(SMART_LIST_NAME_SEPARATOR)
+}
+
+@Composable
+private fun historySummary(state: SmartListEditorUiState): String? {
+    val parts = buildList {
+        state.watchedWithin.trim().takeIf { it.isNotEmpty() }?.let {
+            add(stringResource(R.string.smart_list_name_watched_within, it))
+        }
+        state.addedWithin.trim().takeIf { it.isNotEmpty() }?.let {
+            add(stringResource(R.string.smart_list_name_added_within, it))
+        }
+        state.ratedWithin.trim().takeIf { it.isNotEmpty() }?.let {
+            add(stringResource(R.string.smart_list_name_rated_within, it))
+        }
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(SMART_LIST_NAME_SEPARATOR)
+}
+
+@Composable
+private fun showSummary(state: SmartListEditorUiState): String? {
+    val parts = buildList {
+        state.showId?.let { id ->
+            val title = state.shows.firstOrNull { it.id == id }?.title
+            add(
+                if (title != null) {
+                    stringResource(R.string.smart_list_name_one_show, title)
+                } else {
+                    stringResource(R.string.smart_list_name_one_show_unknown)
+                },
+            )
+        }
+        state.seasonNumber.trim().takeIf { it.isNotEmpty() }?.let {
+            add(stringResource(R.string.smart_list_name_season, it))
+        }
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(SMART_LIST_NAME_SEPARATOR)
+}
+
+/** A short description keeps the field from collapsing into one that looks empty. */
+private const val SMART_DESCRIPTION_MIN_LINES = 1
+private const val SMART_DESCRIPTION_MAX_LINES = 4

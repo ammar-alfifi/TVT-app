@@ -79,8 +79,6 @@ interface NotificationRepository :
 
     suspend fun createTestEvent(): NotificationEvent
 
-    suspend fun cancelInvalidEvents() = Unit
-
     suspend fun prune(at: Long) = Unit
 
     fun nowMillis(): Long = System.currentTimeMillis()

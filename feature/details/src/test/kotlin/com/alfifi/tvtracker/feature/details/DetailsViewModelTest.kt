@@ -595,7 +595,13 @@ class DetailsViewModelTest {
     @Test
     fun `watching up to the finale completes the series`() = runTest(testDispatcher) {
         // Four episodes in the show, so the finale is the last of them.
-        repository.refreshResult = seriesDetails().copy(numberOfEpisodes = SEASON_EPISODE_COUNT * 2)
+        repository.refreshResult = seriesDetails().copy(
+            numberOfEpisodes = SEASON_EPISODE_COUNT * 2,
+            seasons = listOf(
+                seasonSummary(number = 1, episodes = SEASON_EPISODE_COUNT),
+                seasonSummary(number = 2, episodes = SEASON_EPISODE_COUNT),
+            ),
+        )
         val viewModel = viewModel()
         viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
 
@@ -805,7 +811,13 @@ class DetailsViewModelTest {
 
     @Test
     fun `marking the final episode completes the series automatically`() = runTest(testDispatcher) {
-        repository.refreshResult = seriesDetails().copy(numberOfEpisodes = 4)
+        repository.refreshResult = seriesDetails().copy(
+            numberOfEpisodes = 4,
+            seasons = listOf(
+                seasonSummary(number = 1, episodes = 2),
+                seasonSummary(number = 2, episodes = 2),
+            ),
+        )
         repository.episodeStates.value = listOf(
             EpisodeWatchState(1, 1, isWatched = true, userRating = null),
             EpisodeWatchState(1, 2, isWatched = true, userRating = null),
@@ -834,7 +846,13 @@ class DetailsViewModelTest {
         runTest(testDispatcher) {
             // The stored history already holds one episode; this season adds two more, so the
             // series sits at three of four. Counting the batch twice would complete it.
-            repository.refreshResult = seriesDetails().copy(numberOfEpisodes = SEASON_EPISODE_COUNT * 2)
+            repository.refreshResult = seriesDetails().copy(
+                numberOfEpisodes = SEASON_EPISODE_COUNT * 2,
+                seasons = listOf(
+                    seasonSummary(number = 1, episodes = SEASON_EPISODE_COUNT),
+                    seasonSummary(number = 2, episodes = SEASON_EPISODE_COUNT),
+                ),
+            )
             repository.episodeStates.value = listOf(
                 EpisodeWatchState(2, 1, isWatched = true, userRating = null),
             )

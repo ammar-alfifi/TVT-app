@@ -173,18 +173,10 @@ interface NotificationFollowDao {
     @Query("SELECT * FROM notification_follows ORDER BY createdAt DESC")
     suspend fun all(): List<NotificationFollowEntity>
 
-    @Query("SELECT COUNT(*) FROM notification_follows")
-    fun observeCount(): Flow<Int>
-
     @Query(
         "SELECT * FROM notification_follows WHERE mediaId = :mediaId AND mediaType = :mediaType LIMIT 1",
     )
     suspend fun get(mediaId: Long, mediaType: String): NotificationFollowEntity?
-
-    @Query(
-        "SELECT * FROM notification_follows WHERE mediaId = :mediaId AND mediaType = :mediaType LIMIT 1",
-    )
-    fun observeForMedia(mediaId: Long, mediaType: String): Flow<NotificationFollowEntity?>
 
     @Upsert
     suspend fun upsert(entity: NotificationFollowEntity)

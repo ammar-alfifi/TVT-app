@@ -6,7 +6,7 @@ import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alfifi.tvtracker.core.database.dao.SmartListQuery
-import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
+import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import kotlinx.coroutines.flow.first
@@ -175,12 +175,12 @@ class SmartListQueryPerformanceProbeTest {
         ),
         SmartListQuery.Params(
             scope = SmartListScope.SERIES,
-            personalStatus = SmartListPersonalStatus.UNWATCHED,
+            watchState = SmartListWatchState.UNWATCHED,
             excludedListId = 2,
         ),
         SmartListQuery.Params(
             scope = SmartListScope.EPISODES,
-            personalStatus = SmartListPersonalStatus.LIKED,
+            liked = true,
             excludedListId = 3,
         ),
         SmartListQuery.Params(
@@ -321,13 +321,13 @@ class SmartListQueryPerformanceProbeTest {
                 )
                 5 -> SmartListQuery.Params(
                     scope = SmartListScope.SERIES,
-                    personalStatus = SmartListPersonalStatus.UNWATCHED,
+                    watchState = SmartListWatchState.UNWATCHED,
                     sort = SmartListSort.NAME,
                     excludedListId = listId,
                 )
                 6 -> SmartListQuery.Params(
                     scope = SmartListScope.EPISODES,
-                    personalStatus = SmartListPersonalStatus.LIKED,
+                    liked = true,
                     excludedListId = listId,
                 )
                 7 -> SmartListQuery.Params(

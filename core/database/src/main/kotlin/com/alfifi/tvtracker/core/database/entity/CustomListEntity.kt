@@ -145,6 +145,12 @@ data class CustomListItemEntity(
      * re-resolved by the next enrichment pass, so a list follows the language setting.
      */
     val titleLang: String? = null,
+    /**
+     * When [personalRating] was last written on this row (epoch millis); `NULL` when the row has
+     * no rating. Local-only like [addedAt]: the «قيّمتها خلال» rule reads it before the library's
+     * date, so a score typed inside a list counts for that list's own window (D-J).
+     */
+    val ratedAt: Long? = null,
 )
 
 /**

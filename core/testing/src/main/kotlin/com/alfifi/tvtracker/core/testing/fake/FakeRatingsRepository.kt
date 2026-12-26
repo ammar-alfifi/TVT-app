@@ -59,8 +59,6 @@ class FakeRatingsRepository(
 
     override suspend fun enrichLibrary(entries: List<LibraryEntry>) = Unit
 
-    override fun enrichBrowseInBackground(label: String, items: List<MediaSummary>) = Unit
-
     override fun enrichLibraryInBackground(entries: List<LibraryEntry>) {
         libraryEnrichCalls++
     }

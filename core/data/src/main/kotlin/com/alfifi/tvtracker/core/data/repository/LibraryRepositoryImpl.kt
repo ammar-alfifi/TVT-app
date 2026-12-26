@@ -492,12 +492,6 @@ class LibraryRepositoryImpl @Inject constructor(
     override suspend fun renameFolder(id: Long, name: String) =
         listFolderDao.rename(id, name.trim(), now())
 
-    override suspend fun moveFolder(id: Long, parentId: Long?) {
-        // Refuse to re-parent a folder into its own subtree — that would orphan the branch.
-        if (parentId != null && isDescendant(folderId = parentId, ancestorId = id)) return
-        listFolderDao.moveTo(id, parentId, now())
-    }
-
     override suspend fun deleteFolder(id: Long) = transactionRunner.run {
         // The web never loses a list with its folder: children move up one level.
         val folder = listFolderDao.get(id) ?: return@run
@@ -590,9 +584,6 @@ class LibraryRepositoryImpl @Inject constructor(
 
     override suspend fun setItemRating(listId: Long, itemKey: String, rating: Double?) =
         customListDao.updateItemRating(listId, itemKey, RatingScale.normalize(rating))
-
-    override suspend fun setItemImage(listId: Long, itemKey: String, path: String?) =
-        customListDao.updateItemImage(listId, itemKey, path)
 
     override suspend fun setItemPersonal(
         listId: Long,
@@ -696,6 +687,7 @@ class LibraryRepositoryImpl @Inject constructor(
         review = existing?.review,
         watchedDate = existing?.watchedDate,
         reviewed = existing?.reviewed ?: false,
+        ratedAt = existing?.ratedAt,
         secondaryImagePath = existing?.secondaryImagePath,
         customImageSource = existing?.customImageSource,
         secondaryImageSource = existing?.secondaryImageSource,

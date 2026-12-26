@@ -3,9 +3,9 @@ package com.alfifi.tvtracker.core.data.repository
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.SmartListConditions
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
-import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -30,17 +30,17 @@ class SmartListCatalogRulesTest {
         ).isFalse()
         assertThat(
             SmartListCatalogRules.supports(
-                definition(conditions = SmartListConditions(personalStatus = SmartListPersonalStatus.WATCHLIST)),
+                definition(conditions = SmartListConditions(inWatchlist = true)),
             ),
         ).isFalse()
         assertThat(
             SmartListCatalogRules.supports(
-                definition(conditions = SmartListConditions(personalStatus = SmartListPersonalStatus.LIKED)),
+                definition(conditions = SmartListConditions(liked = true)),
             ),
         ).isFalse()
         assertThat(
             SmartListCatalogRules.supports(
-                definition(conditions = SmartListConditions(personalStatus = SmartListPersonalStatus.WATCHED)),
+                definition(conditions = SmartListConditions(watchState = SmartListWatchState.WATCHED)),
             ),
         ).isFalse()
     }
@@ -50,10 +50,10 @@ class SmartListCatalogRulesTest {
         SmartListScope.entries
             .filterNot { it == SmartListScope.EPISODES }
             .forEach { scope ->
-                listOf(SmartListPersonalStatus.ANY, SmartListPersonalStatus.UNWATCHED).forEach { status ->
+                listOf(SmartListWatchState.ANY, SmartListWatchState.UNWATCHED).forEach { status ->
                     val definition = SmartListDefinition(
                         scope = scope,
-                        conditions = SmartListConditions(personalStatus = status),
+                        conditions = SmartListConditions(watchState = status),
                     )
                     assertThat(SmartListCatalogRules.supports(definition)).isTrue()
                 }
@@ -122,7 +122,7 @@ class SmartListCatalogRulesTest {
         )
         assertThat(first).isNotEqualTo(second)
         // Distinct definitions never share stored rows.
-        assertThat(first).matches("smart\\|[0-9a-f]{16}\\|v=2")
+        assertThat(first).matches("smart\\|[0-9a-f]{16}\\|v=3")
     }
 
     @Test
@@ -131,7 +131,7 @@ class SmartListCatalogRulesTest {
         listOf(
             SmartListConditions(minMyRating = 7.0),
             SmartListConditions(maxMyRating = 6.0),
-            SmartListConditions(reviewedOnly = true),
+            SmartListConditions(reviewed = true),
             SmartListConditions(watchedWithinDays = 30),
             SmartListConditions(addedWithinDays = 30),
         ).forEach { conditions ->
@@ -143,7 +143,7 @@ class SmartListCatalogRulesTest {
         assertThat(
             SmartListCatalogRules.supports(
                 SmartListDefinition(
-                    conditions = SmartListConditions(personalStatus = SmartListPersonalStatus.WATCHED),
+                    conditions = SmartListConditions(watchState = SmartListWatchState.WATCHED),
                 ),
             ),
         ).isFalse()
@@ -229,15 +229,23 @@ class SmartListCatalogRulesTest {
     }
 
     @Test
-    fun `an anime-only rule fetches genre 16 alone narrowed by origin country`() {
+    fun `an anime-only rule fetches genre 16 alone on both sides of its OR`() {
         val conditions = SmartListConditions(genreIds = setOf(28), animeOnly = true)
 
-        val japaneseOnly = SmartListCatalogRules.discoverParams(conditions, MediaKind.SERIES)
+        val variants = SmartListCatalogRules.discoverVariants(conditions, MediaKind.SERIES)
         // 16 alone: OR-ing the action genre in would fill the fetched page with rows the
         // SQL rule (16 AND anime AND action) then discards.
-        assertThat(japaneseOnly.withGenres).isEqualTo("16")
-        assertThat(japaneseOnly.withOriginCountry).isEqualTo("JP")
-        assertThat(japaneseOnly.withOriginalLanguage).isNull()
+        assertThat(variants).hasSize(2)
+        assertThat(variants.map { it.withGenres }).containsExactly("16", "16")
+        // TMDB ANDs origin and language, while the SQL rule accepts either: two calls are needed.
+        assertThat(variants.map { it.withOriginCountry to it.withOriginalLanguage })
+            .containsExactly("JP" to null, null to "ja")
+            .inOrder()
+        assertThat(SmartListCatalogRules.discoverParams(conditions, MediaKind.SERIES))
+            .isEqualTo(variants.first())
+        // An ordinary rule still asks a single call.
+        assertThat(SmartListCatalogRules.discoverVariants(SmartListConditions(), MediaKind.MOVIE))
+            .hasSize(1)
     }
 
     @Test
@@ -267,16 +275,50 @@ class SmartListCatalogRulesTest {
         listOf(
             SmartListConditions(minMyRating = 8.0),
             SmartListConditions(maxMyRating = 4.0),
-            SmartListConditions(reviewedOnly = true),
+            SmartListConditions(reviewed = true),
             SmartListConditions(watchedWithinDays = 30),
             SmartListConditions(addedWithinDays = 30),
             SmartListConditions(ratedWithinDays = 30),
             SmartListConditions(memberOfListId = 4),
-            SmartListConditions(personalStatus = SmartListPersonalStatus.WATCHLIST),
+            SmartListConditions(inWatchlist = true),
         ).forEach { conditions ->
             assertThat(
                 SmartListCatalogRules.supports(
                     SmartListDefinition(scope = SmartListScope.MOVIES, conditions = conditions),
+                ),
+            ).isFalse()
+        }
+    }
+
+    @Test
+    fun `negative shelf rules are fetchable because a catalog row has no shelf record`() {
+        // A fetched row is outside the library, not on the watchlist, not liked, has no review and
+        // no score of mine: those negative rules accept it instead of blocking the fetch.
+        val fetchable = SmartListConditions(
+            watchState = SmartListWatchState.UNWATCHED,
+            inWatchlist = false,
+            liked = false,
+            reviewed = false,
+            inLibrary = false,
+            unratedOnly = true,
+        )
+        assertThat(
+            SmartListCatalogRules.supports(
+                SmartListDefinition(scope = SmartListScope.WORKS, conditions = fetchable),
+            ),
+        ).isTrue()
+
+        // The positive counterparts need a local record and stay local-only.
+        listOf(
+            SmartListConditions(watchState = SmartListWatchState.WATCHED),
+            SmartListConditions(watchState = SmartListWatchState.IN_PROGRESS),
+            SmartListConditions(inWatchlist = true),
+            SmartListConditions(liked = true),
+            SmartListConditions(reviewed = true),
+        ).forEach { conditions ->
+            assertThat(
+                SmartListCatalogRules.supports(
+                    SmartListDefinition(scope = SmartListScope.WORKS, conditions = conditions),
                 ),
             ).isFalse()
         }

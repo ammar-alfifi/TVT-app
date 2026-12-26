@@ -3,7 +3,6 @@ package com.alfifi.tvtracker.core.database.migration
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.alfifi.tvtracker.core.domain.model.SMART_LIST_SCHEMA_VERSION
-import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import org.json.JSONObject
 
@@ -133,9 +132,16 @@ val MIGRATION_25_26 = object : Migration(25, 26) {
             "episode" -> SmartListScope.EPISODES
             else -> SmartListScope.WORKS
         }
-        val status = SmartListPersonalStatus.entries
-            .firstOrNull { it.name == (string("status") ?: "ANY") }
-            ?: SmartListPersonalStatus.ANY
+        // The old enum name maps to the raw spelling the codec reads; the decoder in turn upgrades
+        // the legacy single status into the independent v5 dimensions.
+        val status = when (string("status") ?: "ANY") {
+            "UNWATCHED" -> "unwatched"
+            "WATCHED" -> "watched"
+            "IN_PROGRESS" -> "in_progress"
+            "WATCHLIST" -> "watchlist"
+            "LIKED" -> "liked"
+            else -> "any"
+        }
         val from = number("yearFrom")?.toInt()
         val to = number("yearTo")?.toInt()
         val imdb = number("minImdbRating")?.toDouble()
@@ -151,7 +157,7 @@ val MIGRATION_25_26 = object : Migration(25, 26) {
             put("yearTo", orderedTo)
             put("minImdbRating", imdb)
             put("minMyRating", mine)
-            put("personalStatus", status.raw)
+            put("personalStatus", status)
         }
         return JSONObject().apply {
             put("schemaVersion", SMART_LIST_SCHEMA_VERSION)
@@ -163,11 +169,11 @@ val MIGRATION_25_26 = object : Migration(25, 26) {
     /** A future rule name is not silently reinterpreted: keep the source and ask for a repair. */
     private fun needsRepair(raw: String?): Boolean {
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return true
-        val media = if (json.isNull("mediaType")) null else json.optString("mediaType")
-        val status = json.optString("status", "ANY")
+        val media: String? = if (json.isNull("mediaType")) null else json.optString("mediaType")
+        val status: String = json.optString("status", "ANY")
         val unknownScope = media != null && media.isNotBlank() &&
             media !in setOf("movie", "tv", "episode")
-        val unknownStatus = SmartListPersonalStatus.entries.none { it.name == status }
+        val unknownStatus = status !in LEGACY_STATUS_NAMES
         val knownKeys = setOf(
             "mediaType",
             "yearFrom",
@@ -221,6 +227,9 @@ private data class ExclusionRow(
 )
 
 private const val EMPTY_PAYLOAD = "{}"
+
+/** The status names the v25 payload could carry, before the v5 split. */
+private val LEGACY_STATUS_NAMES = setOf("ANY", "UNWATCHED", "WATCHED", "IN_PROGRESS", "WATCHLIST", "LIKED")
 
 private val LIST_COLUMNS = listOf(
     "id", "name", "description", "coverUrl", "createdAt", "sortOrder", "fieldsConfig",

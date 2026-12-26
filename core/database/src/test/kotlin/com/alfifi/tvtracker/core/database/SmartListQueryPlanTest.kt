@@ -1,9 +1,9 @@
 package com.alfifi.tvtracker.core.database
 
 import com.alfifi.tvtracker.core.database.dao.SmartListQuery
-import com.alfifi.tvtracker.core.domain.model.SmartListPersonalStatus
 import com.alfifi.tvtracker.core.domain.model.SmartListScope
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
+import com.alfifi.tvtracker.core.domain.model.SmartListWatchState
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -36,7 +36,7 @@ class SmartListQueryPlanTest {
         val params = SmartListQuery.Params(
             scope = SmartListScope.SERIES,
             yearTo = 2016,
-            personalStatus = SmartListPersonalStatus.UNWATCHED,
+            watchState = SmartListWatchState.UNWATCHED,
             sort = SmartListSort.NAME,
         )
         val preview = SmartListQuery.preview(params)
@@ -81,7 +81,7 @@ class SmartListQueryPlanTest {
         val query = SmartListQuery.page(
             SmartListQuery.Params(
                 scope = SmartListScope.EPISODES,
-                personalStatus = SmartListPersonalStatus.LIKED,
+                liked = true,
                 excludedListId = 3,
             ),
         )
@@ -142,7 +142,7 @@ class SmartListQueryPlanTest {
         val sql = SmartListQuery.page(
             SmartListQuery.Params(
                 scope = SmartListScope.EPISODES,
-                reviewedOnly = true,
+                reviewed = true,
                 excludedListId = 5,
             ),
         ).sql
@@ -238,7 +238,8 @@ class SmartListQueryPlanTest {
             "EXISTS (SELECT 1 FROM custom_list_items i WHERE i.listId = ? " +
                 "AND i.itemKey = m.mediaType || ':' || m.mediaId)",
         )
-        assertThat(query.sql).contains("um.ratedAt IS NOT NULL AND um.ratedAt >= ?")
+        assertThat(query.sql).contains("COALESCE(NULL, um.ratedAt) IS NOT NULL")
+        assertThat(query.sql).contains("COALESCE(NULL, um.ratedAt) >= ?")
         // library has no value of its own (a presence test) + list + window + the kind in three
         // branches + mediaType + LIMIT/OFFSET.
         assertThat(query.argCount).isEqualTo(8)
@@ -262,7 +263,7 @@ class SmartListQueryPlanTest {
                 scope = SmartListScope.MOVIES,
                 maxMyRating = 6.5,
                 unratedOnly = true,
-                reviewedOnly = true,
+                reviewed = true,
                 watchedWithinDays = 30,
                 addedWithinDays = 7,
                 nowMillis = now,
@@ -289,6 +290,7 @@ class SmartListQueryPlanTest {
                 excludedListId = 5L,
                 watchedWithinDays = 7,
                 addedWithinDays = 7,
+                ratedWithinDays = 7,
                 nowMillis = 1L,
             ),
         ).sql
@@ -296,6 +298,7 @@ class SmartListQueryPlanTest {
         // A date typed on this list's own card counts for its windows, not only for display.
         assertThat(sql).contains("(SELECT i.watchedDate FROM custom_list_items i WHERE i.listId = 5")
         assertThat(sql).contains("(SELECT i.addedAt FROM custom_list_items i WHERE i.listId = 5")
+        assertThat(sql).contains("(SELECT i.ratedAt FROM custom_list_items i WHERE i.listId = 5")
     }
 
     @Test
@@ -325,7 +328,7 @@ class SmartListQueryPlanTest {
         val sql = SmartListQuery.page(
             SmartListQuery.Params(
                 scope = SmartListScope.EPISODES,
-                reviewedOnly = true,
+                reviewed = true,
                 watchedWithinDays = 7,
                 nowMillis = 1L,
             ),
@@ -382,49 +385,83 @@ class SmartListQueryPlanTest {
     }
 
     @Test
-    fun `work personal statuses translate to their watched watchlist and liked clauses`() {
-        fun normalized(status: SmartListPersonalStatus, listId: Long? = null): String =
+    fun `work watch state watchlist like and review translate to their clauses`() {
+        fun normalized(
+            watchState: SmartListWatchState = SmartListWatchState.ANY,
+            inWatchlist: Boolean? = null,
+            liked: Boolean? = null,
+            reviewed: Boolean? = null,
+            listId: Long? = null,
+        ): String =
             SmartListQuery.page(
                 SmartListQuery.Params(
                     scope = SmartListScope.WORKS,
-                    personalStatus = status,
+                    watchState = watchState,
+                    inWatchlist = inWatchlist,
+                    liked = liked,
+                    reviewed = reviewed,
                     excludedListId = listId,
                 ),
             ).sql.replace(Regex("\\s+"), " ")
 
-        assertThat(normalized(SmartListPersonalStatus.WATCHED)).contains(
+        assertThat(normalized(watchState = SmartListWatchState.WATCHED)).contains(
             "(um.isWatched = 1 OR EXISTS (SELECT 1 FROM episodes e2 WHERE e2.showId = m.mediaId " +
                 "AND e2.mediaType = m.mediaType AND e2.isWatched = 1) )",
         )
-        assertThat(normalized(SmartListPersonalStatus.IN_PROGRESS)).contains(
+        assertThat(normalized(watchState = SmartListWatchState.IN_PROGRESS)).contains(
             "EXISTS (SELECT 1 FROM episodes e2 WHERE e2.showId = m.mediaId " +
                 "AND e2.mediaType = m.mediaType AND e2.isWatched = 1) " +
                 "AND COALESCE(um.isWatched, 0) = 0",
         )
-        assertThat(normalized(SmartListPersonalStatus.WATCHLIST)).contains(
+        assertThat(normalized(inWatchlist = true)).contains(
             "COALESCE(um.isInWatchlist, 0) = 1",
         )
+        assertThat(normalized(inWatchlist = false)).contains(
+            "COALESCE(um.isInWatchlist, 0) = 0",
+        )
         // The like of this list's own row is the one the rule reads, like the score and the note.
-        assertThat(normalized(SmartListPersonalStatus.LIKED, listId = 9)).contains(
+        assertThat(normalized(liked = true, listId = 9)).contains(
             "COALESCE((SELECT i.isLiked FROM custom_list_items i WHERE i.listId = 9 " +
                 "AND i.itemKey = m.mediaType || ':' || m.mediaId), um.isLiked, 0) = 1",
+        )
+        assertThat(normalized(reviewed = false)).contains(
+            "COALESCE(NULLIF(NULL, ''), NULLIF(um.review, '')) IS NULL",
         )
     }
 
     @Test
-    fun `episode personal statuses that cannot apply collapse to false`() {
+    fun `episode watch states translate and the watchlist rule is refused there`() {
         val expected = mapOf(
-            SmartListPersonalStatus.UNWATCHED to "e.isWatched = 0",
-            SmartListPersonalStatus.WATCHED to "e.isWatched = 1",
-            SmartListPersonalStatus.IN_PROGRESS to "1 = 0",
-            SmartListPersonalStatus.WATCHLIST to "1 = 0",
+            SmartListWatchState.UNWATCHED to "e.isWatched = 0",
+            SmartListWatchState.WATCHED to "e.isWatched = 1",
+            SmartListWatchState.IN_PROGRESS to "1 = 0",
         )
         expected.forEach { (status, clause) ->
             val sql = SmartListQuery.page(
-                SmartListQuery.Params(scope = SmartListScope.EPISODES, personalStatus = status),
+                SmartListQuery.Params(scope = SmartListScope.EPISODES, watchState = status),
             ).sql
             assertThat(sql).contains(clause)
         }
+        assertThat(
+            runCatching {
+                SmartListQuery.page(
+                    SmartListQuery.Params(scope = SmartListScope.EPISODES, inWatchlist = true),
+                )
+            }.exceptionOrNull(),
+        ).isInstanceOf(IllegalArgumentException::class.java)
+        // An episode season is a bound value; the works scope rejects it.
+        val season = SmartListQuery.pagePlan(
+            SmartListQuery.Params(scope = SmartListScope.EPISODES, seasonNumber = 2),
+        )
+        assertThat(season.sql).contains("e.season = ?")
+        assertThat(season.args).containsExactly(2L, 200L, 0L).inOrder()
+        assertThat(
+            runCatching {
+                SmartListQuery.page(
+                    SmartListQuery.Params(scope = SmartListScope.WORKS, seasonNumber = 2),
+                )
+            }.exceptionOrNull(),
+        ).isInstanceOf(IllegalArgumentException::class.java)
     }
 
     @Test
@@ -439,7 +476,7 @@ class SmartListQueryPlanTest {
             "ORDER BY m.releaseDate DESC, m.mediaType, m.mediaId ASC",
         )
         assertThat(works(SmartListSort.ADDED)).contains(
-            "ORDER BY COALESCE(um.createdAt, 0) DESC, m.mediaType, m.mediaId ASC",
+            "ORDER BY COALESCE(NULL, um.createdAt, 0) DESC, m.mediaType, m.mediaId ASC",
         )
 
         fun episodes(sort: SmartListSort): String =
@@ -558,8 +595,9 @@ class SmartListQueryPlanTest {
             ),
         ).sql
 
-        assertThat(sql).contains("e.ratedAt IS NOT NULL AND e.ratedAt >= ?")
-        assertThat(sql).doesNotContain("um.ratedAt IS NOT NULL")
+        assertThat(sql).contains("COALESCE(NULL, e.ratedAt) IS NOT NULL")
+        assertThat(sql).contains("COALESCE(NULL, e.ratedAt) >= ?")
+        assertThat(sql).doesNotContain("um.ratedAt")
     }
 
     @Test

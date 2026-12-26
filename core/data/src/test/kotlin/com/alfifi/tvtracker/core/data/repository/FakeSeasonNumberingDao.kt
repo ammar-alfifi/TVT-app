@@ -3,6 +3,9 @@ package com.alfifi.tvtracker.core.data.repository
 import com.alfifi.tvtracker.core.database.dao.SeasonNumberingDao
 import com.alfifi.tvtracker.core.database.entity.EpisodeNumberEntity
 import com.alfifi.tvtracker.core.database.entity.SeasonNumberingEntity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 
 /**
  * In-memory [SeasonNumberingDao] for the JVM tests that build a resolver or a repository.
@@ -26,20 +29,30 @@ class FakeSeasonNumberingDao : SeasonNumberingDao {
     var numbersCalls = 0
         private set
 
+    private val changes = MutableStateFlow(0)
+
     private fun key(showId: Long, mediaType: String, season: Int) = Triple(showId, mediaType, season)
+
+    private fun changed() {
+        changes.value++
+    }
 
     override suspend fun seal(showId: Long, mediaType: String, season: Int): SeasonNumberingEntity? {
         sealCalls++
         return seals[key(showId, mediaType, season)]
     }
 
+    override fun observeSeals(showId: Long, mediaType: String): Flow<List<SeasonNumberingEntity>> =
+        changes.map {
+            seals.values
+                .filter { it.showId == showId && it.mediaType == mediaType && it.season >= 1 }
+                .sortedBy { it.season }
+        }
+
     override suspend fun upsertSeal(entity: SeasonNumberingEntity) {
         writes++
         seals[key(entity.showId, entity.mediaType, entity.season)] = entity
-    }
-
-    override suspend fun deleteSeal(showId: Long, mediaType: String, season: Int) {
-        seals.remove(key(showId, mediaType, season))
+        changed()
     }
 
     override suspend fun numbers(showId: Long, mediaType: String, season: Int): List<EpisodeNumberEntity> {
@@ -50,6 +63,7 @@ class FakeSeasonNumberingDao : SeasonNumberingDao {
     override suspend fun deleteNumbers(showId: Long, mediaType: String, season: Int) {
         writes++
         spines.remove(key(showId, mediaType, season))
+        changed()
     }
 
     override suspend fun upsertNumbers(rows: List<EpisodeNumberEntity>) {
@@ -57,5 +71,6 @@ class FakeSeasonNumberingDao : SeasonNumberingDao {
         rows.groupBy { key(it.showId, it.mediaType, it.season) }.forEach { (key, group) ->
             spines[key] = (spines[key].orEmpty() + group).distinctBy { it.episode }.sortedBy { it.episode }
         }
+        changed()
     }
 }

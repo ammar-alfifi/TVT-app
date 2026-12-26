@@ -51,28 +51,39 @@ object SmartListDerivedSchema {
     )
 
     /** Every trigger this schema owns; created with the tables, recreated by every migration. */
-    fun triggers(): List<String> = buildList {
-        WATCHED.forEach { (table, event) -> add(bumpTrigger(table, event)) }
+    fun triggers(): List<String> = triggerStatements().map { it.second }
+
+    /**
+     * Names and statements first, so [create] can drop a trigger written by an older build before
+     * recreating it — `CREATE TRIGGER IF NOT EXISTS` alone would leave the old body forever.
+     */
+    private fun triggerStatements(): List<Pair<String, String>> = buildList {
+        WATCHED.forEach { (table, event) ->
+            val name = "smart_list_rev_${table}_${event.lowercase()}"
+            add(name to "CREATE TRIGGER IF NOT EXISTS `$name` AFTER $event ON `$table` BEGIN $BUMP_BODY END")
+        }
         // One column of one table: the saved order, which the ranks are built from.
         add(
-            "CREATE TRIGGER IF NOT EXISTS `smart_list_rev_custom_lists_sort` " +
+            "smart_list_rev_custom_lists_sort" to
+                "CREATE TRIGGER IF NOT EXISTS `smart_list_rev_custom_lists_sort` " +
                 "AFTER UPDATE OF `sortMode` ON `custom_lists` " +
                 "BEGIN ${BUMP_BODY} END",
         )
     }
 
-    private fun bumpTrigger(table: String, event: String): String {
-        val name = "smart_list_rev_${table}_${event.lowercase()}"
-        return "CREATE TRIGGER IF NOT EXISTS `$name` AFTER $event ON `$table` BEGIN $BUMP_BODY END"
-    }
-
     /**
-     * `INSERT OR IGNORE` first: a trigger may be the very first write of a fresh install, before the
-     * seed row exists, and a missing row would silently keep the revision at zero forever.
+     * One upsert, not two statements.
+     *
+     * The earlier `INSERT OR IGNORE ...; UPDATE ...` body broke under Room's `Insert(onConflict =
+     * REPLACE)`: SQLite applies the outer statement's REPLACE conflict policy inside its triggers,
+     * so the seed insert replaced the existing revision row with 0 before the update made it 1 —
+     * every `INSERT OR REPLACE` reset the counter instead of bumping it, and a stale snapshot with
+     * revision 1 looked fresh forever. `ON CONFLICT(id) DO UPDATE` both seeds a missing row and
+     * increments an existing one, and is not overridden by the outer REPLACE policy.
      */
     private const val BUMP_BODY =
-        "INSERT OR IGNORE INTO `smart_list_meta` (`id`, `revision`) VALUES (1, 0); " +
-            "UPDATE `smart_list_meta` SET `revision` = `revision` + 1 WHERE `id` = 1;"
+        "INSERT INTO `smart_list_meta` (`id`, `revision`) VALUES (1, 1) " +
+            "ON CONFLICT(`id`) DO UPDATE SET `revision` = `revision` + 1;"
 
     /**
      * The callback every database build must install: a fresh install creates the tables from the
@@ -88,7 +99,12 @@ object SmartListDerivedSchema {
     /** Idempotent: safe on a fresh install (callback) and on every upgrade (migration). */
     fun create(db: SupportSQLiteDatabase) {
         db.execSQL("INSERT OR IGNORE INTO `smart_list_meta` (`id`, `revision`) VALUES (1, 0)")
-        triggers().forEach(db::execSQL)
+        triggerStatements().forEach { (name, sql) ->
+            // Drop first so an installed database picks up the current trigger body on open; drop
+            // and create run in the same callback transaction, so there is no live gap.
+            db.execSQL("DROP TRIGGER IF EXISTS `$name`")
+            db.execSQL(sql)
+        }
     }
 }
 

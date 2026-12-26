@@ -32,6 +32,7 @@ import com.alfifi.tvtracker.core.domain.model.RatingSource
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
+import com.alfifi.tvtracker.core.domain.model.regularEpisodeTotal
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.RatingsRepository
 import com.alfifi.tvtracker.core.network.TmdbLanguage
@@ -46,6 +47,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -109,11 +111,24 @@ class DetailsRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> =
-        detailCacheDao.observe(detailsCacheKey(mediaType, mediaId))
+    override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> {
+        val cached = detailCacheDao.observe(detailsCacheKey(mediaType, mediaId))
+        // A series' canonical counts come from the numbering seals: the background resolve
+        // writes them after the first cache emission, so without observing the seal table the
+        // screen and every share built from it stayed on TMDB's counts until a reopen.
+        val source = if (mediaType == TV) {
+            combine(
+                cached,
+                seasonNumberingDao.observeSeals(mediaId, mediaType),
+            ) { entity, _ -> entity }
+        } else {
+            cached
+        }
+        return source
             .map { entity -> entity?.decodeDetails(mediaType)?.withSealedCounts() }
             // Decoding the cached aggregate is CPU work; never run it on the collector (Main).
             .flowOn(Dispatchers.Default)
+    }
 
     override suspend fun refreshDetails(
         mediaType: String,
@@ -298,7 +313,7 @@ class DetailsRepositoryImpl @Inject constructor(
         backfillNumbering(mediaId, mediaType, unsealed)
         return copy(
             seasons = numbered,
-            numberOfEpisodes = if (regular.isEmpty()) numberOfEpisodes else regular.sumOf { it.episodeCount },
+            numberOfEpisodes = if (regular.isEmpty()) numberOfEpisodes else numbered.regularEpisodeTotal(),
         )
     }
 

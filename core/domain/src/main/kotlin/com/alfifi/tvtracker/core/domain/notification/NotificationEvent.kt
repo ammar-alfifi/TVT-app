@@ -82,11 +82,7 @@ data class SourceCursor(
     val value: String,
     val updatedAt: Long,
     val primed: Boolean = true,
-) {
-    companion object {
-        fun unprimed(key: String, now: Long): SourceCursor = SourceCursor(key, "", now, false)
-    }
-}
+)
 
 data class DetectionResult(
     val candidates: List<NotificationCandidate> = emptyList(),

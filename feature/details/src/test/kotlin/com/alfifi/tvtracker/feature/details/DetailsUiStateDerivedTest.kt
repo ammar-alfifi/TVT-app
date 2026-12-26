@@ -6,6 +6,7 @@ import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.UserMediaState
+import com.alfifi.tvtracker.core.domain.model.regularEpisodeTotal
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -27,12 +28,21 @@ class DetailsUiStateDerivedTest {
     fun `a series whose episodes are all watched is effectively watched without its own flag`() {
         val allWatched = mapOf(
             1 to mapOf(1 to watched(1), 2 to watched(2)),
+            2 to mapOf(1 to watched(1), 2 to watched(2)),
         )
 
         val derived = state(episodeStates = allWatched, numberOfEpisodes = 2).withDerived()
 
+        // The regular-season spine (2 + 2 here) is the total, not the stale stored TMDB value.
         assertThat(derived.watched).isFalse()
         assertThat(derived.effectivelyWatched).isTrue()
+    }
+
+    @Test
+    fun `a stale TMDB total never overrides the regular-season spine`() {
+        val state = state(numberOfEpisodes = 99).withDerived()
+
+        assertThat(state.details?.regularEpisodeTotal()).isEqualTo(4)
     }
 
     @Test

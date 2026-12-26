@@ -15,8 +15,6 @@ internal object GoogleErrors {
     private const val BACKOFF_STEP_MILLIS = 1_000L
     private const val ERROR_BODY_LIMIT = 4_096
 
-    val RETRYABLE_CODES = setOf(429, 500, 502, 503, 504)
-
     data class ErrorBody(val reason: String? = null, val message: String? = null)
 
     fun failureOf(code: Int?, body: ErrorBody? = null, retryAfter: Int? = null): CloudResult.Failure = when {

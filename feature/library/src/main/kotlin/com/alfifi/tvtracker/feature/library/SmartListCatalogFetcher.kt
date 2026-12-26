@@ -45,15 +45,18 @@ internal class SmartListCatalogFetcher(
         val shape = definition to sort
         when {
             attemptedFor == shape -> Unit
+            // Support is checked before the window size: an unfetchable list that happens to
+            // have a full local window must still say UNSUPPORTED, never offer a fetch that can
+            // only answer Unsupported.
+            !smartLists.supportsCatalog(definition) -> {
+                attemptedFor = shape
+                writeState(CatalogState.UNSUPPORTED)
+            }
+
             // A full window already fills the screen: the fetch would only grow the store.
             totalCount >= SMART_PAGE_SIZE -> {
                 // The initial state means "nothing was asked yet"; a full window asked for nothing.
                 if (readState() == CatalogState.UNSUPPORTED) writeState(CatalogState.IDLE)
-            }
-
-            !smartLists.supportsCatalog(definition) -> {
-                attemptedFor = shape
-                writeState(CatalogState.UNSUPPORTED)
             }
 
             else -> {

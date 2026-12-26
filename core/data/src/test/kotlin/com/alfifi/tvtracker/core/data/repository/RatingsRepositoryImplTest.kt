@@ -1295,9 +1295,6 @@ private class RatingsStubTmdbApi : TmdbApi {
     override suspend fun upcomingMovies(language: String, page: Int): TmdbPagedResponse =
         TmdbPagedResponse()
 
-    override suspend fun onTheAirSeries(language: String, page: Int): TmdbPagedResponse =
-        TmdbPagedResponse()
-
     override suspend fun trendingMovies(language: String, page: Int): TmdbPagedResponse =
         error("not stubbed")
 

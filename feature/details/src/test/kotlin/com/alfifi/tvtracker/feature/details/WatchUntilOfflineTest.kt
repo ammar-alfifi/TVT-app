@@ -268,8 +268,6 @@ private class UnusedRatings : RatingsRepository {
 
     override suspend fun enrichLibrary(entries: List<LibraryEntry>) = outOfScope()
 
-    override fun enrichBrowseInBackground(label: String, items: List<MediaSummary>) = outOfScope()
-
     override fun enrichLibraryInBackground(entries: List<LibraryEntry>) = outOfScope()
 
     override suspend fun rememberTitle(

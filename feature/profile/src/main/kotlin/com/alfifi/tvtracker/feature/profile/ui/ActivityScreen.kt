@@ -191,17 +191,6 @@ private fun activityRailCardHeight(): Dp {
 }
 
 @Composable
-private fun ActivityEntry.episodeBadge(): String? {
-    val season = season
-    val episode = episode
-    return if (season != null && episode != null) {
-        stringResource(R.string.profile_episode_code, season, episode)
-    } else {
-        null
-    }
-}
-
-@Composable
 private fun ActivityLoadingState() {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator()

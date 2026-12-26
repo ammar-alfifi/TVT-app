@@ -126,16 +126,6 @@ internal fun fitRatingsGrid(
     )
 }
 
-/** How many cells of at least the minimums fit one axis: the share chart's truncation capacity. */
-internal fun ratingsGridCapacity(maxTotal: Dp, fixed: Dp, minimumCell: Dp, minimumSpacing: Dp): Int {
-    val cellPlusGap = minimumCell + minimumSpacing
-    if (cellPlusGap <= 0.dp) return 0
-    // n cells take n gaps when a fixed segment precedes them (see fitRatingsGrid), so the
-    // budget covers n × (cell + spacing); with no fixed segment the last cell needs no gap.
-    val budget = maxTotal - fixed + if (fixed > 0.dp) 0.dp else minimumSpacing
-    return (budget.value / cellPlusGap.value).toInt().coerceAtLeast(0)
-}
-
 private data class AxisFit(
     val cell: Dp,
     val spacing: Dp,
@@ -176,7 +166,7 @@ private fun fitAxis(
         )
     }
     // Even the minimums overflow the bound: report them with fits = false. In-app surfaces keep
-    // scrolling at this geometry; the share image truncates to ratingsGridCapacity instead.
+    // scrolling at this geometry; the share image truncates to what fits at the minimums instead.
     return fitted ?: AxisFit(
         cell = minimumCell,
         spacing = minimumSpacing,

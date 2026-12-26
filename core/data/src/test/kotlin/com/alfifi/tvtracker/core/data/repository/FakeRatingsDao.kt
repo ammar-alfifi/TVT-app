@@ -106,24 +106,6 @@ class FakeRatingsDao : RatingsDao {
         }
     }
 
-    override suspend fun browseItems(label: String): List<BrowseItemEntity> =
-        browseRows.filter { it.label == label }.sortedBy { it.orderIndex }
-
-    override suspend fun updateBrowseOrder(
-        label: String,
-        mediaId: Long,
-        mediaType: String,
-        orderIndex: Int,
-    ) {
-        browseRows.replaceAll { row ->
-            if (row.label == label && row.mediaId == mediaId && row.mediaType == mediaType) {
-                row.copy(orderIndex = orderIndex)
-            } else {
-                row
-            }
-        }
-    }
-
     override suspend fun updateUserMediaRating(
         mediaId: Long,
         mediaType: String,

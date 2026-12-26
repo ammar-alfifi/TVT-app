@@ -832,3 +832,19 @@ val MIGRATION_35_36 = object : Migration(35, 36) {
         db.execSQL("DROP TABLE IF EXISTS `badges`")
     }
 }
+
+/**
+ * Room 36 → 37: the row's own rating timestamp for the smart-list «قيّمتها خلال» rule.
+ *
+ * An additive nullable column only: every existing list row stays untouched and its `ratedAt`
+ * starts NULL (no rating date known). Like `addedAt`, it is local-only and never enters the backup
+ * payload; user data is not rewritten at migration time.
+ */
+val MIGRATION_36_37 = object : Migration(36, 37) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `custom_list_items` ADD COLUMN `ratedAt` INTEGER")
+        // The same open also replaces the old two-statement revision trigger body: Room's
+        // INSERT OR REPLACE had reset the counter to 1 instead of bumping it.
+        SmartListDerivedSchema.create(db)
+    }
+}

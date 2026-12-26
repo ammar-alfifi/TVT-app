@@ -45,6 +45,7 @@ import com.alfifi.tvtracker.core.domain.model.ParentalSeverity
 import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.ProviderOffer
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
+import com.alfifi.tvtracker.core.domain.model.regularEpisodeTotal
 import com.alfifi.tvtracker.core.ui.component.rememberPosterUrl
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -346,9 +347,9 @@ private fun SeriesFinishDialogs(
         )
     }
     if (uncompleteOpen) {
-        val episodesComplete = details.numberOfEpisodes?.let { total ->
+        val episodesComplete = details.regularEpisodeTotal().let { total ->
             total > 0 && state.watchedEpisodes >= total
-        } == true
+        }
         SeriesUncompleteDialog(
             episodesComplete = episodesComplete,
             onDismiss = onDismissUncomplete,

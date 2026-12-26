@@ -176,10 +176,6 @@ interface EpisodeDao {
     )
     fun observeWatchedCount(mediaType: String? = null): Flow<Int>
 
-    /** Distinct series with at least one watched episode (drives the profile's series chip). */
-    @Query("SELECT COUNT(DISTINCT showId) FROM episodes WHERE isWatched = 1")
-    fun observeWatchedShowsCount(): Flow<Int>
-
     /**
      * Episodes the user liked — the episode half of «أعجبني».
      *
@@ -217,10 +213,6 @@ interface EpisodeDao {
         """,
     )
     fun observeSealedSpine(mediaType: String? = null): Flow<List<SpineCompletionRow>>
-
-    /** Weekly digest: episodes logged watched since a cutoff. */
-    @Query("SELECT COUNT(*) FROM episodes WHERE isWatched = 1 AND watchedAt >= :since")
-    suspend fun countWatchedSince(since: Long): Int
 }
 
 /** Custom lists + items (mirrors the web's customTabsManager). */
@@ -296,9 +288,6 @@ interface CustomListDao {
     @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM custom_lists")
     suspend fun maxSortOrder(): Int
 
-    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM custom_lists WHERE folderId = :folderId")
-    suspend fun maxSortOrderInFolder(folderId: Long): Int
-
     @Query("SELECT * FROM custom_lists WHERE sourceId = :sourceId LIMIT 1")
     suspend fun bySourceId(sourceId: String): CustomListEntity?
 
@@ -370,9 +359,6 @@ interface CustomListDao {
     @Query("SELECT id FROM custom_lists WHERE folderId = :folderId")
     suspend fun allIdsInFolder(folderId: Long): List<Long>
 
-    @Query("UPDATE custom_lists SET sortOrder = :sortOrder WHERE id = :id")
-    suspend fun updateSortOrder(id: Long, sortOrder: Int)
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertItems(items: List<CustomListItemEntity>)
 
@@ -383,17 +369,33 @@ interface CustomListDao {
     @Upsert
     suspend fun upsertItem(entity: CustomListItemEntity)
 
-    @Query("UPDATE custom_list_items SET position = :position WHERE listId = :listId AND itemKey = :itemKey")
-    suspend fun updatePosition(listId: Long, itemKey: String, position: Int)
-
-    @Query("UPDATE custom_list_items SET personalRating = :rating WHERE listId = :listId AND itemKey = :itemKey")
+    /**
+     * One rating write: a new non-null score stamps `ratedAt`; clearing the score clears it too.
+     * Re-saving the very same score keeps its original stamp so a like/review save cannot reset
+     * the «قيّمتها خلال» window. `strftime('%s','now')` is epoch seconds → millis; this timestamp
+     * is local-only (like `addedAt`) and never enters the backup payload.
+     */
+    @Query(
+        """
+        UPDATE custom_list_items
+        SET personalRating = :rating,
+            ratedAt = CASE WHEN :rating IS NULL THEN NULL
+                           WHEN :rating = personalRating THEN ratedAt
+                           ELSE CAST(strftime('%s','now') AS INTEGER) * 1000 END
+        WHERE listId = :listId AND itemKey = :itemKey
+        """
+    )
     suspend fun updateItemRating(listId: Long, itemKey: String, rating: Double?)
 
     /** The whole web personal object in one write (`rating`/`liked`/`review`/`watchedDate`). */
     @Query(
         """
         UPDATE custom_list_items
-        SET personalRating = :rating, isLiked = :isLiked, review = :review,
+        SET personalRating = :rating,
+            ratedAt = CASE WHEN :rating IS NULL THEN NULL
+                           WHEN :rating = personalRating THEN ratedAt
+                           ELSE CAST(strftime('%s','now') AS INTEGER) * 1000 END,
+            isLiked = :isLiked, review = :review,
             watchedDate = :watchedDate, reviewed = :reviewed
         WHERE listId = :listId AND itemKey = :itemKey
         """
@@ -527,16 +529,6 @@ interface CustomListDao {
 
     @Query("SELECT COUNT(*) FROM custom_lists")
     fun observeListCount(): Flow<Int>
-
-    /** Largest number of items across all lists (the web's `maxItemsInList`). */
-    @Query(
-        """
-        SELECT COALESCE(MAX(items), 0) FROM (
-            SELECT COUNT(*) AS items FROM custom_list_items GROUP BY listId
-        )
-        """
-    )
-    fun observeMaxItemsInList(): Flow<Int>
 }
 
 /** Favorite people list (الممثلون المفضلون في الويب). */
@@ -554,13 +546,6 @@ interface FavoritePersonDao {
 
     @Query("SELECT * FROM favorite_people ORDER BY addedAt DESC")
     suspend fun all(): List<FavoritePersonEntity>
-
-    /** Stores the web's `last_checked_work_ids` array (JSON) after a people check. */
-    @Query("UPDATE favorite_people SET lastCheckedWorkIds = :workIds WHERE personId = :personId")
-    suspend fun setCheckedWorks(personId: Long, workIds: String)
-
-    @Query("SELECT COUNT(*) FROM favorite_people")
-    fun observeCount(): Flow<Int>
 
     @Query("DELETE FROM favorite_people WHERE personId = :personId")
     suspend fun remove(personId: Long)
@@ -580,9 +565,6 @@ interface ListFolderQueries {
 
     @Query("SELECT * FROM list_folders WHERE sourceId = :sourceId LIMIT 1")
     suspend fun bySourceId(sourceId: String): ListFolderEntity?
-
-    @Query("SELECT COUNT(*) FROM list_folders")
-    fun observeCount(): Flow<Int>
 
     @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM list_folders WHERE parentId IS NULL")
     suspend fun maxRootSortOrder(): Int
@@ -606,9 +588,6 @@ interface ListFolderDao : ListFolderQueries {
 
     @Query("UPDATE list_folders SET parentId = :parentId, updatedAt = :updatedAt WHERE id = :id")
     suspend fun moveTo(id: Long, parentId: Long?, updatedAt: Long)
-
-    @Query("UPDATE list_folders SET sortOrder = :sortOrder WHERE id = :id")
-    suspend fun updateSortOrder(id: Long, sortOrder: Int)
 
     @Query("DELETE FROM list_folders WHERE id = :id")
     suspend fun delete(id: Long)

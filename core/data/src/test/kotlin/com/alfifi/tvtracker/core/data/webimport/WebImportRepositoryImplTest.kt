@@ -1317,13 +1317,6 @@ private class ImportListDao : CustomListDao {
         }
     }
 
-    override suspend fun updatePosition(listId: Long, itemKey: String, position: Int) {
-        positionCalls += PositionCall(listId, itemKey, position)
-        items.value = items.value.map {
-            if (it.listId == listId && it.itemKey == itemKey) it.copy(position = position) else it
-        }
-    }
-
     override suspend fun updateItemPersonal(
         listId: Long,
         itemKey: String,
@@ -1429,14 +1422,12 @@ private class ImportListDao : CustomListDao {
     override suspend fun get(id: Long): CustomListEntity? = lists.value.firstOrNull { it.id == id }
 
     override fun observeListCount(): Flow<Int> = importUnused()
-    override fun observeMaxItemsInList(): Flow<Int> = importUnused()
     override fun observeLists(): Flow<List<CustomListEntity>> = importUnused()
     override fun observeItems(listId: Long): Flow<List<CustomListItemEntity>> = importUnused()
     override fun observeListIdsFor(itemKey: String): Flow<List<Long>> = importUnused()
     override suspend fun itemKeysOf(listId: Long): List<String> = importUnused()
     override suspend fun maxPosition(listId: Long): Int = importUnused()
     override suspend fun item(listId: Long, itemKey: String): CustomListItemEntity? = importUnused()
-    override suspend fun maxSortOrderInFolder(folderId: Long): Int = importUnused()
     override suspend fun updateListFields(
         id: Long,
         name: String,
@@ -1450,7 +1441,6 @@ private class ImportListDao : CustomListDao {
         importUnused()
 
     override suspend fun allIdsInFolder(folderId: Long): List<Long> = importUnused()
-    override suspend fun updateSortOrder(id: Long, sortOrder: Int) = importUnused()
 
     /** The position batch: one write that replaces the rows it names, keyed by `(listId, itemKey)`. */
     override suspend fun insertItems(items: List<CustomListItemEntity>) {
@@ -1517,11 +1507,8 @@ private class ImportFolderDao : ListFolderDao {
 
     override fun observeAll(): Flow<List<ListFolderEntity>> = rows
 
-    override fun observeCount(): Flow<Int> = rows.map { it.size }
-
     override suspend fun rename(id: Long, name: String, updatedAt: Long) = importUnused()
     override suspend fun moveTo(id: Long, parentId: Long?, updatedAt: Long) = importUnused()
-    override suspend fun updateSortOrder(id: Long, sortOrder: Int) = importUnused()
     override suspend fun maxRootSortOrder(): Int = importUnused()
     override suspend fun maxSortOrderIn(parentId: Long): Int = importUnused()
     override suspend fun delete(id: Long) = importUnused()
@@ -1595,7 +1582,6 @@ private class ImportUserMediaDao : UserMediaDao {
     override suspend fun recommendationSignals(): List<RecommendationSignalRow> = importUnused()
     override suspend fun personalTitles(): List<PersonalTitleRow> = importUnused()
 
-    override fun observeByType(mediaType: String): Flow<List<UserMediaEntity>> = importUnused()
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> = importUnused()
     override fun observeWatchlistAll(): Flow<List<UserMediaEntity>> = importUnused()
     override fun observeWatched(mediaType: String): Flow<List<UserMediaEntity>> = importUnused()
@@ -1607,16 +1593,9 @@ private class ImportUserMediaDao : UserMediaDao {
     override fun observeWatchlistCount(mediaType: String?): Flow<Int> = importUnused()
     override fun observeWatchedCount(mediaType: String?): Flow<Int> = importUnused()
     override fun observeLikedCount(mediaType: String?): Flow<Int> = importUnused()
-    override fun observeWatchedMovieCount(): Flow<Int> = importUnused()
-    override fun observeWatchedSeriesCount(): Flow<Int> = importUnused()
-
     override fun observeProfileCounts(): Flow<ProfileCounts> =
         flowOf(ProfileCounts(0, 0, 0, 0, 0))
 
-    override fun observePerfectRatedCount(scale: Double): Flow<Int> = importUnused()
-    override fun observeLowRatingCount(): Flow<Int> = importUnused()
-    override fun observeClassicMovieCount(before: String): Flow<Int> = importUnused()
-    override suspend fun countWatchedMoviesSince(since: Long): Int = importUnused()
     override suspend fun staleForLanguage(language: String, limit: Int): List<UserMediaEntity> =
         importUnused()
 
@@ -1635,7 +1614,6 @@ private class ImportUserMediaDao : UserMediaDao {
     ) = importUnused()
 
     override suspend fun delete(mediaId: Long, mediaType: String) = importUnused()
-    override suspend fun insertReplace(entity: UserMediaEntity) = importUnused()
 }
 
 /** Materialized episode rows, keyed like the DAO reads them (all four identity columns). */
@@ -1682,15 +1660,11 @@ private class ImportEpisodeDao : EpisodeDao {
     override fun observeWatchedCount(mediaType: String?): Flow<Int> = importUnused()
     override fun observeSealedSpine(mediaType: String?): Flow<List<SpineCompletionRow>> = importUnused()
     override suspend fun countWatched(showId: Long): Int = importUnused()
-    override suspend fun countWatchedSince(since: Long): Int = importUnused()
-
     override suspend fun allForShow(showId: Long, mediaType: String): List<EpisodeEntity> =
         rows.value.filter { it.showId == showId && it.mediaType == mediaType }
 
     override suspend fun watchedFor(showId: Long, mediaType: String): List<EpisodeEntity> =
         rows.value.filter { it.showId == showId && it.isWatched }
-    override fun observeWatchedShowsCount(): Flow<Int> = importUnused()
-
     override fun observeLikedCount(mediaType: String?): Flow<Int> = importUnused()
 }
 
@@ -1707,8 +1681,6 @@ private class ImportPersonDao : FavoritePersonDao {
 
     override fun observeAll(): Flow<List<FavoritePersonEntity>> = importUnused()
     override fun observe(personId: Long): Flow<FavoritePersonEntity?> = importUnused()
-    override suspend fun setCheckedWorks(personId: Long, workIds: String) = importUnused()
-    override fun observeCount(): Flow<Int> = importUnused()
     override suspend fun remove(personId: Long) = importUnused()
 }
 
@@ -1729,12 +1701,6 @@ private class ImportSubscriptionDao : NotificationFollowDao {
         mediaType: String,
     ): NotificationFollowEntity? = importUnused()
 
-    override fun observeForMedia(
-        mediaId: Long,
-        mediaType: String,
-    ): Flow<NotificationFollowEntity?> = importUnused()
-
-    override fun observeCount(): Flow<Int> = importUnused()
     override suspend fun remove(mediaId: Long, mediaType: String) = importUnused()
     override fun observeWatchedFollows(): Flow<List<WatchedFollowRow>> = importUnused()
     override suspend fun watchedFollows(): List<WatchedFollowRow> = importUnused()

@@ -160,9 +160,6 @@ interface LibraryRepository {
 
     suspend fun renameFolder(id: Long, name: String)
 
-    /** Re-parents a folder; a move into its own subtree is refused. */
-    suspend fun moveFolder(id: Long, parentId: Long?)
-
     /** Removes a folder but keeps its contents: child folders and lists move up one level. */
     suspend fun deleteFolder(id: Long)
 
@@ -206,8 +203,6 @@ interface LibraryRepository {
     suspend fun reorderList(listId: Long, orderedKeys: List<String>)
 
     suspend fun setItemRating(listId: Long, itemKey: String, rating: Double?)
-
-    suspend fun setItemImage(listId: Long, itemKey: String, path: String?)
 
     /**
      * The web's whole personal object for one item, in one write:
