@@ -307,6 +307,7 @@
     <string name="details_share_poster_left">يسار</string>
     <string name="details_share_poster_top">أعلى</string>
     <string name="details_share_poster_background">خلفية</string>
+    <string name="details_share_bg_source_label">صورة الخلفية</string>
     <string name="details_share_chart_label">المخطط</string>
     <string name="details_share_chart_grid">شبكة</string>
     <string name="details_share_chart_wrapped">متدفّقة</string>

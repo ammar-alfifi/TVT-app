@@ -270,6 +270,7 @@
     <string name="details_share_poster_left">Left</string>
     <string name="details_share_poster_top">Top</string>
     <string name="details_share_poster_background">Background</string>
+    <string name="details_share_bg_source_label">Background image</string>
     <string name="details_share_chart_label">Chart</string>
     <string name="details_share_chart_grid">Grid</string>
     <string name="details_share_chart_wrapped">Wrapped</string>

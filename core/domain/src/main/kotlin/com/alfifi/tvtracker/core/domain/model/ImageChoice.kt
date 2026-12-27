@@ -16,4 +16,6 @@ data class ImageChoice(
     val isCharacter: Boolean = false,
     /** The TMDB file path (`/abc.jpg`) behind [url]; null for non-TMDB sources. */
     val path: String? = null,
+    /** True for a textless picture with no baked-in title logo or lettering. */
+    val isTextless: Boolean = false,
 )

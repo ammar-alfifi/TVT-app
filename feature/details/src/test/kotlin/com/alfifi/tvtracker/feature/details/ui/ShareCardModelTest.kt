@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.feature.details.ui
 
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
+import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.ImdbRating
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.RatingSource
@@ -170,6 +171,18 @@ class ShareCardModelTest {
             )
             assertThat(score).isNull()
         }
+    }
+
+    @Test
+    fun `background poster prefers the first textless alternative`() {
+        val withLogo = ImageChoice(url = "with-logo.jpg", isTextless = false)
+        val textlessFirst = ImageChoice(url = "textless-1.jpg", isTextless = true)
+        val textlessSecond = ImageChoice(url = "textless-2.jpg", isTextless = true)
+
+        assertThat(ShareCardModel.textlessPoster(listOf(withLogo, textlessFirst, textlessSecond)))
+            .isEqualTo(textlessFirst)
+        assertThat(ShareCardModel.textlessPoster(listOf(withLogo))).isNull()
+        assertThat(ShareCardModel.textlessPoster(emptyList())).isNull()
     }
 
     private fun point(season: Int, average: Double, count: Int) =

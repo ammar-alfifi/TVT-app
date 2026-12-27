@@ -49,6 +49,8 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +61,7 @@ import com.alfifi.tvtracker.core.ui.theme.PlexArabic
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
+import kotlin.math.roundToInt
 import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 /** Where the artwork sits on the card — the source's Layout → Poster choice. */
@@ -66,6 +69,12 @@ internal enum class SharePosterLayout {
     LEFT,
     TOP,
     BACKGROUND,
+}
+
+/** Which artwork fills the card's background layout; the backdrop (cover) is the default. */
+internal enum class ShareBackgroundArtwork {
+    BACKDROP,
+    POSTER,
 }
 
 /** How the episode cells arrange: the season matrix, or season blocks whose cells flow. */
@@ -87,7 +96,10 @@ internal enum class ShareRatingSize(val cellTextSize: Int) {
     LARGE(LARGE_CELL_TEXT_SIZE),
 }
 
-/** The exported canvas shape; ORIGINAL sizes to the chart, the others fix the aspect. */
+/**
+ * The exported canvas shape; ORIGINAL follows the background image in the background
+ * layout (or the card's natural size elsewhere), while the rest fix the aspect.
+ */
 internal enum class ShareFormat(val aspectRatio: Float?) {
     ORIGINAL(null),
     PORTRAIT(PORTRAIT_ASPECT),
@@ -98,6 +110,27 @@ internal enum class ShareFormat(val aspectRatio: Float?) {
 private const val PORTRAIT_ASPECT = 4f / 5f
 private const val STORY_ASPECT = 9f / 16f
 private const val SQUARE_ASPECT = 1f
+
+/** The aspect a format exports at: fixed shapes win; ORIGINAL may follow the background image. */
+internal fun shareCanvasAspect(format: ShareFormat, backgroundAspect: Float?): Float? =
+    format.aspectRatio ?: backgroundAspect
+
+/**
+ * Grows a card's natural pixel size to the requested aspect without cropping content:
+ * the shorter dimension is extended until the aspect matches, so the card itself fills the
+ * whole exported canvas instead of sitting on empty letterbox bands.
+ */
+internal fun shareCanvasSize(natural: IntSize, aspectRatio: Float?): IntSize {
+    if (aspectRatio == null || natural.width <= 0 || natural.height <= 0) return natural
+    val naturalAspect = natural.width.toFloat() / natural.height
+    return if (naturalAspect < aspectRatio) {
+        val width = (natural.height * aspectRatio).roundToInt().coerceAtLeast(natural.width)
+        IntSize(width, natural.height)
+    } else {
+        val height = (natural.width / aspectRatio).roundToInt().coerceAtLeast(natural.height)
+        IntSize(natural.width, height)
+    }
+}
 
 /** Which ratings the chart draws: the public ones or the owner's own episode ratings. */
 enum class ShareRatingsSource {
@@ -113,6 +146,7 @@ internal data class ShareChartOptions(
     val showAverages: Boolean = true,
     val ratingSize: ShareRatingSize = ShareRatingSize.DEFAULT,
     val theme: ShareImageTheme = ShareImageTheme.DARK,
+    val backgroundArtwork: ShareBackgroundArtwork = ShareBackgroundArtwork.BACKDROP,
 ) {
     /**
      * The export is read in the chosen image theme — always the dark variant over a photo —
@@ -178,6 +212,7 @@ internal fun ShareChartCard(
     options: ShareChartOptions,
     palette: ShareCardPalette,
     modifier: Modifier = Modifier,
+    canvasSize: DpSize? = null,
 ) {
     val columns = points.take(layout.shownColumns)
     if (columns.isEmpty() || layout.shownRows <= 0) return
@@ -190,12 +225,14 @@ internal fun ShareChartCard(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = modifier
-                .width(layout.cardWidth)
+                .cardCanvasSize(canvasSize, layout.cardWidth)
                 .background(palette.surface),
         ) {
             when (options.posterLayout) {
                 SharePosterLayout.LEFT -> Row(
-                    modifier = Modifier.padding(SHARE_CARD_PADDING),
+                    modifier = Modifier
+                        .padding(SHARE_CARD_PADDING)
+                        .fillWhenCanvas(canvasSize),
                     horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP),
                 ) {
                     ShareSeriesLeftColumn(
@@ -218,7 +255,9 @@ internal fun ShareChartCard(
                         )
                     }
                 }
-                SharePosterLayout.TOP -> Column {
+                SharePosterLayout.TOP -> Column(
+                    modifier = Modifier.fillWhenCanvas(canvasSize),
+                ) {
                     ShareTopHeader(
                         details = details,
                         posterPainter = posterPainter,
@@ -228,7 +267,11 @@ internal fun ShareChartCard(
                         palette = palette,
                         fadeBanner = true,
                     )
-                    Column(modifier = Modifier.padding(SHARE_CARD_PADDING)) {
+                    Column(
+                        modifier = Modifier
+                            .padding(SHARE_CARD_PADDING)
+                            .then(if (canvasSize != null) Modifier.weight(1f) else Modifier),
+                    ) {
                         ShareLegend(palette)
                         Spacer(modifier = Modifier.height(LEGEND_CHART_GAP))
                         ChartBody(
@@ -240,6 +283,7 @@ internal fun ShareChartCard(
                             palette = palette,
                         )
                         Spacer(modifier = Modifier.height(TvSpacing.md))
+                        if (canvasSize != null) Spacer(modifier = Modifier.weight(1f))
                         ShareBrandBlock(palette)
                         Spacer(modifier = Modifier.height(TvSpacing.sm))
                     }
@@ -248,11 +292,12 @@ internal fun ShareChartCard(
                     // The capture measures the card unbounded, where fillMaxSize falls
                     // back to the image's intrinsic height. Measuring the content first
                     // and fixing the photo to that exact size keeps it full-bleed.
+                    val backgroundPainter = shareBackgroundPainter(options, showPoster, posterPainter, backdropPainter)
                     Layout(
                         content = {
-                            if (backdropPainter != null) {
+                            if (backgroundPainter != null) {
                                 Image(
-                                    painter = backdropPainter,
+                                    painter = backgroundPainter,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
@@ -327,7 +372,11 @@ internal fun ShareChartCard(
                             val content = measurables[contentIndex].measure(
                                 Constraints(maxWidth = width, maxHeight = Int.MAX_VALUE),
                             )
-                            val height = maxOf(content.height, BACKGROUND_MIN_HEIGHT.roundToPx())
+                            val height = maxOf(
+                                content.height,
+                                BACKGROUND_MIN_HEIGHT.roundToPx(),
+                                boundedCanvasHeight(constraints),
+                            )
                             val layers = (0 until contentIndex).map { index ->
                                 measurables[index].measure(Constraints.fixed(width, height))
                             }
@@ -342,6 +391,25 @@ internal fun ShareChartCard(
         }
     }
 }
+
+private fun Modifier.cardCanvasSize(canvasSize: DpSize?, fallbackWidth: Dp): Modifier =
+    if (canvasSize != null) size(canvasSize) else width(fallbackWidth)
+
+private fun Modifier.fillWhenCanvas(canvasSize: DpSize?): Modifier =
+    if (canvasSize != null) fillMaxSize() else this
+
+internal fun shareBackgroundPainter(
+    options: ShareChartOptions,
+    showPoster: Boolean,
+    posterPainter: Painter,
+    backdropPainter: Painter?,
+): Painter? = when {
+    options.backgroundArtwork == ShareBackgroundArtwork.POSTER && showPoster -> posterPainter
+    else -> backdropPainter
+}
+
+private fun boundedCanvasHeight(constraints: Constraints): Int =
+    if (constraints.hasBoundedHeight) constraints.maxHeight else 0
 
 internal fun shareScrim(
     topAlpha: Float = SCRIM_TOP_ALPHA,

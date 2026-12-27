@@ -1,6 +1,7 @@
 package com.alfifi.tvtracker.feature.details.ui
 
 import com.alfifi.tvtracker.core.domain.model.EpisodeWatchState
+import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.RatingValue
 import com.alfifi.tvtracker.feature.details.SeasonRatingPoint
@@ -71,6 +72,10 @@ internal object ShareCardModel {
             ?: episodePoints.weightedAverage()
         mine?.let { ShareCardScore(value = it) }
     }
+
+    /** The first textless poster (no baked-in logo) in the alternatives, if any. */
+    fun textlessPoster(choices: List<ImageChoice>): ImageChoice? =
+        choices.firstOrNull { it.isTextless }
 
     /** Episode-count weighted mean of the drawn season points; null when none are valid. */
     private fun List<SeasonRatingPoint>.weightedAverage(): Double? {

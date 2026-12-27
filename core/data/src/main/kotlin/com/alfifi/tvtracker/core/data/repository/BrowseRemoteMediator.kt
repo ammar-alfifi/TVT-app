@@ -456,20 +456,24 @@ internal class BrowseRemoteMediator(
         // locally cover both sides, and the local predicate stays the judge.
         val narrowQueries: List<Pair<String?, String?>> =
             if (filters.animeOnly) listOf("ja" to null, null to "JP") else listOf(null to null)
-        val responses = narrowQueries.map { (language, originCountry) ->
-            tmdbApi.discover(
-                kind = filters.kind.raw,
-                language = filters.language,
-                page = page,
-                sortBy = sortBy,
-                withGenres = animeScopedGenres(),
-                withoutGenres = excludedGenresParam(),
-                providers = filters.providerIds.joinedOrNull(),
-                releaseDateGte = floor.toString().takeIf { filters.kind == MediaKind.MOVIE },
-                firstAirDateGte = floor.toString().takeIf { filters.kind == MediaKind.SERIES },
-                withOriginalLanguage = language,
-                withOriginCountry = originCountry,
-            )
+        val responses = coroutineScope {
+            narrowQueries.map { (language, originCountry) ->
+                async {
+                    tmdbApi.discover(
+                        kind = filters.kind.raw,
+                        language = filters.language,
+                        page = page,
+                        sortBy = sortBy,
+                        withGenres = animeScopedGenres(),
+                        withoutGenres = excludedGenresParam(),
+                        providers = filters.providerIds.joinedOrNull(),
+                        releaseDateGte = floor.toString().takeIf { filters.kind == MediaKind.MOVIE },
+                        firstAirDateGte = floor.toString().takeIf { filters.kind == MediaKind.SERIES },
+                        withOriginalLanguage = language,
+                        withOriginCountry = originCountry,
+                    )
+                }
+            }.awaitAll()
         }
         if (responses.size == 1) return responses.single()
         return TmdbPagedResponse(
@@ -519,22 +523,26 @@ internal class BrowseRemoteMediator(
      */
     private suspend fun animeDiscover(page: Int): TmdbPagedResponse {
         val queries = listOf<Pair<String?, String?>>("ja" to null, null to "JP")
-        val responses = queries.map { (language, originCountry) ->
-            tmdbApi.discover(
-                kind = filters.kind.raw,
-                language = filters.language,
-                page = page,
-                sortBy = filters.sort.apiValueFor(filters.kind),
-                withGenres = animeScopedGenres(),
-                withoutGenres = excludedGenresParam(),
-                providers = filters.providerIds.joinedOrNull(),
-                watchRegion = filters.region.takeIf { it.isNotBlank() },
-                monetization = BrowsePaging.MONETIZATION_FLATRATE,
-                releaseYear = filters.year.takeIf { filters.kind == MediaKind.MOVIE },
-                airYear = filters.year.takeIf { filters.kind == MediaKind.SERIES },
-                withOriginalLanguage = language,
-                withOriginCountry = originCountry,
-            )
+        val responses = coroutineScope {
+            queries.map { (language, originCountry) ->
+                async {
+                    tmdbApi.discover(
+                        kind = filters.kind.raw,
+                        language = filters.language,
+                        page = page,
+                        sortBy = filters.sort.apiValueFor(filters.kind),
+                        withGenres = animeScopedGenres(),
+                        withoutGenres = excludedGenresParam(),
+                        providers = filters.providerIds.joinedOrNull(),
+                        watchRegion = filters.region.takeIf { it.isNotBlank() },
+                        monetization = BrowsePaging.MONETIZATION_FLATRATE,
+                        releaseYear = filters.year.takeIf { filters.kind == MediaKind.MOVIE },
+                        airYear = filters.year.takeIf { filters.kind == MediaKind.SERIES },
+                        withOriginalLanguage = language,
+                        withOriginCountry = originCountry,
+                    )
+                }
+            }.awaitAll()
         }
         val merged = mergedSorted(
             responses.flatMap { it.results }.distinctBy { it.id },

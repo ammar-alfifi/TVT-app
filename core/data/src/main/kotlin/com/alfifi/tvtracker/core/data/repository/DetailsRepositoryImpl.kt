@@ -569,24 +569,25 @@ class DetailsRepositoryImpl @Inject constructor(
 
     override suspend fun parentsGuide(imdbId: String): ParentsGuide? {
         val key = ApiCacheStore.keyFor("parents-guide", imdbId)
-        val cached = apiCache.getFresh(key)?.let { entity ->
-            runCatchingCancellable { json.decodeFromString(ImdbParentsGuideResponse.serializer(), entity.payload) }
-                .getOrNull()
-                ?.toDomain()
+        // A cached empty guide is still a valid answer: returning before the null coalesce stops
+        // every reopen from paying the slow server probe again.
+        val cached = apiCache.getFresh(key)
+        if (cached != null) {
+            return runCatchingCancellable {
+                json.decodeFromString(ImdbParentsGuideResponse.serializer(), cached.payload)
+            }.getOrNull()?.toDomain()
         }
-        return cached ?: fetchParentsGuide(key, imdbId)
+        return fetchParentsGuide(key, imdbId)
     }
 
     private suspend fun fetchParentsGuide(key: String, imdbId: String): ParentsGuide? {
         val response = runCatchingCancellable { parentsGuideApi.guide(imdbId) }.getOrNull() ?: return null
         val guide = response.toDomain()
-        if (guide != null) {
-            apiCache.put(
-                key = key,
-                payload = json.encodeToString(ImdbParentsGuideResponse.serializer(), response),
-                ttlMillis = PARENTS_GUIDE_TTL_MILLIS,
-            )
-        }
+        apiCache.put(
+            key = key,
+            payload = json.encodeToString(ImdbParentsGuideResponse.serializer(), response),
+            ttlMillis = if (guide != null) PARENTS_GUIDE_TTL_MILLIS else PARENTS_GUIDE_MISS_TTL_MILLIS,
+        )
         return guide
     }
 
@@ -595,14 +596,14 @@ class DetailsRepositoryImpl @Inject constructor(
         mediaId: Long,
         languages: TmdbLanguage.Snapshot,
     ): CachedDetailsPayload = coroutineScope {
-        val details = tmdbApi.details(
-            kind = mediaType,
-            id = mediaId,
-            language = languages.title,
-        )
-        val imdbId = details.externalIds?.imdbId
-        val ratingDeferred = async {
-            imdbId?.let { resolveRating(it, mediaType) }
+        // التفاصيل والمزوّدون والمراجعات مستقلة عن بعضها → تُطلب كلها معاً في جولة واحدة،
+        // بدل انتظار التفاصيل ثم إطلاق الاثنين الآخرين (توفير جولة كاملة على كل فتح أول).
+        val detailsDeferred = async {
+            tmdbApi.details(
+                kind = mediaType,
+                id = mediaId,
+                language = languages.title,
+            )
         }
         val providersDeferred = async {
             runCatchingCancellable { tmdbApi.titleWatchProviders(mediaType, mediaId) }.getOrNull()
@@ -611,6 +612,11 @@ class DetailsRepositoryImpl @Inject constructor(
         // filters reviews by language, not just the title metadata).
         val reviewsDeferred = async {
             runCatchingCancellable { tmdbApi.reviews(mediaType, mediaId) }.getOrNull()
+        }
+        val details = detailsDeferred.await()
+        val imdbId = details.externalIds?.imdbId
+        val ratingDeferred = async {
+            imdbId?.let { resolveRating(it, mediaType) }
         }
         val rating = ratingDeferred.await()
         // Persist the IMDb id/rating so browse/library snapshots can be enriched without re-asking.
@@ -788,6 +794,9 @@ class DetailsRepositoryImpl @Inject constructor(
         const val TV = "tv"
         const val DETAILS_TTL_MILLIS = 24L * 60 * 60 * 1000
         const val PARENTS_GUIDE_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
+
+        /** A title whose guide came back empty is re-asked after half an hour, not on every open. */
+        const val PARENTS_GUIDE_MISS_TTL_MILLIS = 30L * 60 * 1000
 
         /** Small on purpose: a details screen must not turn into a season crawler. */
         const val BACKFILL_LIMIT = 4

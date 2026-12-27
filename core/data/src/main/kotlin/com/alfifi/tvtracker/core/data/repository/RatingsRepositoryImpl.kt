@@ -429,20 +429,28 @@ class RatingsRepositoryImpl @Inject constructor(
         val now = clock.millis()
         val rated = mutableMapOf<String, ImdbRatingEntity>()
         val empty = mutableSetOf<String>()
-        for (batch in valid.chunked(MAX_DB_BATCH)) {
-            val response = runCatchingCancellable { dbApi.titles(batch.joinToString(",")) }.getOrNull() ?: continue
-            for (item in response.results) {
-                val id = item.id
-                if (id.isEmpty() || id !in batch) continue
-                val imdb = item.stats?.imdb
-                val rating = imdb?.rating
-                if (imdb != null && rating != null) {
-                    rated[id] = dbEntity(id, rating, imdb.votes, item.ttl, now)
-                } else {
-                    empty += id
+        // D1 latency dominates a cold library; independent 50-id chunks run concurrently instead
+        // of one after another (order does not matter — each result is keyed by its id).
+        valid.chunked(MAX_DB_BATCH)
+            .mapParallel(MAX_DB_BATCH_CONCURRENCY) { batch ->
+                runCatchingCancellable { dbApi.titles(batch.joinToString(",")) }
+                    .getOrNull()
+                    ?.let { batch to it }
+            }
+            .filterNotNull()
+            .forEach { (batch, response) ->
+                for (item in response.results) {
+                    val id = item.id
+                    if (id.isEmpty() || id !in batch) continue
+                    val imdb = item.stats?.imdb
+                    val rating = imdb?.rating
+                    if (imdb != null && rating != null) {
+                        rated[id] = dbEntity(id, rating, imdb.votes, item.ttl, now)
+                    } else {
+                        empty += id
+                    }
                 }
             }
-        }
         if (rated.isNotEmpty()) runCatchingCancellable { ratingsDao.putRatings(rated.values.toList()) }
         return DbBatch(rated, empty)
     }
@@ -859,6 +867,9 @@ class RatingsRepositoryImpl @Inject constructor(
 
         /** The stats store accepts at most fifty ids per `/titles` request. */
         const val MAX_DB_BATCH = 50
+
+        /** Cap on in-flight `/titles` chunks; keeps burst pressure gentle while hiding latency. */
+        const val MAX_DB_BATCH_CONCURRENCY = 4
 
         /** Keeps every local `IN (:ids)` lookup well under SQLite's 999-variable ceiling. */
         const val MAX_LOOKUP_IDS = 500

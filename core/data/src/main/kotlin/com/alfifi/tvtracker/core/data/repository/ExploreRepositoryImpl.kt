@@ -178,17 +178,22 @@ class ExploreRepositoryImpl @Inject constructor(
         return ranked.copy(items = withLocalizedPostersAnyKind(ranked.items))
     }
 
-    private suspend fun animeCandidates(): List<RecommendationCandidate> {
+    private suspend fun animeCandidates(): List<RecommendationCandidate> = coroutineScope {
         // Series only: anime films are ordinary animation movies, never anime candidates.
-        val series = animeDiscoverRows(MediaKind.SERIES, floor = null, limit = MAX_CANDIDATES_PER_SOURCE)
-        val trending = animeTrendingRows()
+        // The two independent lists are requested together instead of one after the other.
+        val seriesDeferred = async {
+            animeDiscoverRows(MediaKind.SERIES, floor = null, limit = MAX_CANDIDATES_PER_SOURCE)
+        }
+        val trendingDeferred = async { animeTrendingRows() }
+        val series = seriesDeferred.await()
+        val trending = trendingDeferred.await()
         val byDiscover = series.mapIndexed { rank, media ->
             RecommendationCandidate(media, RecommendationSource.GENRE, sourceRank = rank)
         }
         val all = byDiscover + trending.mapIndexed { rank, media ->
             RecommendationCandidate(media, RecommendationSource.TRENDING, sourceRank = rank)
         }
-        return all.filter { it.media.isAnime() }
+        all.filter { it.media.isAnime() }
     }
 
     private suspend fun personalizedCandidates(
@@ -542,9 +547,8 @@ class ExploreRepositoryImpl @Inject constructor(
      */
     private suspend fun animeByVotesRows(): List<MediaSummary> {
         val queries: List<Pair<String?, String?>> = listOf("ja" to null, null to "JP")
-        val merged = mutableListOf<TmdbMediaDto>()
-        for ((language, country) in queries) {
-            val results = bestEffort {
+        val merged = queries.mapParallel(MAX_PARALLELISM) { (language, country) ->
+            bestEffort {
                 tmdbApi.discover(
                     kind = MediaKind.SERIES.raw,
                     language = TmdbLanguage.title,
@@ -554,9 +558,8 @@ class ExploreRepositoryImpl @Inject constructor(
                     withOriginCountry = country,
                     voteCountGte = MIN_ANIME_CHART_VOTES,
                 ).results
-            }.orEmpty()
-            merged += results.filter { it.adult != true }
-        }
+            }.orEmpty().filter { it.adult != true }
+        }.flatten()
         return merged
             .distinctBy { it.id }
             .sortedByDescending { it.voteCount ?: 0 }

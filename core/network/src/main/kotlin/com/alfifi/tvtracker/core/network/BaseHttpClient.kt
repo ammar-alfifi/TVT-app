@@ -5,6 +5,8 @@ import com.chuckerteam.chucker.api.ChuckerCollector
 import com.chuckerteam.chucker.api.ChuckerInterceptor
 import dagger.hilt.android.qualifiers.ApplicationContext
 import okhttp3.Cache
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
@@ -15,9 +17,19 @@ import javax.inject.Singleton
 
 private const val TIMEOUT = 30L
 
-/** On-disk HTTP cache: serves the published rating shards, `version.json` and Cinemeta. */
-private const val HTTP_CACHE_SIZE_BYTES = 25L * 1024 * 1024
+/** On-disk HTTP cache: serves the published rating shards, `version.json`, Cinemeta and API JSON. */
+private const val HTTP_CACHE_SIZE_BYTES = 50L * 1024 * 1024
 private const val HTTP_CACHE_DIR = "http_cache"
+
+/**
+ * Caps raised above OkHttp's defaults (64 / 5 per host): a details open fires details + reviews +
+ * providers + rating together, and enrichment fans out batches, so five queued calls per host was
+ * a real serialization point behind the proxy.
+ */
+private const val MAX_REQUESTS = 64
+private const val MAX_REQUESTS_PER_HOST = 16
+private const val CONNECTION_POOL_SIZE = 8
+private const val KEEP_ALIVE_MINUTES = 5L
 
 @Singleton
 class BaseHttpClient @Inject constructor(
@@ -41,6 +53,13 @@ class BaseHttpClient @Inject constructor(
         .addInterceptor(chuckerInterceptor)
         .addInterceptor(sensitiveCacheBypassInterceptor)
         .addInterceptor(TmdbLanguageInterceptor())
+        .dispatcher(
+            Dispatcher().apply {
+                maxRequests = MAX_REQUESTS
+                maxRequestsPerHost = MAX_REQUESTS_PER_HOST
+            },
+        )
+        .connectionPool(ConnectionPool(CONNECTION_POOL_SIZE, KEEP_ALIVE_MINUTES, TimeUnit.MINUTES))
         .cache(Cache(File(appContext.cacheDir, HTTP_CACHE_DIR), HTTP_CACHE_SIZE_BYTES))
         .callTimeout(180L, TimeUnit.SECONDS)
         .connectTimeout(TIMEOUT, TimeUnit.SECONDS)

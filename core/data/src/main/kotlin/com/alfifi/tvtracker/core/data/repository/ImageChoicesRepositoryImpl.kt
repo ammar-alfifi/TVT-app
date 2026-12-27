@@ -166,6 +166,7 @@ class ImageChoicesRepositoryImpl @Inject constructor(
                 url = tmdbUrl(filePath, "w500"),
                 thumbUrl = tmdbUrl(filePath, "w185"),
                 path = filePath,
+                isTextless = language.isNullOrBlank() || language.equals("xx", ignoreCase = true),
             )
         }
 

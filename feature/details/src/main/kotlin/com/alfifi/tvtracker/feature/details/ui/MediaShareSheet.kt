@@ -69,6 +69,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,13 +83,11 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -103,8 +102,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -190,8 +189,22 @@ fun MediaShareSheet(
         details.posterPath,
         size = TmdbImages.POSTER_LARGE_SIZE,
     )
+    // In the background layout a poster without a baked-in logo avoids drawing the title
+    // logo twice (the poster's own wordmark plus the card overlay).
+    val autoBackgroundPoster = remember(
+        settings.posterLayout,
+        settings.backgroundArtwork,
+        artworkState.posters,
+    ) {
+        backgroundTextlessPoster(
+            settings.posterLayout,
+            settings.backgroundArtwork,
+            artworkState.posters,
+        )
+    }
     val posterData: Any? = settings.posterDeviceUri
         ?: settings.posterChoice?.exportPosterUrl()
+        ?: autoBackgroundPoster?.exportPosterUrl()
         ?: defaultPosterUrl
     val posterPainter = rememberRemotePainter(posterData, Size(POSTER_REQUEST_WIDTH_PX, POSTER_REQUEST_HEIGHT_PX))
     val defaultBackdropUrl = remember(details.backdropPath) {
@@ -261,6 +274,7 @@ fun MediaShareSheet(
         showAverages = settings.showAverages,
         ratingSize = settings.ratingSize,
         theme = settings.theme,
+        backgroundArtwork = settings.backgroundArtwork,
     )
     val previewKey = listOf(
         settings.format,
@@ -273,16 +287,22 @@ fun MediaShareSheet(
         ratingsSource,
         settings.selectedSeasons,
         effectiveChart,
-        settings.posterDeviceUri?.toString(),
-        settings.posterChoice?.url,
-        settings.backdropDeviceUri?.toString(),
-        settings.backdropChoice?.url,
+        posterData?.toString(),
+        backdropData?.toString(),
+        settings.backgroundArtwork,
     ).joinToString()
     // Both card variants carry the poster, so wait for Coil to land it before enabling the
-    // image exits: a share must never ship a blank poster. The backdrop counts only where
-    // the layout actually draws it (top banner, background); on the left it is never drawn.
-    val imagesReady = posterPainter.settled(posterData) &&
-        (settings.posterLayout == SharePosterLayout.LEFT || backdropPainter.settled(backdropData)) &&
+    // image exits: a share must never ship a blank poster. Only the artwork the chosen layout
+    // actually draws is awaited (poster on the left/top, the picked background image in the
+    // background layout), so an unused image never blocks the export.
+    val backgroundUsesPoster = settings.posterLayout == SharePosterLayout.BACKGROUND &&
+        settings.backgroundArtwork == ShareBackgroundArtwork.POSTER &&
+        posterData != null
+    val usesPoster = settings.posterLayout != SharePosterLayout.BACKGROUND || backgroundUsesPoster
+    val usesBackdrop = settings.posterLayout == SharePosterLayout.TOP ||
+        (settings.posterLayout == SharePosterLayout.BACKGROUND && !backgroundUsesPoster)
+    val imagesReady = (!usesPoster || posterPainter.settled(posterData)) &&
+        (!usesBackdrop || backdropPainter.settled(backdropData)) &&
         (settings.posterLayout != SharePosterLayout.BACKGROUND || logoPainter.settled(logoUrl))
 
     val isAnime = AnimeClassification.isAnime(
@@ -555,6 +575,7 @@ fun MediaShareSheet(
 private class ShareSettings {
     var format by mutableStateOf(ShareFormat.ORIGINAL)
     var posterLayout by mutableStateOf(SharePosterLayout.LEFT)
+    var backgroundArtwork by mutableStateOf(ShareBackgroundArtwork.BACKDROP)
     var chartStyle by mutableStateOf(ShareChartStyle.GRID)
     var invertGrid by mutableStateOf(false)
     var source by mutableStateOf(ShareRatingsSource.PUBLIC)
@@ -572,6 +593,20 @@ private class ShareSettings {
     var backdropChoice by mutableStateOf<ImageChoice?>(null)
     var posterDeviceUri by mutableStateOf<Uri?>(null)
     var backdropDeviceUri by mutableStateOf<Uri?>(null)
+}
+
+/** The textless poster chosen by default while the poster itself fills the background. */
+private fun backgroundTextlessPoster(
+    layout: SharePosterLayout,
+    artwork: ShareBackgroundArtwork,
+    posters: List<ImageChoice>,
+): ImageChoice? = if (
+    layout == SharePosterLayout.BACKGROUND &&
+    artwork == ShareBackgroundArtwork.POSTER
+) {
+    ShareCardModel.textlessPoster(posters)
+} else {
+    null
 }
 
 /** A picked TMDB poster at the export bucket, from its file path when the choice carries one. */
@@ -630,6 +665,18 @@ private fun ShareSettingsSection(
             onSelect = { settings.posterLayout = SharePosterLayout.entries[it] },
             modifier = Modifier.fillMaxWidth(),
         )
+        if (settings.posterLayout == SharePosterLayout.BACKGROUND) {
+            SettingsLabel(stringResource(R.string.details_share_bg_source_label))
+            TvSegmentedControl(
+                labels = listOf(
+                    stringResource(R.string.details_share_artwork_backdrop),
+                    stringResource(R.string.details_share_artwork_poster),
+                ),
+                selectedIndex = settings.backgroundArtwork.ordinal,
+                onSelect = { settings.backgroundArtwork = ShareBackgroundArtwork.entries[it] },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (showChartControls) {
             SettingsLabel(stringResource(R.string.details_share_chart_label))
             TvSegmentedControl(
@@ -967,6 +1014,17 @@ private fun AdvancedArtwork(
     onDeviceArtwork: (Boolean, Uri) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
+        val autoBackgroundPosterUrl = if (
+            settings.posterChoice == null && settings.posterDeviceUri == null
+        ) {
+            backgroundTextlessPoster(
+                settings.posterLayout,
+                settings.backgroundArtwork,
+                artwork.posters,
+            )?.url
+        } else {
+            null
+        }
         ShareArtworkSection(
             title = stringResource(R.string.details_share_artwork_poster),
             choices = artwork.posters,
@@ -974,7 +1032,7 @@ private fun AdvancedArtwork(
             failed = artwork.postersFailed,
             failedMessage = stringResource(R.string.details_poster_choices_failed),
             emptyMessage = stringResource(R.string.details_poster_choices_empty),
-            selectedUrl = settings.posterChoice?.url,
+            selectedUrl = settings.posterChoice?.url ?: autoBackgroundPosterUrl,
             hasCustom = settings.posterChoice != null || settings.posterDeviceUri != null,
             thumbWidth = ARTWORK_POSTER_THUMB_WIDTH,
             thumbAspect = ARTWORK_POSTER_ASPECT,
@@ -1203,6 +1261,14 @@ private fun AsyncImagePainter.settled(data: Any?): Boolean =
         state is AsyncImagePainter.State.Success ||
         state is AsyncImagePainter.State.Error
 
+/** The loaded image's own width/height ratio, or null while its size is still unknown. */
+private fun Painter.aspectRatioOrNull(): Float? {
+    val size = intrinsicSize
+    if (size.width <= 0f || size.height <= 0f) return null
+    val finite = size.width.isFinite() && size.height.isFinite()
+    return if (finite) size.width / size.height else null
+}
+
 /** The chart card when the series has one to draw, the title card otherwise. */
 @Composable
 private fun ShareCardContent(
@@ -1218,6 +1284,7 @@ private fun ShareCardContent(
     options: ShareChartOptions,
     palette: ShareCardPalette,
     showPoster: Boolean,
+    canvasSize: DpSize?,
 ) {
     if (chartLayout != null) {
         ShareChartCard(
@@ -1232,6 +1299,7 @@ private fun ShareCardContent(
             layout = chartLayout,
             options = options,
             palette = palette,
+            canvasSize = canvasSize,
         )
     } else {
         ShareTitleCard(
@@ -1244,6 +1312,8 @@ private fun ShareCardContent(
             score = score,
             palette = palette,
             posterLayout = options.posterLayout,
+            backgroundArtwork = options.backgroundArtwork,
+            canvasSize = canvasSize,
         )
     }
 }
@@ -1319,63 +1389,96 @@ private fun CardPreviewThemed(
     // Unkeyed on purpose: the previous capture stays on screen while the next one lands,
     // instead of flashing the placeholder at every settings change.
     var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-    // The card keeps its natural height (the sheet grammar sizes to content, as the source
-    // does). It is measured in an invisible layer unbounded by the preview's own bounds —
-    // feeding the measured size back into those bounds would shrink it toward zero — and the
-    // preview scales that size into the sheet's width.
-    var naturalSize by remember { mutableStateOf<IntSize?>(null) }
+    // The card keeps its natural height in ORIGINAL; a fixed format expands the natural
+    // card to the chosen aspect (see shareCanvasSize) and renders it at that full size, so
+    // the export has no empty letterbox bands around the card.
+    val layoutKey = listOf(
+        previewKey,
+        state.userRating,
+        state.userState,
+        state.liked,
+        state.watchedEpisodes,
+    ).joinToString()
+    var contentSize by remember(layoutKey) { mutableStateOf<IntSize?>(null) }
+    var renderSize by remember { mutableStateOf<IntSize?>(null) }
     val density = LocalDensity.current
     val fallbackHeight = if (chartLayout != null) FALLBACK_CHART_HEIGHT else FALLBACK_TITLE_HEIGHT
+    val backgroundPainter = shareBackgroundPainter(
+        options = options,
+        showPoster = showPoster,
+        posterPainter = posterPainter,
+        backdropPainter = backdropPainter,
+    )
+    val backgroundAspect = if (options.posterLayout == SharePosterLayout.BACKGROUND) {
+        backgroundPainter?.aspectRatioOrNull()
+    } else {
+        null
+    }
+    val effectiveAspect = shareCanvasAspect(format, backgroundAspect)
+    val canvasSize = remember(contentSize, effectiveAspect, density) {
+        val target = contentSize?.let { shareCanvasSize(it, effectiveAspect) }
+            ?: return@remember null
+        with(density) { DpSize(target.width.toDp(), target.height.toDp()) }
+    }
+    val canvasSizePx = remember(canvasSize, density) {
+        canvasSize?.let {
+            with(density) { IntSize(it.width.roundToPx(), it.height.roundToPx()) }
+        }
+    }
 
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        val naturalWidth = naturalSize?.let { with(density) { it.width.toDp() } } ?: cardWidth
-        val naturalHeight = naturalSize?.let { with(density) { it.height.toDp() } } ?: fallbackHeight
-        // A fixed format is shown at its canvas aspect; the bitmap itself is composited
-        // to that aspect at capture time (see toFitCanvas), so display and export agree.
-        val aspect = format.aspectRatio
-        val displayWidth = if (aspect == null) naturalWidth else cardWidth
-        val displayHeight = if (aspect == null) naturalHeight else cardWidth / aspect
+        val renderWidth = renderSize?.let { with(density) { it.width.toDp() } }
+        val renderHeight = renderSize?.let { with(density) { it.height.toDp() } }
+        val displayWidth = canvasSize?.width ?: renderWidth ?: cardWidth
+        val displayHeight = canvasSize?.height ?: renderHeight ?: fallbackHeight
         val widthScale = (maxWidth / displayWidth).coerceAtMost(1f)
         val heightScale = (PREVIEW_MAX_HEIGHT / displayHeight).coerceAtMost(1f)
         val scale = minOf(widthScale, heightScale)
+        val constraintWidth = canvasSizePx?.width ?: with(density) { cardWidth.roundToPx() }
         Box(
             modifier = Modifier
                 .clipToBounds()
                 .layout { measurable, _ ->
                     val placeable = measurable.measure(
                         Constraints(
-                            maxWidth = with(density) { cardWidth.toPx().toInt() },
+                            maxWidth = constraintWidth,
                             maxHeight = Int.MAX_VALUE,
                         ),
                     )
                     layout(0, 0) { placeable.place(0, 0) }
                 },
         ) {
-            Box(
-                modifier = Modifier
-                    .onSizeChanged { naturalSize = it }
-                    .drawWithContent {
-                        graphicsLayer.record { this@drawWithContent.drawContent() }
-                        drawLayer(graphicsLayer)
-                    },
-            ) {
-                ShareCardContent(
-                    details = details,
-                    state = state,
-                    posterPainter = posterPainter,
-                    backdropPainter = backdropPainter,
-                    logoPainter = logoPainter,
-                    points = points,
-                    ratings = ratings,
-                    score = score,
-                    chartLayout = chartLayout,
-                    options = options,
-                    palette = palette,
-                    showPoster = showPoster,
-                )
+            key(layoutKey) {
+                Box(
+                    modifier = Modifier
+                        .onSizeChanged { size ->
+                            renderSize = size
+                            if (contentSize == null) contentSize = size
+                        }
+                        .drawWithContent {
+                            graphicsLayer.record { this@drawWithContent.drawContent() }
+                            drawLayer(graphicsLayer)
+                        },
+                ) {
+                    ShareCardContent(
+                        details = details,
+                        state = state,
+                        posterPainter = posterPainter,
+                        backdropPainter = backdropPainter,
+                        logoPainter = logoPainter,
+                        points = points,
+                        ratings = ratings,
+                        score = score,
+                        chartLayout = chartLayout,
+                        options = options,
+                        palette = palette,
+                        showPoster = showPoster,
+                        canvasSize = canvasSize,
+                    )
+                }
             }
         }
         // The card's own surface can match the sheet's, so the preview frame gets an outline:
@@ -1403,16 +1506,21 @@ private fun CardPreviewThemed(
         }
     }
     LaunchedEffect(
+        layoutKey,
         previewKey,
         imagesReady,
-        naturalSize,
+        renderSize,
+        canvasSizePx,
+        effectiveAspect,
         state.userRating,
         state.userState,
         state.liked,
         state.watchedEpisodes,
     ) {
-        val target = naturalSize ?: return@LaunchedEffect
+        val target = renderSize ?: return@LaunchedEffect
         if (!imagesReady) return@LaunchedEffect
+        val expected = canvasSizePx ?: target
+        if (canvasSizePx != null && target != canvasSizePx) return@LaunchedEffect
         // Let the layer record a frame with the final poster (or the chart data), then read
         // it — but only once the recording matches the measured size: a capture taken while
         // a settings change is still settling reads the previous card's frame, cropped.
@@ -1421,56 +1529,12 @@ private fun CardPreviewThemed(
             withFrameNanos { }
             withFrameNanos { }
             captured = runCatching { graphicsLayer.toImageBitmap() }.getOrNull()
-            if (captured != null && captured?.width == target.width && captured?.height == target.height) {
-                previewBitmap = captured?.toFitCanvas(format, cardWidth, density, palette)
+            if (captured != null && captured.width == expected.width && captured.height == expected.height) {
+                previewBitmap = captured
                 return@LaunchedEffect
             }
         }
-        previewBitmap = captured?.toFitCanvas(format, cardWidth, density, palette)
-    }
-}
-
-/**
- * Composites a captured natural-size card into a fixed format's aspect canvas: the whole
- * card scaled to fit (contain, never a crop), centered horizontally on the palette's own
- * surface color, top-aligned. The original format keeps the capture untouched.
- */
-private fun ImageBitmap.toFitCanvas(
-    format: ShareFormat,
-    cardWidth: Dp,
-    density: Density,
-    palette: ShareCardPalette,
-): ImageBitmap {
-    val aspect = format.aspectRatio ?: return this
-    val canvasWidth = with(density) { cardWidth.roundToPx() }
-    val canvasHeight = with(density) { (cardWidth / aspect).roundToPx() }
-    return if (canvasWidth <= 0 || canvasHeight <= 0) {
-        this
-    } else {
-        val out = android.graphics.Bitmap.createBitmap(
-            canvasWidth,
-            canvasHeight,
-            android.graphics.Bitmap.Config.ARGB_8888,
-        )
-        val canvas = android.graphics.Canvas(out)
-        canvas.drawColor(palette.surface.toArgb())
-        // The capture may be hardware-backed, which a software canvas refuses to draw.
-        val captured = asAndroidBitmap()
-        // HARDWARE only exists from API 26; reading the constant on API 24–25 throws.
-        val hardwareBacked = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
-            captured.config == android.graphics.Bitmap.Config.HARDWARE
-        val source = if (hardwareBacked) {
-            captured.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: captured
-        } else {
-            captured
-        }
-        val scale = minOf(canvasWidth.toFloat() / width, canvasHeight.toFloat() / height)
-        val drawWidth = width * scale
-        val drawHeight = height * scale
-        val left = (canvasWidth - drawWidth) / 2f
-        val paint = android.graphics.Paint().apply { isFilterBitmap = true }
-        canvas.drawBitmap(source, null, android.graphics.RectF(left, 0f, left + drawWidth, drawHeight), paint)
-        out.asImageBitmap()
+        captured?.let { previewBitmap = it }
     }
 }
 
@@ -1496,7 +1560,9 @@ private fun ShareTitleCard(
     score: ShareCardScore?,
     palette: ShareCardPalette,
     posterLayout: SharePosterLayout,
+    backgroundArtwork: ShareBackgroundArtwork,
     modifier: Modifier = Modifier,
+    canvasSize: DpSize? = null,
 ) {
     val bodyText = ShareInsights.cardBodyText(
         state.userState?.review,
@@ -1540,14 +1606,26 @@ private fun ShareTitleCard(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = modifier
-                .width(SHARE_CARD_MIN_WIDTH)
+                .then(
+                    if (canvasSize != null) {
+                        Modifier.size(canvasSize)
+                    } else {
+                        Modifier.width(SHARE_CARD_MIN_WIDTH)
+                    },
+                )
                 .background(palette.surface),
         ) {
             when (posterLayout) {
                 SharePosterLayout.LEFT -> Row(
                     modifier = Modifier
                         .padding(TITLE_CARD_PADDING)
-                        .height(IntrinsicSize.Max),
+                        .then(
+                            if (canvasSize != null) {
+                                Modifier.fillMaxSize()
+                            } else {
+                                Modifier.height(IntrinsicSize.Max)
+                            },
+                        ),
                     horizontalArrangement = Arrangement.spacedBy(TITLE_COLUMN_GAP),
                 ) {
                     ShareTitlePosterColumn(
@@ -1573,7 +1651,9 @@ private fun ShareTitleCard(
                         )
                     }
                 }
-                SharePosterLayout.TOP -> Column {
+                SharePosterLayout.TOP -> Column(
+                    modifier = if (canvasSize != null) Modifier.fillMaxSize() else Modifier,
+                ) {
                     ShareTopHeader(
                         details = details,
                         posterPainter = posterPainter,
@@ -1587,7 +1667,11 @@ private fun ShareTitleCard(
                         showTitleBlock = false,
                         fadeBanner = true,
                     )
-                    Column(modifier = Modifier.padding(TITLE_CARD_PADDING)) {
+                    Column(
+                        modifier = Modifier
+                            .padding(TITLE_CARD_PADDING)
+                            .then(if (canvasSize != null) Modifier.weight(1f) else Modifier),
+                    ) {
                         ShareTitleBody(
                             details = details,
                             bodyText = bodyText,
@@ -1602,6 +1686,7 @@ private fun ShareTitleCard(
                             palette = palette,
                         )
                         Spacer(modifier = Modifier.height(TvSpacing.md))
+                        if (canvasSize != null) Spacer(modifier = Modifier.weight(1f))
                         ShareBrandBlock(palette)
                         Spacer(modifier = Modifier.height(TvSpacing.sm))
                     }
@@ -1614,14 +1699,18 @@ private fun ShareTitleCard(
                     var bodyHeight by remember { mutableStateOf<IntSize?>(null) }
                     val density = LocalDensity.current
                     val measured = bodyHeight?.let { with(density) { it.height.toDp() } }
-                    val boxHeight = maxOf(
+                    val boxHeight = canvasSize?.height ?: maxOf(
                         TITLE_BACKGROUND_HEIGHT,
                         (measured ?: 0.dp) + TITLE_BACKGROUND_OVERHEAD,
                     )
+                    val backgroundPainter = when {
+                        backgroundArtwork == ShareBackgroundArtwork.POSTER && showPoster -> posterPainter
+                        else -> backdropPainter
+                    }
                     Box(modifier = Modifier.height(boxHeight)) {
-                        if (backdropPainter != null) {
+                        if (backgroundPainter != null) {
                             Image(
-                                painter = backdropPainter,
+                                painter = backgroundPainter,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
