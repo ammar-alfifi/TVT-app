@@ -636,6 +636,27 @@ class SmartListEditorViewModelTest {
         }
 
     @Test
+    fun `episodes are library-only and drop the in-library rule with the scope`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            viewModel.load(null)
+            viewModel.onLibraryMembershipSelect(true)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.inLibrary).isTrue()
+
+            viewModel.onScopeSelect(SmartListScope.EPISODES)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.inLibrary).isNull()
+            assertThat(viewModel.uiState.value.definition.conditions.inLibrary).isNull()
+
+            // The removed option cannot be written back into an episode list.
+            viewModel.onLibraryMembershipSelect(false)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.inLibrary).isNull()
+            assertThat(viewModel.uiState.value.canSave).isTrue()
+        }
+
+    @Test
     fun `a season rule belongs to episodes and leaves with the scope`() = runTest(testDispatcher) {
         val viewModel = viewModel()
         viewModel.load(null)

@@ -354,7 +354,6 @@ class SmartListDefinitionTest {
             scope = SmartListScope.EPISODES,
             conditions = SmartListConditions(
                 showId = 55L,
-                inLibrary = true,
                 memberOfListId = 12L,
                 ratedWithinDays = 30,
             ),
@@ -363,7 +362,6 @@ class SmartListDefinitionTest {
         // «حلقات Breaking Bad», not «حلقات · حلقات …»: a named show carries the scope's word.
         assertThat(definition.nameParts()).containsExactly(
             SmartListNamePart.OneShow(55L),
-            SmartListNamePart.InLibrary,
             SmartListNamePart.MemberOfList(12L),
             SmartListNamePart.RatedWithin(30),
         ).inOrder()
@@ -561,5 +559,23 @@ class SmartListDefinitionTest {
         )
         assertThat(definition.isValid).isTrue()
         assertThat(definition.conditions.invalidFields(SmartListScope.EPISODES)).isEmpty()
+    }
+
+    @Test
+    fun `episodes have no in-library rule and only catalog scopes offer it`() {
+        assertThat(SmartListScope.EPISODES.supportsLibrary).isFalse()
+        assertThat(SmartListScope.CHARACTERS.supportsLibrary).isFalse()
+        assertThat(SmartListScope.PERSONS.supportsLibrary).isFalse()
+        assertThat(SmartListScope.SEASONS.supportsLibrary).isFalse()
+        assertThat(SmartListScope.WORKS.supportsLibrary).isTrue()
+        assertThat(SmartListScope.MOVIES.supportsLibrary).isTrue()
+        assertThat(SmartListScope.SERIES.supportsLibrary).isTrue()
+        assertThat(SmartListScope.ANIME.supportsLibrary).isTrue()
+        assertThat(
+            SmartListDefinition(
+                scope = SmartListScope.EPISODES,
+                conditions = SmartListConditions(inLibrary = true),
+            ).conditions.invalidFields(SmartListScope.EPISODES),
+        ).containsExactly(SmartListField.LIBRARY_MEMBERSHIP)
     }
 }

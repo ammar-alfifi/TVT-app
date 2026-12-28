@@ -251,6 +251,46 @@ object SmartListQuery {
     private fun manualItemReviewed(listId: Long?): String =
         "COALESCE(${ownRow(listId, "reviewed", "mi.itemKey")}, mi.reviewed, 0)"
 
+    /** Characters and seasons read only the works in the user's library (no external search). */
+    private fun manualLibraryFilter(itemType: String): String = when (itemType) {
+        "character" ->
+            """
+                AND EXISTS (
+                    SELECT 1 FROM user_media um
+                    WHERE um.mediaId = CAST(
+                            replace(
+                                substr(
+                                    itemKey,
+                                    instr(substr(itemKey, instr(itemKey, ':') + 1), ':') +
+                                        instr(itemKey, ':') + 1
+                                ),
+                                ':movie',
+                                ''
+                            ) AS INTEGER)
+                      AND um.mediaType = CASE
+                              WHEN itemKey LIKE '%:movie' THEN 'movie'
+                              ELSE 'tv'
+                          END
+                )
+            """
+
+        "season" ->
+            """
+                AND EXISTS (
+                    SELECT 1 FROM user_media um
+                    WHERE um.mediaType = 'tv'
+                      AND um.mediaId = CAST(
+                              substr(
+                                  substr(itemKey, instr(itemKey, ':') + 1),
+                                  1,
+                                  instr(substr(itemKey, instr(itemKey, ':') + 1), ':') - 1
+                              ) AS INTEGER)
+                )
+            """
+
+        else -> ""
+    }
+
     /**
      * One identity per manual character/person/season row across the user's manual lists.
      *
@@ -258,6 +298,7 @@ object SmartListQuery {
      * and this list's private edits come from [ownRow] like every other personal expression.
      */
     private fun manualItemsSource(itemType: String): Pair<String, List<Any>> {
+        val libraryFilter = manualLibraryFilter(itemType)
         val sql = """
         SELECT itemKey,
                MAX(NULLIF(title, '')) AS title,
@@ -279,6 +320,7 @@ object SmartListQuery {
           AND NOT EXISTS (
               SELECT 1 FROM smart_list_definitions d WHERE d.listId = custom_list_items.listId
           )
+          $libraryFilter
         GROUP BY itemKey
         """
         return sql to listOf(itemType)
@@ -650,7 +692,7 @@ object SmartListQuery {
             conditions += "e.season = ?"
             args += it.toLong()
         }
-        libraryMembership(params.inLibrary, episodes, conditions)
+        libraryMembership(params, scope, conditions)
         params.memberOfListId?.let { memberId ->
             val key = when {
                 listItems -> "mi.itemKey"
@@ -667,23 +709,28 @@ object SmartListQuery {
      * «في مكتبتي» / «ليست في مكتبتي».
      *
      * A work asks whether it has a library row. An episode asks the same of its **show**: the
-     * library stores shows, and an episode is in the library because the series is.
+     * library stores shows, and an episode is in the library because the series is. Episodes are
+     * always library-only — the device has no catalogue of every show's episodes to scan — so
+     * their condition is unconditional and the rule itself is not offered.
      */
     private fun libraryMembership(
-        inLibrary: Boolean?,
-        episodes: Boolean,
+        params: Params,
+        scope: SmartListScope,
         conditions: MutableList<String>,
     ) {
+        val episodes = scope == SmartListScope.EPISODES
+        if (scope.isListItem) return
         val present = if (!episodes) {
             "um.mediaId IS NOT NULL"
         } else {
             "EXISTS (SELECT 1 FROM user_media um2 WHERE um2.mediaType = e.mediaType " +
                 "AND um2.mediaId = e.showId)"
         }
-        when (inLibrary) {
-            true -> conditions += present
-            false -> conditions += "NOT ($present)"
-            null -> Unit
+        when {
+            episodes -> conditions += present
+            params.inLibrary == true -> conditions += present
+            params.inLibrary == false -> conditions += "NOT ($present)"
+            else -> Unit
         }
     }
 

@@ -94,8 +94,8 @@ enum class SmartListScope(val raw: String) {
     /** «أنمي فقط» is a legacy work rule; the Anime scope itself expresses the category. */
     val animeSupported: Boolean get() = this == WORKS || this == MOVIES || this == SERIES
 
-    /** «في مكتبتي» reads a library row; manual-item scopes have none. */
-    val supportsLibrary: Boolean get() = !isListItem
+    /** «في مكتبتي» reads a library row; episodes are library-only and manual-item scopes have none. */
+    val supportsLibrary: Boolean get() = supportsCatalog
 
     /** «شوهد خلال» reads a watch date on the library/episode record, not a manual-item row. */
     val supportsWatchedWithin: Boolean get() = !isListItem

@@ -376,11 +376,15 @@ class SmartListEditorViewModel @Inject constructor(
 
     /** «في مكتبتي» / «ليست في مكتبتي»: a second tap on the chosen answer clears the rule. */
     fun onLibraryMembershipSelect(inLibrary: Boolean?) = _uiState.update { state ->
-        state.copy(
-            inLibrary = if (state.inLibrary == inLibrary) null else inLibrary,
-            dirty = true,
-            matchCount = null,
-        ).named()
+        if (!state.scope.supportsLibrary) {
+            state
+        } else {
+            state.copy(
+                inLibrary = if (state.inLibrary == inLibrary) null else inLibrary,
+                dirty = true,
+                matchCount = null,
+            ).named()
+        }
     }
 
     /** «قائمة الانتظار»: in, not in, or unconstrained (second tap on the chosen answer clears it). */

@@ -436,14 +436,12 @@ class SmartListQueryEngineTest {
         episode(show = 6, season = 1, number = 1, watched = true)
         val base = SmartListQuery.Params(scope = SmartListScope.EPISODES)
 
-        assertEquals(
-            listOf(5L),
-            rows(base.copy(inLibrary = true)).map { it.mediaId },
-        )
-        assertEquals(
-            listOf(6L),
-            rows(base.copy(inLibrary = false)).map { it.mediaId },
-        )
+        // Episodes are library-only: the show outside the library never appears.
+        assertEquals(listOf(5L), rows(base).map { it.mediaId })
+        listOf(true, false).forEach { inLibrary ->
+            val error = runCatching { rows(base.copy(inLibrary = inLibrary)) }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+        }
     }
 
     @Test
@@ -475,6 +473,8 @@ class SmartListQueryEngineTest {
 
     @Test
     fun one_shows_episodes_are_named_by_the_shows_own_id() = runBlocking {
+        personal(id = 5, type = "tv", watched = false)
+        personal(id = 6, type = "tv", watched = false)
         episode(show = 5, season = 1, number = 1, watched = true)
         episode(show = 5, season = 1, number = 2, watched = false)
         episode(show = 6, season = 1, number = 1, watched = true)
@@ -600,6 +600,7 @@ class SmartListQueryEngineTest {
 
     @Test
     fun one_season_of_a_show_can_be_named_and_an_unreviewed_episode_matches() = runBlocking {
+        personal(id = 5, type = "tv", watched = false)
         episode(show = 5, season = 1, number = 1, watched = true)
         episode(show = 5, season = 1, number = 2, watched = false)
         episode(show = 5, season = 2, number = 1, watched = false)
@@ -623,6 +624,7 @@ class SmartListQueryEngineTest {
             list(id = 9)
             list(id = 10)
             list(id = 11)
+            personal(id = 5, type = "tv", watched = false)
             // 11 is a smart list: its own materialised row is private to it, never part of the
             // manual-list source; its rating arrives through the own-row override only.
             db.openHelper.writableDatabase.execSQL(
@@ -641,6 +643,12 @@ class SmartListQueryEngineTest {
             character(9, 7.0)
             character(10, 9.0)
             character(11, 10.5)
+            // A character whose work is not in the library is outside this local-only scope.
+            db.openHelper.writableDatabase.execSQL(
+                "INSERT INTO `custom_list_items` (`listId`, `itemKey`, `itemType`, `position`, " +
+                    "`title`, `imageKind`, `personalRating`, `addedAt`, `isLiked`, `reviewed`) " +
+                    "VALUES (9, 'character:2:6', 'character', 1, 'Character B', 'PROFILE', 9.5, 10, 0, 0)",
+            )
             val base = SmartListQuery.Params(scope = SmartListScope.CHARACTERS)
 
             val row = rows(base.copy(minMyRating = 8.0)).single()
@@ -658,6 +666,25 @@ class SmartListQueryEngineTest {
             assertEquals(10.5, own.userRating ?: 0.0, 0.0)
             assertEquals(emptyList<Long>(), rows(base.copy(minMyRating = 10.5)).map { it.mediaId })
         }
+
+    @Test
+    fun seasons_read_only_manual_seasons_of_library_shows() = runBlocking {
+        list(id = 9)
+        personal(id = 5, type = "tv", watched = false)
+        fun season(key: String, title: String) = db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `custom_list_items` (`listId`, `itemKey`, `itemType`, `position`, " +
+                "`title`, `imageKind`, `addedAt`, `isLiked`, `reviewed`) " +
+                "VALUES (9, ?, 'season', 0, ?, 'POSTER', 10, 0, 0)",
+            arrayOf<Any?>(key, title),
+        )
+        season("tv:5:s1", "Season 1")
+        season("tv:6:s1", "Outside library")
+
+        assertEquals(
+            listOf("tv:5:s1"),
+            rows(SmartListQuery.Params(scope = SmartListScope.SEASONS)).map { it.itemKey },
+        )
+    }
 
     @Test
     fun public_rating_sort_orders_works_and_episodes_by_their_public_score() = runBlocking {
@@ -700,6 +727,7 @@ class SmartListQueryEngineTest {
 
     @Test
     fun episode_imdb_range_reads_the_cached_episode_rating_range() = runBlocking {
+        personal(id = 5, type = "tv", watched = false)
         episode(show = 5, season = 1, number = 1, watched = true)
         episode(show = 5, season = 1, number = 2, watched = true)
         db.openHelper.writableDatabase.execSQL(

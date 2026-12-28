@@ -530,7 +530,7 @@ class SmartListQueryPlanTest {
     }
 
     @Test
-    fun `in library reads a presence test for works and an exists test for episodes`() {
+    fun `in library reads a presence test for works and episodes are always library-only`() {
         val works = SmartListQuery.page(
             SmartListQuery.Params(scope = SmartListScope.WORKS, inLibrary = true),
         ).sql
@@ -540,13 +540,18 @@ class SmartListQueryPlanTest {
         val present = "EXISTS (SELECT 1 FROM user_media um2 WHERE um2.mediaType = e.mediaType " +
             "AND um2.mediaId = e.showId)"
         val episodes = SmartListQuery.page(
-            SmartListQuery.Params(scope = SmartListScope.EPISODES, inLibrary = true),
+            SmartListQuery.Params(scope = SmartListScope.EPISODES),
         ).sql
         assertThat(episodes).contains(present)
-        val episodesOut = SmartListQuery.page(
-            SmartListQuery.Params(scope = SmartListScope.EPISODES, inLibrary = false),
-        ).sql
-        assertThat(episodesOut).contains("NOT ($present)")
+        listOf(true, false).forEach { inLibrary ->
+            assertThat(
+                runCatching {
+                    SmartListQuery.page(
+                        SmartListQuery.Params(scope = SmartListScope.EPISODES, inLibrary = inLibrary),
+                    )
+                }.exceptionOrNull(),
+            ).isInstanceOf(IllegalArgumentException::class.java)
+        }
     }
 
     @Test
