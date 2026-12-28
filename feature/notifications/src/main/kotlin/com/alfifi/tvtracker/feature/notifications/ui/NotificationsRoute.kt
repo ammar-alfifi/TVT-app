@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.alfifi.tvtracker.feature.notifications.ui
 
 import android.content.ActivityNotFoundException
@@ -9,13 +11,19 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -39,10 +47,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -50,11 +61,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.notification.DeliveryTime
 import com.alfifi.tvtracker.core.notifications.NotificationPermissions
+import com.alfifi.tvtracker.core.ui.component.ShimmerBox
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.component.TvSwitch
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.notifications.NotificationsMessage
 import com.alfifi.tvtracker.feature.notifications.NotificationsViewModel
 import com.alfifi.tvtracker.feature.notifications.R
+import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 /**
  * The notifications screen, in Trakt's shape: one master switch and one delivery time, and nothing
@@ -153,65 +167,170 @@ private fun NotificationsSettings(
     onSelectTime: (DeliveryTime) -> Unit,
 ) {
     val enableLabel = stringResource(R.string.notifications_enable)
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(TvSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-            ) {
-                Text(
-                    text = stringResource(R.string.notifications_enable),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                TvSwitch(
-                    checked = state.enabled,
-                    onCheckedChange = onEnableChange,
-                    // Disabled until the stored pair has arrived: writing from the pre-load
-                    // defaults used to overwrite the stored delivery time.
-                    enabled = !state.loading,
-                    modifier = Modifier.semantics {
-                        contentDescription = enableLabel
+    val loadingDescription = stringResource(CoreUiR.string.content_description_loading)
+    val listContent: @Composable () -> Unit = {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .then(
+                    if (state.loading) {
+                        Modifier.semantics { contentDescription = loadingDescription }
+                    } else {
+                        Modifier
                     },
-                )
+                ),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(TvSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+        ) {
+            if (state.loading) {
+                item(key = "notifications-switch-skeleton") { NotificationsSwitchSkeleton() }
+                item(key = "notifications-divider-skeleton") { HorizontalDivider() }
+                item(key = "notifications-time-title-skeleton") {
+                    NotificationsTitleSkeleton()
+                }
+                item(key = "notifications-time-desc-skeleton") {
+                    NotificationsDescriptionSkeleton()
+                }
+                items(count = DeliveryTime.entries.size, key = { "time-skeleton-$it" }) {
+                    DeliveryTimeSkeleton()
+                }
+            } else {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.notifications_enable),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TvSwitch(
+                            checked = state.enabled,
+                            onCheckedChange = onEnableChange,
+                            // Disabled until the stored pair has arrived: writing from the pre-load
+                            // defaults used to overwrite the stored delivery time.
+                            enabled = true,
+                            modifier = Modifier.semantics {
+                                contentDescription = enableLabel
+                            },
+                        )
+                    }
+                }
+                if (!state.permissionGranted) {
+                    item { PermissionBlock(onRequestPermission) }
+                }
+                // Reduced precision, said out loud: WorkManager still delivers, just not on the minute.
+                if (state.enabled && !state.exactAlarmsPermitted) {
+                    item { ExactAlarmBlock(onRequestExactAlarm) }
+                }
+                item { HorizontalDivider() }
+                item {
+                    Text(
+                        text = stringResource(R.string.notifications_time_title),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                item {
+                    Text(
+                        text = stringResource(R.string.notifications_time_description),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(count = DeliveryTime.entries.size) { index ->
+                    DeliveryTimeRow(
+                        time = DeliveryTime.entries[index],
+                        selected = state.deliveryTime == DeliveryTime.entries[index],
+                        enabled = state.enabled,
+                        onSelect = onSelectTime,
+                    )
+                }
             }
         }
-        if (!state.permissionGranted) {
-            item { PermissionBlock(onRequestPermission) }
+    }
+    if (state.loading) ShimmerSweepProvider { listContent() } else listContent()
+}
+
+@Composable
+private fun NotificationsSwitchSkeleton() {
+    val density = LocalDensity.current
+    val line = with(density) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+    ) {
+        ShimmerBox(
+            modifier = Modifier
+                .fillMaxWidth(0.46f)
+                .height(line)
+                .clip(MaterialTheme.shapes.small),
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        ShimmerBox(
+            modifier = Modifier
+                .width(52.dp)
+                .height(32.dp)
+                .clip(MaterialTheme.shapes.extraLarge),
+        )
+    }
+}
+
+@Composable
+private fun NotificationsTitleSkeleton() {
+    val density = LocalDensity.current
+    val line = with(density) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
+    ShimmerBox(
+        modifier = Modifier
+            .fillMaxWidth(0.34f)
+            .height(line)
+            .clip(MaterialTheme.shapes.small),
+    )
+}
+
+@Composable
+private fun NotificationsDescriptionSkeleton() {
+    val density = LocalDensity.current
+    val line = with(density) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
+    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
+        ShimmerBox(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .height(line)
+                .clip(MaterialTheme.shapes.small),
+        )
+        ShimmerBox(
+            modifier = Modifier
+                .fillMaxWidth(0.68f)
+                .height(line)
+                .clip(MaterialTheme.shapes.small),
+        )
+    }
+}
+
+@Composable
+private fun DeliveryTimeSkeleton() {
+    val density = LocalDensity.current
+    val line = with(density) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = TvSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            ShimmerBox(modifier = Modifier.size(20.dp).clip(CircleShape))
         }
-        // Reduced precision, said out loud: WorkManager still delivers, just not on the minute.
-        if (state.enabled && !state.exactAlarmsPermitted) {
-            item { ExactAlarmBlock(onRequestExactAlarm) }
-        }
-        item { HorizontalDivider() }
-        item {
-            Text(
-                text = stringResource(R.string.notifications_time_title),
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-        item {
-            Text(
-                text = stringResource(R.string.notifications_time_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        items(count = DeliveryTime.entries.size) { index ->
-            DeliveryTimeRow(
-                time = DeliveryTime.entries[index],
-                selected = state.deliveryTime == DeliveryTime.entries[index],
-                enabled = state.enabled && !state.loading,
-                onSelect = onSelectTime,
-            )
-        }
+        ShimmerBox(
+            modifier = Modifier
+                .padding(start = TvSpacing.xs)
+                .fillMaxWidth(0.42f)
+                .height(line)
+                .clip(MaterialTheme.shapes.small),
+        )
     }
 }
 

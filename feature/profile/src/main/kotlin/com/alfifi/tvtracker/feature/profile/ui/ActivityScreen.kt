@@ -28,7 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -53,6 +52,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +64,8 @@ import com.alfifi.tvtracker.core.domain.format.RatingFormat
 import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.ArtBackdrop
+import com.alfifi.tvtracker.core.ui.component.ShimmerBox
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -191,9 +193,106 @@ private fun activityRailCardHeight(): Dp {
 }
 
 @Composable
+@Suppress("LongMethod")
 private fun ActivityLoadingState() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
+    val loadingDescription = stringResource(CoreUiR.string.content_description_loading)
+    val density = LocalDensity.current
+    val titleLine = with(density) { MaterialTheme.typography.titleSmall.lineHeight.toDp() }
+    val labelLine = with(density) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
+    val bodyLine = with(density) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
+    ShimmerSweepProvider {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .semantics { contentDescription = loadingDescription },
+            contentPadding = PaddingValues(
+                start = ActivitySpacing.Screen,
+                end = ActivitySpacing.Screen,
+                bottom = ActivitySpacing.Bottom,
+            ),
+        ) {
+            item(key = "activity-filter-skeleton") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = TvSpacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                ) {
+                    repeat(ACTIVITY_FILTER_SKELETONS) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .width(ACTIVITY_FILTER_CHIP_WIDTH)
+                                .height(ACTIVITY_FILTER_CHIP_HEIGHT)
+                                .clip(MaterialTheme.shapes.extraLarge),
+                        )
+                    }
+                }
+            }
+            items(count = ACTIVITY_SKELETON_CARDS) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = TvSpacing.xs),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(REVIEW_CARD_PADDING),
+                        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+                    ) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .width(REVIEW_THUMB_WIDTH)
+                                .aspectRatio(PROFILE_CARD_ART_RATIO)
+                                .clip(RoundedCornerShape(12.dp)),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = REVIEW_DETAILS_PADDING),
+                            verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+                        ) {
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.82f)
+                                    .height(titleLine)
+                                    .clip(MaterialTheme.shapes.small),
+                            )
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.48f)
+                                    .height(labelLine)
+                                    .clip(MaterialTheme.shapes.small),
+                            )
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.34f)
+                                    .height(labelLine)
+                                    .clip(MaterialTheme.shapes.small),
+                            )
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.86f)
+                                    .height(bodyLine)
+                                    .clip(MaterialTheme.shapes.small),
+                            )
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.96f)
+                                    .height(bodyLine)
+                                    .clip(MaterialTheme.shapes.small),
+                            )
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.64f)
+                                    .height(bodyLine)
+                                    .clip(MaterialTheme.shapes.small),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -624,3 +723,7 @@ private const val REVIEW_COLLAPSED_LINES = 4
 
 /** Ceiling for an expanded review; longer text scrolls instead of stretching the row. */
 private val REVIEW_MAX_HEIGHT = 240.dp
+private const val ACTIVITY_SKELETON_CARDS = 4
+private const val ACTIVITY_FILTER_SKELETONS = 3
+private val ACTIVITY_FILTER_CHIP_WIDTH = 78.dp
+private val ACTIVITY_FILTER_CHIP_HEIGHT = 32.dp

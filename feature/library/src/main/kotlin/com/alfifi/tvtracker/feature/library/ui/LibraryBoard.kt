@@ -1285,7 +1285,7 @@ private fun folderComparator(sort: HubSort): Comparator<ListsHubNode> = when (so
 }
 
 /** Two tiles per 360dp phone; the adaptive grid grows to three or four on a tablet. */
-private val TILE_MIN_WIDTH = 156.dp
+internal val TILE_MIN_WIDTH = 156.dp
 
 /** Cover art plus the footer caption, taller than wide — the shape of a poster, not of a card. */
 private const val TILE_ASPECT = 0.72f

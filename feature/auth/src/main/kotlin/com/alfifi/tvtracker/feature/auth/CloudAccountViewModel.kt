@@ -41,7 +41,7 @@ class CloudAccountViewModel @Inject constructor(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = CloudAccountUiState(),
+        initialValue = CloudAccountUiState(loading = true),
     )
 
     init {
@@ -194,6 +194,7 @@ class CloudAccountViewModel @Inject constructor(
     }
 
     private fun CloudForm.toUiState(session: CloudSession?, lastBackupAt: Long?) = CloudAccountUiState(
+        loading = false,
         session = session,
         lastBackupAt = lastBackupAt,
         passphrase = passphrase,

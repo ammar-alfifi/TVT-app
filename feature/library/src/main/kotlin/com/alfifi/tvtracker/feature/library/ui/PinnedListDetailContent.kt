@@ -119,7 +119,7 @@ internal fun PinnedListDetailContent(
                 state.isRatedHub -> when {
                     // Only the title stream gates the hub. Its two counts are already in the state,
                     // and the heavier episode query used to turn the whole card into a spinner.
-                    state.loading -> LibraryLoadingState()
+                    state.loading -> RatedHubSkeleton(modifier = Modifier.fillMaxSize())
                     state.loadError -> LibraryErrorState(onRetry = onRetry)
                     else -> RatedHub(
                         films = state.ratedFilmCount,
@@ -135,7 +135,7 @@ internal fun PinnedListDetailContent(
                     // The episode stream's own failure, which used to be swallowed: the category
                     // then claimed «لم تقيّم حلقات» over data that exists.
                     state.loadError -> LibraryErrorState(onRetry = onRetry)
-                    state.episodesLoading -> LibraryLoadingState()
+                    state.episodesLoading -> RatedEpisodesSkeleton(modifier = Modifier.weight(1f))
                     else -> {
                         RatedCategoryControls(
                             countLabel = ratedCategoryCount(
@@ -156,7 +156,11 @@ internal fun PinnedListDetailContent(
                 }
 
                 state.loadError -> LibraryErrorState(onRetry = onRetry)
-                state.loading -> LibraryLoadingState()
+                state.loading -> if (state.viewMode == PinnedListViewMode.GRID) {
+                    LibraryGridSkeleton(modifier = Modifier.weight(1f))
+                } else {
+                    LibraryRowsSkeleton(modifier = Modifier.weight(1f))
+                }
                 state.isRated && category != null -> {
                     RatedCategoryControls(
                         countLabel = ratedCategoryCount(category, state.visible.size),
@@ -180,7 +184,11 @@ internal fun PinnedListDetailContent(
                         onSort = onSort,
                     )
                     if (state.loading) {
-                        LibraryLoadingState()
+                        if (state.viewMode == PinnedListViewMode.GRID) {
+                            LibraryGridSkeleton(modifier = Modifier.weight(1f))
+                        } else {
+                            LibraryRowsSkeleton(modifier = Modifier.weight(1f))
+                        }
                     } else {
                         PinnedListBody(
                             state = state,

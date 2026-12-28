@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,7 +45,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,6 +61,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.format.formatShortDateTime
 import com.alfifi.tvtracker.core.domain.model.CloudFailure
 import com.alfifi.tvtracker.core.domain.model.CloudSession
+import com.alfifi.tvtracker.core.ui.component.ShimmerBox
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.component.TvCard
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.core.ui.R as CoreUiR
@@ -143,38 +149,98 @@ internal fun CloudAccountScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            when {
-                state.signedIn -> SignedInCard(
-                    session = state.session,
-                    lastBackupAt = state.lastBackupAt,
-                    busy = state.busy,
-                    needsReconnect = state.needsReconnect,
-                    onConnect = onConnect,
-                    onBackup = onBackup,
-                    onRestore = onRestore,
-                    onDelete = onDelete,
-                    onLogout = onLogout,
-                )
-                state.awaitingRestore -> RestoreSessionForm(
-                    state = state,
-                    onPassphraseChange = onPassphraseChange,
-                    onSubmit = onSubmitPassphrase,
-                    onCancel = onLogout,
-                )
-                state.awaitingSetup -> SetupForm(
-                    state = state,
-                    onPassphraseChange = onPassphraseChange,
-                    onConfirmPassphraseChange = onConfirmPassphraseChange,
-                    onDisplayNameChange = onDisplayNameChange,
-                    onSubmit = onSubmitPassphrase,
-                    onCancel = onLogout,
-                )
-                else -> ConnectCard(
-                    state = state,
-                    onConnect = onConnect,
-                )
+            if (state.loading) {
+                CloudAccountSkeleton()
+            } else {
+                when {
+                    state.signedIn -> SignedInCard(
+                        session = state.session,
+                        lastBackupAt = state.lastBackupAt,
+                        busy = state.busy,
+                        needsReconnect = state.needsReconnect,
+                        onConnect = onConnect,
+                        onBackup = onBackup,
+                        onRestore = onRestore,
+                        onDelete = onDelete,
+                        onLogout = onLogout,
+                    )
+                    state.awaitingRestore -> RestoreSessionForm(
+                        state = state,
+                        onPassphraseChange = onPassphraseChange,
+                        onSubmit = onSubmitPassphrase,
+                        onCancel = onLogout,
+                    )
+                    state.awaitingSetup -> SetupForm(
+                        state = state,
+                        onPassphraseChange = onPassphraseChange,
+                        onConfirmPassphraseChange = onConfirmPassphraseChange,
+                        onDisplayNameChange = onDisplayNameChange,
+                        onSubmit = onSubmitPassphrase,
+                        onCancel = onLogout,
+                    )
+                    else -> ConnectCard(
+                        state = state,
+                        onConnect = onConnect,
+                    )
+                }
             }
             Feedback(state = state)
+        }
+    }
+}
+
+@Composable
+private fun CloudAccountSkeleton(modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val titleLine = with(density) { MaterialTheme.typography.titleSmall.lineHeight.toDp() }
+    val bodyLine = with(density) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
+    val loadingDescription = stringResource(CoreUiR.string.content_description_loading)
+    ShimmerSweepProvider {
+        TvCard(
+            modifier = modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = loadingDescription },
+        ) {
+            Column(
+                modifier = Modifier.padding(TvSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+            ) {
+                ShimmerBox(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(MaterialTheme.shapes.small),
+                )
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.48f)
+                        .height(titleLine)
+                        .clip(MaterialTheme.shapes.small),
+                )
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .height(bodyLine)
+                        .clip(MaterialTheme.shapes.small),
+                )
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(bodyLine)
+                        .clip(MaterialTheme.shapes.small),
+                )
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.84f)
+                        .height(bodyLine)
+                        .clip(MaterialTheme.shapes.small),
+                )
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(MaterialTheme.shapes.extraLarge),
+                )
+            }
         }
     }
 }

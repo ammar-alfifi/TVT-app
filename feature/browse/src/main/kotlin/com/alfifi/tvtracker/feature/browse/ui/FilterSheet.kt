@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -20,7 +21,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.BrowseFilters
@@ -43,6 +44,8 @@ import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.SortOption
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
+import com.alfifi.tvtracker.core.ui.component.ShimmerBox
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.component.genreLabel
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.browse.R
@@ -72,46 +75,48 @@ internal fun TvFilterSheet(
         sheetState = sheetState,
         modifier = modifier,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = TvSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-        ) {
-            Text(
-                text = stringResource(R.string.filter_title),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            if (loading) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        val content: @Composable () -> Unit = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = TvSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+            ) {
+                Text(
+                    text = stringResource(R.string.filter_title),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                ChipOptionsSection(
+                    titleRes = R.string.filter_genres,
+                    items = genres,
+                    selected = { genre -> draft.includedGenres.contains(genre.id) },
+                    label = { genre -> genreLabel(genre.id, genre.name) },
+                    failed = genresFailed,
+                    loading = loading,
+                    onRetry = onRetryMetadata,
+                    onToggle = { genre -> draft = draft.toggleGenre(genre.id) },
+                )
+                YearSection(
+                    year = draft.year,
+                    onYearSelect = { year -> draft = draft.copy(year = year) },
+                )
+                SortAndProvidersSections(
+                    draft = draft,
+                    onDraftChange = { draft = it },
+                    providers = providers,
+                    providersFailed = providersFailed,
+                    loading = loading,
+                    onRetryMetadata = onRetryMetadata,
+                )
+                SheetActions(
+                    onReset = { draft = draft.resetForSheet() },
+                    onApply = { onApply(draft) },
+                )
+                Spacer(modifier = Modifier.height(TvSpacing.lg))
             }
-            ChipOptionsSection(
-                titleRes = R.string.filter_genres,
-                items = genres,
-                selected = { genre -> draft.includedGenres.contains(genre.id) },
-                label = { genre -> genreLabel(genre.id, genre.name) },
-                failed = genresFailed,
-                onRetry = onRetryMetadata,
-                onToggle = { genre -> draft = draft.toggleGenre(genre.id) },
-            )
-            YearSection(
-                year = draft.year,
-                onYearSelect = { year -> draft = draft.copy(year = year) },
-            )
-            SortAndProvidersSections(
-                draft = draft,
-                onDraftChange = { draft = it },
-                providers = providers,
-                providersFailed = providersFailed,
-                onRetryMetadata = onRetryMetadata,
-            )
-            SheetActions(
-                onReset = { draft = draft.resetForSheet() },
-                onApply = { onApply(draft) },
-            )
-            Spacer(modifier = Modifier.height(TvSpacing.lg))
         }
+        if (loading) ShimmerSweepProvider { content() } else content()
     }
 }
 
@@ -126,6 +131,7 @@ private fun SortAndProvidersSections(
     onDraftChange: (BrowseFilters) -> Unit,
     providers: List<WatchProvider>,
     providersFailed: Boolean,
+    loading: Boolean,
     onRetryMetadata: () -> Unit,
 ) {
     val ranking = draft.mode.isImdbRanking()
@@ -146,6 +152,7 @@ private fun SortAndProvidersSections(
             selected = { provider -> draft.providerIds.contains(provider.id) },
             label = { provider -> provider.name },
             failed = providersFailed,
+            loading = loading,
             onRetry = onRetryMetadata,
             onToggle = { provider -> onDraftChange(draft.toggleProvider(provider.id)) },
             searchable = true,
@@ -169,6 +176,7 @@ private fun <T> ChipOptionsSection(
     onRetry: () -> Unit,
     onToggle: (T) -> Unit,
     modifier: Modifier = Modifier,
+    loading: Boolean = false,
     searchable: Boolean = false,
     searchText: (T) -> String = { "" },
 ) {
@@ -182,7 +190,9 @@ private fun <T> ChipOptionsSection(
     }
     Column(modifier = modifier.fillMaxWidth()) {
         SectionLabel(text = stringResource(titleRes))
-        if (failed) {
+        if (loading) {
+            FilterChipsSkeleton()
+        } else if (failed) {
             MetadataError(onRetry = onRetry)
         } else {
             if (searchable && items.size > PROVIDER_SEARCH_THRESHOLD) {
@@ -220,7 +230,27 @@ private fun <T> ChipOptionsSection(
     }
 }
 
+/** Chip rows while filter metadata is still in flight; the widths follow labels, not equal blocks. */
+@Composable
+private fun FilterChipsSkeleton() {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        SKELETON_CHIP_WIDTHS.forEach { width ->
+            ShimmerBox(
+                modifier = Modifier
+                    .width(width)
+                    .height(CHIP_SKELETON_HEIGHT)
+                    .clip(MaterialTheme.shapes.small),
+            )
+        }
+    }
+}
+
 private const val PROVIDER_SEARCH_THRESHOLD = 8
+private val CHIP_SKELETON_HEIGHT = 32.dp
+private val SKELETON_CHIP_WIDTHS = listOf(88.dp, 64.dp, 104.dp, 72.dp, 96.dp, 60.dp)
 
 @Composable
 private fun YearSection(

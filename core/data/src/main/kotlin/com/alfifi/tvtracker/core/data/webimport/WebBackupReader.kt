@@ -113,6 +113,7 @@ internal object WebBackupReader {
     private const val KEY_SUBSCRIPTIONS = "notification_subscriptions"
     private const val KEY_WATCHLIST_MOVIES = WebPayloadRules.KEY_WATCHLIST_MOVIES
     private const val KEY_WATCHLIST_SERIES = WebPayloadRules.KEY_WATCHLIST_SERIES
+    private const val KEY_TITLE_RATING_DATES = WebPayloadRules.KEY_TITLE_RATING_DATES
     private const val KEY_DATA_PREFIX = "data="
 
     /** Entry point: accepts a backup file body, a share link, or a bare base64 payload. */
@@ -585,6 +586,7 @@ internal object WebBackupReader {
      * prefix (`watched_episodes`, say) cannot become a phantom title.
      */
     private fun parseTitlePersonal(values: Map<String, String>): Map<String, WebTitlePersonal> {
+        val ratingDates = parseTitleRatingDates(values[KEY_TITLE_RATING_DATES])
         val out = mutableMapOf<String, WebTitlePersonal>()
         values.forEach { (key, value) ->
             val match = FLAT_PREFIXES.firstOrNull { key.startsWith(it.prefix) } ?: return@forEach
@@ -606,7 +608,23 @@ internal object WebBackupReader {
                 FlatField.WATCHED_DATE -> current.copy(watchedDate = value.takeIf { it.isNotBlank() })
             }
         }
-        return out.filterValues { it.hasSignal }
+        return out.filterValues { it.hasSignal }.mapValues { (key, personal) ->
+            // The date is meaningful only alongside a score; a stray timestamp without a rating
+            // key never invents one (nor turns a metadata-only row into a decision).
+            personal.copy(ratedAt = ratingDates[key]?.takeIf { personal.rating != null })
+        }
+    }
+
+    /** The app-owned `titleRatingDates` block: `<mediaType>:<mediaId>` → epoch millis. */
+    private fun parseTitleRatingDates(raw: String?): Map<String, Long> {
+        val root = raw?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+            ?: return emptyMap()
+        return root.mapNotNull { (key, element) ->
+            val stamp = element.longValue()?.takeIf { it > 0L } ?: return@mapNotNull null
+            val ref = parseListItemKey(key)
+            if (ref is ListItemRef.Movie || ref is ListItemRef.Series) key to stamp else null
+        }.toMap()
     }
 
     /** The web's `favorite_people` array; an entry without an id or a name is skipped. */

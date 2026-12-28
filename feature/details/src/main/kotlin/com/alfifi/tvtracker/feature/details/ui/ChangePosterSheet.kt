@@ -12,16 +12,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -43,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.ui.component.CoilAsyncPoster
+import com.alfifi.tvtracker.core.ui.component.ShimmerBox
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.R
@@ -166,6 +167,7 @@ private fun PosterActions(
 }
 
 @Composable
+@Suppress("LongMethod")
 private fun PosterChoicesSection(
     choices: List<ImageChoice>,
     loading: Boolean,
@@ -179,7 +181,26 @@ private fun PosterChoicesSection(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            loading -> CircularProgressIndicator(modifier = Modifier.size(28.dp))
+            loading -> ShimmerSweepProvider {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                ) {
+                    repeat(POSTER_CHOICE_SKELETONS) {
+                        Box(
+                            modifier = Modifier
+                                .width(CHOICE_WIDTH)
+                                .aspectRatio(POSTER_ASPECT)
+                                .clip(MaterialTheme.shapes.small),
+                        ) {
+                            ShimmerBox(modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+
             failed -> Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
@@ -253,5 +274,6 @@ private fun PosterChoice(
 
 private val PREVIEW_WIDTH = 132.dp
 private val CHOICE_WIDTH = 82.dp
+private const val POSTER_CHOICE_SKELETONS = 4
 private const val POSTER_ASPECT = 2f / 3f
 private const val IMAGE_MIME = "image/*"

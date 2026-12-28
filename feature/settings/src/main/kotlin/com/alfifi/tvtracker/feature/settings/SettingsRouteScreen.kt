@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -134,6 +135,7 @@ class SettingsActions(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@Suppress("LongMethod")
 internal fun SettingsScreen(
     state: SettingsUiState,
     actions: SettingsActions,
@@ -165,34 +167,55 @@ internal fun SettingsScreen(
             )
         },
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(TvSpacing.md),
-        ) {
-            item(key = "appearance") { AppearanceSection(actions = actions) }
-            item(key = "language") { LanguageSection(preferences = state.preferences, actions = actions) }
-            item(key = "watching") { WatchingSection(preferences = state.preferences, actions = actions) }
-            item(key = "more") {
-                SettingsCard(title = stringResource(R.string.settings_more)) {
-                    NavigationRow(
-                        title = stringResource(R.string.settings_notifications),
-                        subtitle = stringResource(R.string.settings_notifications_hint),
-                        onClick = actions.onOpenNotifications,
-                    )
-                    NavigationRow(
-                        title = stringResource(R.string.settings_tour_title),
-                        subtitle = stringResource(R.string.settings_tour_hint),
-                        onClick = actions.onOpenTour,
-                    )
+        val listContent: @Composable () -> Unit = {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.md),
+            ) {
+                item(key = "appearance") { AppearanceSection(actions = actions) }
+                item(key = "language") {
+                    if (state.loading) {
+                        LanguageSectionSkeleton()
+                    } else {
+                        LanguageSection(preferences = state.preferences, actions = actions)
+                    }
                 }
+                item(key = "watching") {
+                    if (state.loading) {
+                        WatchingSectionSkeleton()
+                    } else {
+                        WatchingSection(preferences = state.preferences, actions = actions)
+                    }
+                }
+                item(key = "more") {
+                    SettingsCard(title = stringResource(R.string.settings_more)) {
+                        NavigationRow(
+                            title = stringResource(R.string.settings_notifications),
+                            subtitle = stringResource(R.string.settings_notifications_hint),
+                            onClick = actions.onOpenNotifications,
+                        )
+                        NavigationRow(
+                            title = stringResource(R.string.settings_tour_title),
+                            subtitle = stringResource(R.string.settings_tour_hint),
+                            onClick = actions.onOpenTour,
+                        )
+                    }
+                }
+                item(key = "cloud") {
+                    if (state.loading) {
+                        CloudSectionSkeleton()
+                    } else {
+                        CloudSection(state = state, actions = actions)
+                    }
+                }
+                item(key = "data") { DataSection(actions = actions, busy = state.busy) }
+                item(key = "about") { AboutSection(version = state.appVersion) }
             }
-            item(key = "cloud") { CloudSection(state = state, actions = actions) }
-            item(key = "data") { DataSection(actions = actions, busy = state.busy) }
-            item(key = "about") { AboutSection(version = state.appVersion) }
         }
+        if (state.loading) ShimmerSweepProvider { listContent() } else listContent()
     }
 }
 

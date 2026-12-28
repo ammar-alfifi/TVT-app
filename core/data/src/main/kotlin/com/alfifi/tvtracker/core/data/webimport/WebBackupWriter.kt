@@ -57,6 +57,8 @@ internal data class WebTitleRow(
     val isWatched: Boolean,
     val watchedAt: Long?,
     val isInWatchlist: Boolean = false,
+    /** When the score was first set — app-owned, never a web flat key. */
+    val ratedAt: Long? = null,
 )
 
 internal data class WebFavoritePersonRow(
@@ -93,6 +95,7 @@ internal data class WebSubscriptionRow(
  *   back; a picture picked inside the app has no web value to restore, and inventing one would
  *   corrupt the web's storage.
  */
+@Suppress("TooManyFunctions") // one writer per web key; each is a single shape mapping.
 internal object WebBackupWriter {
 
     /** The declared default of the app's single rating scale (stored internally as 10). */
@@ -138,6 +141,7 @@ internal object WebBackupWriter {
             put(WebPayloadRules.KEY_INDEX_SCALE, ratingScale.toString())
             lists.forEach { list -> writeListEntries(list, listIds.getValue(list.id), items, this) }
             titles.forEach { title -> writeTitle(title, this) }
+            writeTitleRatingDates(titles, this)
             writeTitlePosters(titlePosters, this)
             if (includeWatchlist) {
                 writeWatchlist(titles, this)
@@ -232,6 +236,17 @@ internal object WebBackupWriter {
             WebDates.formatDay(title.watchedAt)?.let { day ->
                 target[if (series) "watched_date_tv_${title.mediaId}" else "watch_date_${title.mediaId}"] = day
             }
+        }
+    }
+
+    /** The app-owned rating-date block for the titles that carry a real score date. */
+    private fun writeTitleRatingDates(titles: List<WebTitleRow>, target: MutableMap<String, String>) {
+        val ratingDates = titles.mapNotNull { title ->
+            title.ratedAt?.takeIf { it > 0L && (title.userRating ?: 0.0) > 0.0 }
+                ?.let { stamp -> "${title.mediaType}:${title.mediaId}" to stamp }
+        }.toMap()
+        if (ratingDates.isNotEmpty()) {
+            target[WebPayloadRules.KEY_TITLE_RATING_DATES] = WebWire.titleRatingDatesJson(ratingDates)
         }
     }
 

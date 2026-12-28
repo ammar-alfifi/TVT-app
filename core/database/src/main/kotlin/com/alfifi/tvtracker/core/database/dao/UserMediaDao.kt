@@ -60,6 +60,7 @@ data class PersonalTitleRow(
     val isWatched: Boolean,
     val watchedAt: Long?,
     val isInWatchlist: Boolean,
+    val ratedAt: Long? = null,
 )
 
 /** One row of the profile card's counters, so they are always read from the same instant. */
@@ -134,7 +135,8 @@ interface UserMediaDao {
      */
     @Query(
         """
-        SELECT mediaId, mediaType, userRating, isLiked, review, isWatched, watchedAt, isInWatchlist
+        SELECT mediaId, mediaType, userRating, isLiked, review, isWatched, watchedAt, isInWatchlist,
+               ratedAt
         FROM user_media
         WHERE isWatched = 1 OR isInWatchlist = 1 OR isLiked = 1
            OR userRating IS NOT NULL OR TRIM(COALESCE(review, '')) <> ''

@@ -189,7 +189,7 @@ private fun CharacterPickerStep(
             onBack = onBack,
         )
         when {
-            state.loading -> LoadingBox()
+            state.loading -> PickerListSkeleton()
             state.error -> ErrorRow(onRetry = onRetry)
             state.characters.isEmpty() -> HintText(
                 title = stringResource(R.string.library_characters_empty_cast),

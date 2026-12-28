@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -362,6 +363,66 @@ private fun WideRowShimmer() {
                 .size(width = 84.dp, height = 14.dp)
                 .clip(MaterialTheme.shapes.medium),
         )
+    }
+}
+
+/** The loading twin of [TvWideMediaRow]: poster and info lines at the row's settled height. */
+@Composable
+fun TvWideMediaRowSkeleton(modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val titleLine = with(density) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
+    val smallLine = with(density) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(TvWideMediaRowHeight),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(ROW_POSTER_WIDTH + POSTER_MARGIN)
+                .height(TvWideMediaRowHeight)
+                .padding(POSTER_MARGIN)
+                .clip(MaterialTheme.shapes.medium),
+        ) {
+            ShimmerBox(modifier = Modifier.fillMaxSize())
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(
+                    start = TvSpacing.sm,
+                    end = TvSpacing.xxs,
+                    top = TvSpacing.xxs,
+                    bottom = TvSpacing.xs,
+                ),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+        ) {
+            ShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.78f)
+                    .height(titleLine)
+                    .clip(MaterialTheme.shapes.small),
+            )
+            ShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.55f)
+                    .height(smallLine)
+                    .clip(MaterialTheme.shapes.small),
+            )
+            ShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.42f)
+                    .height(smallLine)
+                    .clip(MaterialTheme.shapes.small),
+            )
+            ShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth(0.30f)
+                    .height(smallLine)
+                    .clip(MaterialTheme.shapes.small),
+            )
+        }
     }
 }
 

@@ -278,6 +278,7 @@ fun SeasonSection(
             SeasonTab.Episodes -> SeasonEpisodesTab(
                 selectedSeason = selectedSeason,
                 seasons = seasons,
+                loading = loading,
                 onSelectSeason = selectSeason,
                 onJumpToEpisode = { episode ->
                     tab = SeasonTab.Episodes
@@ -387,6 +388,7 @@ private fun SpoilerRevealSeasonButton(onReveal: () -> Unit) {
 private fun SeasonEpisodesTab(
     selectedSeason: Int?,
     seasons: List<SeasonSummary>,
+    loading: Boolean,
     onSelectSeason: (Int) -> Unit,
     onJumpToEpisode: (Int) -> Unit,
     episodes: List<EpisodeItem>,
@@ -421,6 +423,10 @@ private fun SeasonEpisodesTab(
     }
     if (spoilerVisualProtection) {
         SpoilerRevealSeasonButton(onReveal = { selectedSeason?.let(onRevealSeason) })
+    }
+    if (loading && episodes.isEmpty()) {
+        EpisodeRowsSkeleton(modifier = Modifier.padding(top = TvSpacing.xs))
+        return
     }
     SeasonEpisodeList(
         seasons = seasons,
@@ -1437,7 +1443,7 @@ private const val SEPARATOR = " · "
 /** A hairline between episode rows: the rows own no other separator. */
 private const val DIVIDER_ALPHA = 0.6f
 
-private val STILL_WIDTH = 104.dp
+internal val STILL_WIDTH = 104.dp
 
 /** Rows composed per window in a long season (Card 6 fallback window). */
 private const val EPISODE_WINDOW_SIZE = 80

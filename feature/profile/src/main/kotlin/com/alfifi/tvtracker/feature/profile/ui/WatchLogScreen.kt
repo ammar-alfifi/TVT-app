@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -29,7 +31,6 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,7 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,8 +69,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
+import com.alfifi.tvtracker.core.ui.component.ShimmerBox
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.component.TvWatchDateDialog
 import com.alfifi.tvtracker.core.ui.component.WideImageWithFallback
+import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.R
 import com.alfifi.tvtracker.feature.profile.WatchLogFilter
 import com.alfifi.tvtracker.feature.profile.WatchLogUiState
@@ -77,6 +84,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 /** Public entry point of the watch log: the account tab's full history screen. */
 @Composable
@@ -233,9 +241,95 @@ internal fun WatchLogScreen(
 }
 
 @Composable
+@Suppress("LongMethod")
 private fun LogLoadingState() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
+    val loadingDescription = stringResource(CoreUiR.string.content_description_loading)
+    val density = LocalDensity.current
+    val titleLine = with(density) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
+    val bodyLine = with(density) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
+    val dayLine = with(density) { MaterialTheme.typography.titleSmall.lineHeight.toDp() }
+    ShimmerSweepProvider {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .semantics { contentDescription = loadingDescription },
+            contentPadding = PaddingValues(
+                start = LogSpacing.Screen,
+                end = LogSpacing.Screen,
+                bottom = LogSpacing.Bottom,
+            ),
+        ) {
+            item(key = "log-filter-skeleton") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = LogSpacing.Item),
+                    horizontalArrangement = Arrangement.spacedBy(LogSpacing.Item),
+                ) {
+                    repeat(WATCH_LOG_FILTER_SKELETONS) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .width(WATCH_LOG_FILTER_WIDTH)
+                                .height(WATCH_LOG_FILTER_HEIGHT)
+                                .clip(MaterialTheme.shapes.extraLarge),
+                        )
+                    }
+                }
+            }
+            item(key = "log-day-skeleton") {
+                ShimmerBox(
+                    modifier = Modifier
+                        .padding(top = LogSpacing.Section, bottom = LogSpacing.Item)
+                        .width(WATCH_LOG_DAY_WIDTH)
+                        .height(dayLine)
+                        .clip(MaterialTheme.shapes.small),
+                )
+            }
+            items(count = WATCH_LOG_SKELETON_ROWS) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = LogSpacing.Item),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .width(THUMB_WIDTH)
+                                .aspectRatio(THUMB_ART_RATIO)
+                                .clip(MaterialTheme.shapes.medium),
+                        )
+                        Spacer(modifier = Modifier.width(LogSpacing.Section))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+                        ) {
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.80f)
+                                    .height(titleLine)
+                                    .clip(MaterialTheme.shapes.small),
+                            )
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.54f)
+                                    .height(bodyLine)
+                                    .clip(MaterialTheme.shapes.small),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier.size(48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ShimmerBox(modifier = Modifier.size(20.dp).clip(CircleShape))
+                        }
+                    }
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -651,3 +745,8 @@ private object LogSpacing {
 
 private val THUMB_WIDTH = 96.dp
 private const val THUMB_ART_RATIO = 16f / 9f
+private const val WATCH_LOG_SKELETON_ROWS = 6
+private const val WATCH_LOG_FILTER_SKELETONS = 3
+private val WATCH_LOG_FILTER_WIDTH = 78.dp
+private val WATCH_LOG_FILTER_HEIGHT = 32.dp
+private val WATCH_LOG_DAY_WIDTH = 96.dp

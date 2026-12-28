@@ -193,7 +193,7 @@ private fun SeasonPickerStep(
             onBack = onBack,
         )
         when {
-            state.loading -> LoadingBox()
+            state.loading -> PickerListSkeleton()
             state.error -> ErrorRow(onRetry = onRetry)
             state.seasons.isEmpty() -> HintText(
                 title = stringResource(R.string.library_episodes_no_seasons),
@@ -230,7 +230,7 @@ private fun EpisodePickerStep(
             onBack = onBack,
         )
         when {
-            state.loading -> LoadingBox()
+            state.loading -> PickerListSkeleton()
             state.error -> ErrorRow(onRetry = onRetry)
             state.episodes.isEmpty() -> HintText(
                 title = stringResource(R.string.library_episodes_no_episodes),

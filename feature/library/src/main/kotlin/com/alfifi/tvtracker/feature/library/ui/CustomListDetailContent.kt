@@ -421,10 +421,10 @@ private fun ListScreenBody(
                 actionLabel = stringResource(R.string.library_hub_back),
                 onAction = onBack,
             )
-            state.loading -> DelayedLoading(label = stringResource(R.string.library_editor_loading))
+            state.loading -> DelayedLoading()
             // The list is known but its rows are not: painting «فارغة» here flashed an empty state
             // over a full list for a frame.
-            !state.itemsLoaded -> DelayedLoading(label = stringResource(R.string.library_editor_loading))
+            !state.itemsLoaded -> DelayedLoading()
             else -> ListContent(
                 state = state,
                 modes = modes,
@@ -1452,13 +1452,13 @@ private fun SearchField(
  * read as the app being slow. It appears only when the read really is slow.
  */
 @Composable
-private fun DelayedLoading(label: String, modifier: Modifier = Modifier) {
+private fun DelayedLoading(modifier: Modifier = Modifier) {
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(LOADER_DELAY_MS)
         visible = true
     }
-    if (visible) LibraryLoadingState(label = label, modifier = modifier)
+    if (visible) LibraryRowsSkeleton(modifier = modifier)
 }
 
 /**

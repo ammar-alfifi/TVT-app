@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.ui.component.ShimmerBox
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.profile.R
 
@@ -137,13 +138,21 @@ internal fun StatsChip(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = count?.toString() ?: PLACEHOLDER_VALUE,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-            )
+            if (count != null) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            } else {
+                ShimmerBox(
+                    modifier = Modifier
+                        .size(width = 22.dp, height = 16.dp)
+                        .clip(MaterialTheme.shapes.extraSmall),
+                )
+            }
         }
     }
 }
@@ -194,6 +203,3 @@ internal fun PagerDots(
 
 /** Above this system font scale the chips drop decorative icons to protect the count. */
 private const val COMPACT_FONT_SCALE = 1.1f
-
-/** Drawn while the month's aggregate is still computing — an em dash, never a false zero. */
-private const val PLACEHOLDER_VALUE = "—"

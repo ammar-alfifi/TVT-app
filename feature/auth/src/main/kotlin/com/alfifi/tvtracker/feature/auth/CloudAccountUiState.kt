@@ -23,6 +23,8 @@ sealed interface CloudNotice {
 }
 
 data class CloudAccountUiState(
+    /** True until the stored session and last-backup time have emitted. */
+    val loading: Boolean = false,
     val session: CloudSession? = null,
     val lastBackupAt: Long? = null,
     val passphrase: String = "",

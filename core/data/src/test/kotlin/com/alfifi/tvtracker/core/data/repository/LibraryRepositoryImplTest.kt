@@ -947,6 +947,7 @@ internal class StubUserMediaDao : UserMediaDao {
                 isWatched = it.isWatched,
                 watchedAt = it.watchedAt,
                 isInWatchlist = it.isInWatchlist,
+                ratedAt = it.ratedAt,
             )
         }
     override fun observeWatchlist(mediaType: String): Flow<List<UserMediaEntity>> =

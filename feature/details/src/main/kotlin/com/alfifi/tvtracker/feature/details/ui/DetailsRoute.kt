@@ -2,11 +2,9 @@ package com.alfifi.tvtracker.feature.details.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,7 +41,6 @@ import com.alfifi.tvtracker.core.domain.model.EpisodeItem
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.RatingFeedbackSheet
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
-import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.DetailsViewModel
 import com.alfifi.tvtracker.feature.details.R
@@ -426,8 +423,9 @@ private fun DetailsBody(
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         when {
-            state.details == null && state.loading -> DetailsLoading(
-                modifier = Modifier.align(Alignment.Center),
+            state.details == null && state.loading -> DetailsLoadingSkeleton(
+                mediaType = state.mediaType,
+                modifier = Modifier.fillMaxSize(),
             )
 
             state.details == null -> TvErrorSection(
@@ -532,11 +530,6 @@ private fun DetailsTopBar(
         ),
         modifier = modifier,
     )
-}
-
-@Composable
-private fun DetailsLoading(modifier: Modifier = Modifier) {
-    CircularProgressIndicator(modifier = modifier.padding(TvSpacing.lg))
 }
 
 private const val COLLAPSE_THRESHOLD = 0.5f

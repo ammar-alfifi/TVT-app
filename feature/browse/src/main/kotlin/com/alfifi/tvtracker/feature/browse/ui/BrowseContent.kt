@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -42,8 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -55,17 +52,17 @@ import com.alfifi.tvtracker.core.domain.model.BrowseMode
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SortOption
-import com.alfifi.tvtracker.core.ui.component.ShimmerBox
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.core.ui.component.TvKindSwitch
 import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCard
+import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCardSkeleton
 import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.browse.BrowseTab
 import com.alfifi.tvtracker.feature.browse.BrowseUiState
 import com.alfifi.tvtracker.feature.browse.R
-import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -338,7 +335,6 @@ private fun BrowsePosterGrid(
     onMediaLongClick: (MediaSummary) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val loadingDescription = stringResource(CoreUiR.string.content_description_loading)
     BoxWithAdaptiveColumns(modifier = modifier) { columns ->
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
@@ -363,17 +359,8 @@ private fun BrowsePosterGrid(
                 }
             }
             if (pagingItems.loadState.append is LoadState.Loading) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(TvSpacing.md),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.semantics { contentDescription = loadingDescription }
-                        )
-                    }
+                items(count = APPEND_SKELETON_COUNT, key = { "append-skeleton-$it" }) {
+                    TvMediaPosterCardSkeleton()
                 }
             }
             if (pagingItems.loadState.append is LoadState.Error) {
@@ -407,23 +394,18 @@ private fun AppendErrorFooter(onRetry: () -> Unit, modifier: Modifier = Modifier
 /** Poster-shaped skeletons shown on the very first load, so the grid never pops in abruptly. */
 @Composable
 private fun BrowseSkeletonGrid(modifier: Modifier = Modifier) {
-    BoxWithAdaptiveColumns(modifier = modifier) { columns ->
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
-            contentPadding = PaddingValues(horizontal = TvSpacing.sm, vertical = TvSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-            userScrollEnabled = false,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(count = SKELETON_CARD_COUNT) { _ ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(POSTER_ASPECT_RATIO)
-                        .clip(MaterialTheme.shapes.medium),
-                ) {
-                    ShimmerBox(modifier = Modifier.fillMaxSize())
+    ShimmerSweepProvider {
+        BoxWithAdaptiveColumns(modifier = modifier) { columns ->
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                contentPadding = PaddingValues(horizontal = TvSpacing.sm, vertical = TvSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                userScrollEnabled = false,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(count = SKELETON_CARD_COUNT) {
+                    TvMediaPosterCardSkeleton()
                 }
             }
         }
@@ -464,3 +446,4 @@ private const val COLUMNS_MEDIUM = 5
 private const val COLUMNS_EXPANDED = 7
 private const val POSTER_ASPECT_RATIO = 2f / 3f
 private const val SKELETON_CARD_COUNT = 12
+private const val APPEND_SKELETON_COUNT = 3

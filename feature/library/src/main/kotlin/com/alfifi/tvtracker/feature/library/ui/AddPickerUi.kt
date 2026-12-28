@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -184,18 +183,6 @@ internal fun SearchFailedRow(title: String, description: String, onRetry: () -> 
             onClick = onRetry,
             modifier = Modifier.heightIn(min = MinTouchTarget),
         ) { Text(text = stringResource(R.string.library_retry)) }
-    }
-}
-
-@Composable
-internal fun LoadingBox() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(TvSpacing.sm * 2),
-        contentAlignment = Alignment.Center,
-    ) {
-        CircularProgressIndicator()
     }
 }
 

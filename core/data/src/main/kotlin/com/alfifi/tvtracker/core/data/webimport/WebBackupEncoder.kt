@@ -43,7 +43,7 @@ internal object WebBackupEncoder {
             generated[WebPayloadRules.KEY_PERSONAL_PREFIX + itemKey] = personalJson(record)
         }
         generated.putAll(backup.images)
-        backup.titlePersonal.forEach { (itemKey, title) -> writeFlatTitle(itemKey, title, generated) }
+        writeTitlePersonal(backup, generated)
         if (backup.favoritePeople.isNotEmpty()) {
             generated[WebPayloadRules.KEY_FAVORITE_PEOPLE] = WebWire.favoritePeopleJson(
                 backup.favoritePeople.map { person ->
@@ -111,6 +111,18 @@ internal object WebBackupEncoder {
             }
         }
         return JsonArray(tabs).toString()
+    }
+
+    /** The flat title keys plus the app-owned rating-date block for the same titles. */
+    private fun writeTitlePersonal(backup: WebBackup, target: MutableMap<String, String>) {
+        backup.titlePersonal.forEach { (itemKey, title) -> writeFlatTitle(itemKey, title, target) }
+        val ratingDates = backup.titlePersonal.mapNotNull { (itemKey, title) ->
+            title.ratedAt?.takeIf { it > 0L && (title.rating ?: 0.0) > 0.0 }
+                ?.let { stamp -> itemKey to stamp }
+        }.toMap()
+        if (ratingDates.isNotEmpty()) {
+            target[WebPayloadRules.KEY_TITLE_RATING_DATES] = WebWire.titleRatingDatesJson(ratingDates)
+        }
     }
 
     private fun personalJson(record: WebPersonalRecord): String = WebWire.personalJson(

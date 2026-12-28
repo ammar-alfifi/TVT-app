@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.core.ui.component
 
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,10 +46,19 @@ fun TvRemoteImage(
     // Keyed on the url: a recycled LazyList slot already says "settled" for the previous poster, so
     // the new image drew nothing instead of its shimmer until Coil answered.
     var settled by remember(url) { mutableStateOf(false) }
-    val request = remember(context, url) {
+    // Reduced motion: the crossfade is a transition, so it is switched off with the system
+    // animator scale rather than animating a grid of posters the user asked to keep still.
+    val crossfadeEnabled = remember(context) {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) != 0f
+    }
+    val request = remember(context, url, crossfadeEnabled) {
         ImageRequest.Builder(context)
             .data(url)
-            .crossfade(true)
+            .crossfade(crossfadeEnabled)
             .build()
     }
     Box(modifier = modifier) {

@@ -12,10 +12,16 @@ import com.alfifi.tvtracker.core.domain.model.UserProfile
  */
 data class ProfileUiState(
     val profile: UserProfile = UserProfile(),
+    /** True once the local profile row has emitted, so the guest fallback never flashes. */
+    val profileLoaded: Boolean = false,
     val stats: ProfileStats = ProfileStats(),
+    /** True once the library counters have emitted, so all-time zeroes never flash. */
+    val statsLoaded: Boolean = false,
     val dashboard: ProfileDashboard = ProfileDashboard(),
     /** True once the dashboard flow has emitted — keeps "no taste yet" from flashing on cold start. */
     val dashboardLoaded: Boolean = false,
+    /** True once the account session has emitted, so «غير مرتبط» never flashes while loading. */
+    val cloudLoaded: Boolean = false,
     /** True when a configured Google Drive account is connected. */
     val cloudLinked: Boolean = false,
     /** Local-only account label (Google email/label) for the linked indicator, never shared. */

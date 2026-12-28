@@ -120,6 +120,8 @@ import com.alfifi.tvtracker.core.domain.model.AnimeClassification
 import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.MediaDetails
 import com.alfifi.tvtracker.core.domain.model.regularEpisodeTotal
+import com.alfifi.tvtracker.core.ui.component.ShimmerBox
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.component.TvSwitch
@@ -810,6 +812,7 @@ private fun ShareArtworkSection(
 
 /** The alternatives row in its loading, failed, empty and ready states. */
 @Composable
+@Suppress("LongMethod")
 private fun ShareArtworkChoices(
     choices: List<ImageChoice>,
     loading: Boolean,
@@ -827,7 +830,26 @@ private fun ShareArtworkChoices(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            loading -> CircularProgressIndicator(modifier = Modifier.size(28.dp))
+            loading -> ShimmerSweepProvider {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                ) {
+                    repeat(ARTWORK_CHOICE_SKELETONS) {
+                        Box(
+                            modifier = Modifier
+                                .width(thumbWidth)
+                                .aspectRatio(thumbAspect)
+                                .clip(MaterialTheme.shapes.small),
+                        ) {
+                            ShimmerBox(modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+
             failed -> Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
@@ -2080,6 +2102,7 @@ private const val BACKDROP_REQUEST_HEIGHT_PX = 720
 private val FALLBACK_CHART_HEIGHT = 1000.dp
 private val FALLBACK_TITLE_HEIGHT = 480.dp
 private const val CAST_LIMIT = 3
+private const val ARTWORK_CHOICE_SKELETONS = 4
 private const val PROGRESS_TRACK_ALPHA = 0.18f
 private val TITLE_CARD_PADDING = 20.dp
 private val TITLE_COLUMN_GAP = 24.dp

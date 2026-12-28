@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -65,10 +66,12 @@ import com.alfifi.tvtracker.core.ui.R as CoreUiR
  * another card, which is what keeps the page from turning into a dashboard of equal-weight boxes.
  */
 @Composable
+@Suppress("LongMethod")
 internal fun ProfileSection(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    subtitleLoading: Boolean = false,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -95,7 +98,17 @@ internal fun ProfileSection(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
-                if (subtitle != null) {
+                if (subtitleLoading) {
+                    val lineHeight = with(LocalDensity.current) {
+                        MaterialTheme.typography.bodySmall.lineHeight.toDp()
+                    }
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.52f)
+                            .height(lineHeight)
+                            .clip(MaterialTheme.shapes.small),
+                    )
+                } else if (subtitle != null) {
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,

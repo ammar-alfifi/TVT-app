@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +49,7 @@ private const val HERO_HEIGHT_FRACTION = 0.34f
  * and nothing moves when the image and the title arrive.
  */
 @Composable
-internal fun ExploreHeroSkeleton(sweep: Float, modifier: Modifier = Modifier) {
+internal fun ExploreHeroSkeleton(sweep: State<Float>, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()

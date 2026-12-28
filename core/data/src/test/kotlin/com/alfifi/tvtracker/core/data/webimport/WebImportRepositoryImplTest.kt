@@ -483,10 +483,44 @@ class WebImportRepositoryImplTest {
         assertThat(merged.userRating).isEqualTo(7.0)
         assertThat(merged.isWatched).isTrue()
         assertThat(merged.watchedAt).isEqualTo(1_234L)
+        // A payload without the app-owned block keeps the local rating date.
+        assertThat(merged.ratedAt).isEqualTo(999L)
         assertThat(merged.posterPath).isEqualTo("/p.jpg")
         assertThat(merged.createdAt).isEqualTo(5L)
         // The payload's like is OR-merged into the row.
         assertThat(merged.isLiked).isTrue()
+    }
+
+    @Test
+    fun `the app-owned title rating date block restores the score date`() = runTest {
+        val payload = buildJsonObject {
+            put("personalRatingScale", "10")
+            put("rating_tv_1396", "8")
+            put("titleRatingDates", """{"tv:1396":1700000001000}""")
+        }.toString()
+
+        repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        val row = userMediaDao.rows.value.single { it.mediaId == 1396L && it.mediaType == "tv" }
+        assertThat(row.userRating).isEqualTo(8.0)
+        assertThat(row.ratedAt).isEqualTo(1_700_000_001_000L)
+    }
+
+    @Test
+    fun `a malformed title rating date block leaves the rating undated`() = runTest {
+        val payload = buildJsonObject {
+            put("personalRatingScale", "10")
+            put("rating_603", "8")
+            put("titleRatingDates", "not-json")
+        }.toString()
+
+        repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        val row = userMediaDao.rows.value.single { it.mediaId == 603L && it.mediaType == "movie" }
+        assertThat(row.userRating).isEqualTo(8.0)
+        assertThat(row.ratedAt).isNull()
     }
 
     @Test

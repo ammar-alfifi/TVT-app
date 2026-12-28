@@ -8,6 +8,10 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import com.alfifi.tvtracker.BuildConfig
 import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
@@ -31,10 +35,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.io.File
 import javax.inject.Inject
 
 @HiltAndroidApp
-class WatchTrackerApplication : Application(), Configuration.Provider {
+class WatchTrackerApplication : Application(), Configuration.Provider, ImageLoaderFactory {
 
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
@@ -74,6 +79,29 @@ class WatchTrackerApplication : Application(), Configuration.Provider {
             .setWorkerFactory(workerFactory)
             .build()
 
+    /**
+     * One app-wide image cache: a quarter of the available memory and a bounded 128 MB disk
+     * cache, so posters stay available across restarts and scrolling does not re-download them.
+     * Cache headers are ignored on purpose: TMDB artwork URLs are content-addressed paths, and a
+     * short CDN header must not evict art the app already holds. RGB565 stays off so quality is
+     * not traded for size.
+     */
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .memoryCache {
+            MemoryCache.Builder(this)
+                .maxSizePercent(IMAGE_MEMORY_CACHE_FRACTION)
+                .build()
+        }
+        .diskCache {
+            DiskCache.Builder()
+                .directory(File(cacheDir, IMAGE_CACHE_DIR))
+                .maxSizeBytes(IMAGE_DISK_CACHE_BYTES)
+                .build()
+        }
+        .respectCacheHeaders(false)
+        .allowRgb565(false)
+        .build()
+
     @Suppress("TooGenericExceptionCaught") // any failure must still open the startup gate.
     override fun onCreate() {
         if (BuildConfig.DEBUG) {
@@ -100,8 +128,9 @@ class WatchTrackerApplication : Application(), Configuration.Provider {
         // The deadline is the floor under that gate: a read that never returns must not leave the
         // app on a blank screen, so the UI opens with the defaults instead.
         applicationScope.launch {
+            var applied: com.alfifi.tvtracker.core.common.preference.AppPreferences? = null
             try {
-                val applied = withStartupTimeout { applyStoredPreferences() }
+                applied = withStartupTimeout { applyStoredPreferences() }
                 if (applied == null) {
                     Timber.w("تجاوزت قراءة التفضيلات المهلة؛ فُتحت الواجهة بالإعدادات الافتراضية")
                 }
@@ -110,7 +139,7 @@ class WatchTrackerApplication : Application(), Configuration.Provider {
             } catch (error: Exception) {
                 Timber.w(error, "تعذّر تطبيق التفضيلات المخزَّنة")
             } finally {
-                appStartup.markReady()
+                appStartup.markReady(applied)
             }
         }
         // Everything below is deferred off the main thread: the first frame must not wait for
@@ -178,11 +207,13 @@ class WatchTrackerApplication : Application(), Configuration.Provider {
      * stream is still warming up, and a request that went out with the previous language would be
      * cached under the new language's key.
      */
-    private suspend fun applyStoredPreferences() {
+    private suspend fun applyStoredPreferences(): AppPreferences {
         val stored = appPreferences.preferences.first()
         TmdbLanguage.update(stored.titleLanguage, stored.posterLanguage)
-        if (stored.languageTag == AppPreferences.SYSTEM_LANGUAGE) return
-        applyAppCompatLocale(stored.languageTag)
+        if (stored.languageTag != AppPreferences.SYSTEM_LANGUAGE) {
+            applyAppCompatLocale(stored.languageTag)
+        }
+        return stored
     }
 
     // AppCompat's locale holder is main-thread state (and a change may recreate the activity,
@@ -300,6 +331,9 @@ class WatchTrackerApplication : Application(), Configuration.Provider {
  * pinned by a unit test; a build-variant constant on its own is not observable from a JVM test.
  */
 private const val FOLLOWER_RESTART_DELAY_MILLIS = 5_000L
+private const val IMAGE_MEMORY_CACHE_FRACTION = 0.25
+private const val IMAGE_DISK_CACHE_BYTES = 128L * 1024 * 1024
+private const val IMAGE_CACHE_DIR = "image_cache"
 
 internal fun plantLogging(debug: Boolean) {
     if (debug) Timber.plant(Timber.DebugTree())

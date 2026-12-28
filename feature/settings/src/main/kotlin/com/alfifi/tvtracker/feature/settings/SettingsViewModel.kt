@@ -61,6 +61,7 @@ class SettingsViewModel @Inject constructor(
         local,
     ) { appPreferences, session, lastBackupAt, state ->
         SettingsUiState(
+            loading = false,
             preferences = appPreferences,
             session = session,
             lastBackupAt = lastBackupAt,
@@ -71,7 +72,7 @@ class SettingsViewModel @Inject constructor(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = SettingsUiState(appVersion = local.value.appVersion),
+        initialValue = SettingsUiState(loading = true, appVersion = local.value.appVersion),
     )
 
     fun setTitleLanguage(tag: String) = launch {

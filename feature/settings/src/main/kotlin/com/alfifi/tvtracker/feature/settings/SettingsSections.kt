@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.alfifi.tvtracker.feature.settings
 
 import androidx.compose.foundation.clickable
@@ -5,7 +7,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -22,12 +27,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.alfifi.tvtracker.core.domain.format.formatShortDateTime
+import com.alfifi.tvtracker.core.ui.component.ShimmerBox
 import com.alfifi.tvtracker.core.ui.component.TvCard
 import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
 import com.alfifi.tvtracker.core.ui.component.TvSwitch
@@ -328,6 +336,117 @@ internal fun NavigationRow(
             }
         }
         Icon(imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+    }
+}
+
+/** Skeletons for the preference-backed cards while the stored pair has not arrived yet. */
+@Composable
+internal fun LanguageSectionSkeleton() {
+    val line = with(LocalDensity.current) {
+        MaterialTheme.typography.bodyMedium.lineHeight.toDp()
+    }
+    SettingsCard(title = stringResource(R.string.settings_language)) {
+        repeat(3) {
+            Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.34f)
+                        .height(line)
+                        .clip(MaterialTheme.shapes.small),
+                )
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(MaterialTheme.shapes.large),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WatchingSectionSkeleton() {
+    val density = LocalDensity.current
+    val titleLine = with(density) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
+    val bodyLine = with(density) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
+    SettingsCard(title = stringResource(R.string.settings_watching)) {
+        repeat(2) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = TvSpacing.xxs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+                ) {
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.46f)
+                            .height(titleLine)
+                            .clip(MaterialTheme.shapes.small),
+                    )
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.72f)
+                            .height(bodyLine)
+                            .clip(MaterialTheme.shapes.small),
+                    )
+                }
+                ShimmerBox(
+                    modifier = Modifier
+                        .width(52.dp)
+                        .height(32.dp)
+                        .clip(MaterialTheme.shapes.extraLarge),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CloudSectionSkeleton() {
+    val density = LocalDensity.current
+    val titleLine = with(density) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
+    val bodyLine = with(density) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
+    SettingsCard(title = stringResource(R.string.settings_cloud)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = TvSpacing.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+            ) {
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.44f)
+                        .height(titleLine)
+                        .clip(MaterialTheme.shapes.small),
+                )
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(0.62f)
+                        .height(bodyLine)
+                        .clip(MaterialTheme.shapes.small),
+                )
+            }
+            ShimmerBox(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(MaterialTheme.shapes.small),
+            )
+        }
+        ShimmerBox(
+            modifier = Modifier
+                .fillMaxWidth(0.52f)
+                .height(bodyLine)
+                .clip(MaterialTheme.shapes.small),
+        )
     }
 }
 

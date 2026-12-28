@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,10 +24,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -58,6 +60,8 @@ import com.alfifi.tvtracker.core.domain.format.parseIsoDate
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SearchResult
 import com.alfifi.tvtracker.core.domain.model.isAnime
+import com.alfifi.tvtracker.core.ui.component.ShimmerBox
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
@@ -165,12 +169,10 @@ private fun SearchBody(
     val loadingDescription = stringResource(CoreUiR.string.content_description_loading)
     Box(modifier = modifier.fillMaxSize()) {
         when {
-            state.loading && state.results.isEmpty() -> Box(
+            state.loading && state.results.isEmpty() -> SearchResultsSkeleton(
+                loadingDescription = loadingDescription,
                 modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = loadingDescription })
-            }
+            )
 
             state.failed -> TvErrorSection(
                 message = stringResource(R.string.search_failed_desc),
@@ -217,6 +219,72 @@ private fun SearchBody(
                 onHistorySelect = onHistorySelect,
                 onClearHistory = onClearHistory,
             )
+        }
+        // A refined query keeps the previous answers on screen; the slim bar says they are
+        // being replaced without pushing the list down or blanking it.
+        if (state.loading && state.results.isNotEmpty()) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .semantics { contentDescription = loadingDescription },
+            )
+        }
+    }
+}
+
+/** Rows shaped like search results while the first answer is on its way. */
+@Composable
+private fun SearchResultsSkeleton(
+    loadingDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val titleLine = with(density) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
+    val metaLine = with(density) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }
+    ShimmerSweepProvider {
+        LazyColumn(
+            modifier = modifier.semantics { contentDescription = loadingDescription },
+            contentPadding = PaddingValues(vertical = TvSpacing.xs),
+        ) {
+            items(count = SEARCH_SKELETON_ROWS) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+                ) {
+                    ShimmerBox(
+                        modifier = Modifier
+                            .size(width = POSTER_WIDTH, height = POSTER_HEIGHT)
+                            .clip(RoundedCornerShape(8.dp)),
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+                    ) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.86f)
+                                .height(titleLine)
+                                .clip(MaterialTheme.shapes.small),
+                        )
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.58f)
+                                .height(titleLine)
+                                .clip(MaterialTheme.shapes.small),
+                        )
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.36f)
+                                .height(metaLine)
+                                .clip(MaterialTheme.shapes.small),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -428,3 +496,4 @@ private fun SearchField(
 private val POSTER_WIDTH = 48.dp
 private val POSTER_HEIGHT = 72.dp
 private const val MEDIA_TYPE_MOVIE = "movie"
+private const val SEARCH_SKELETON_ROWS = 7

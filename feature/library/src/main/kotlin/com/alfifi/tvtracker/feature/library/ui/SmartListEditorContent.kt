@@ -132,10 +132,7 @@ internal fun SmartListEditorContent(
         },
     ) { padding ->
         if (!state.loaded) {
-            LibraryLoadingState(
-                label = stringResource(R.string.library_editor_loading),
-                modifier = Modifier.padding(padding),
-            )
+            LibraryFormSkeleton(modifier = Modifier.padding(padding))
         } else if (state.loadError) {
             LibraryErrorState(onRetry = onRetry, modifier = Modifier.padding(padding))
         } else {

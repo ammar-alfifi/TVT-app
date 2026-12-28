@@ -184,7 +184,7 @@ private fun categoryLabel(category: String): Int = when (category) {
 }
 
 private val POSTER_ROW_WIDTH = 116.dp
-private val CAST_ITEM_WIDTH = 84.dp
-private val CAST_AVATAR_SIZE = 72.dp
+internal val CAST_ITEM_WIDTH = 84.dp
+internal val CAST_AVATAR_SIZE = 72.dp
 private val PROVIDER_LOGO_SIZE = 28.dp
 private val PROVIDER_CATEGORIES = listOf("flatrate", "free", "ads", "rent", "buy")

@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -27,12 +30,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.common.extension.firstCodePointOrPlaceholder
 import com.alfifi.tvtracker.core.domain.model.UserProfile
+import com.alfifi.tvtracker.core.ui.component.ShimmerBox
 import com.alfifi.tvtracker.core.ui.component.TvCard
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -43,49 +48,107 @@ import com.alfifi.tvtracker.feature.profile.R
  * user who never opened the screen otherwise has no way to know their lists only live on the phone.
  */
 @Composable
+@Suppress("LongMethod")
 internal fun CloudAccountCard(
     linked: Boolean,
     accountLabel: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    loading: Boolean = false,
 ) {
+    val density = LocalDensity.current
+    val titleLine = with(density) { MaterialTheme.typography.titleSmall.lineHeight.toDp() }
+    val bodyLine = with(density) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
     TvCard(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(enabled = !loading, onClick = onClick),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
         ) {
-            Icon(
-                imageVector = if (linked) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.profile_cloud_title),
-                    style = MaterialTheme.typography.titleSmall,
+            if (loading) {
+                ShimmerBox(modifier = Modifier.size(24.dp).clip(CircleShape))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+                ) {
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.48f)
+                            .height(titleLine)
+                            .clip(MaterialTheme.shapes.small),
+                    )
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.66f)
+                            .height(bodyLine)
+                            .clip(MaterialTheme.shapes.small),
+                    )
+                }
+                ShimmerBox(modifier = Modifier.size(20.dp).clip(CircleShape))
+            } else {
+                Icon(
+                    imageVector = if (linked) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
                 )
-                Text(
-                    text = if (linked) {
-                        accountLabel?.takeIf { it.isNotBlank() }?.let { name ->
-                            stringResource(R.string.profile_cloud_linked, name)
-                        } ?: stringResource(R.string.profile_cloud_linked_google)
-                    } else {
-                        stringResource(R.string.profile_cloud_unlinked)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.profile_cloud_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = if (linked) {
+                            accountLabel?.takeIf { it.isNotBlank() }?.let { name ->
+                                stringResource(R.string.profile_cloud_linked, name)
+                            } ?: stringResource(R.string.profile_cloud_linked_google)
+                        } else {
+                            stringResource(R.string.profile_cloud_unlinked)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        }
+    }
+}
+
+/** The identity row's loading twin: avatar, name line and the two action targets. */
+@Composable
+internal fun ProfileTopBarSkeleton(modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val titleLine = with(density) { MaterialTheme.typography.titleLarge.lineHeight.toDp() }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+    ) {
+        ShimmerBox(modifier = Modifier.size(54.dp).clip(CircleShape))
+        ShimmerBox(
+            modifier = Modifier
+                .width(128.dp)
+                .height(titleLine)
+                .clip(MaterialTheme.shapes.small),
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        repeat(2) {
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                ShimmerBox(modifier = Modifier.size(24.dp).clip(CircleShape))
+            }
         }
     }
 }

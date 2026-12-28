@@ -58,6 +58,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.model.ImageChoice
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.ui.component.ListItemImage
+import com.alfifi.tvtracker.core.ui.component.ShimmerBox
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.ItemImageViewModel
@@ -371,16 +373,20 @@ private fun RemoteChoices(
             }
         }
         when {
-            loading -> Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text(
-                    text = stringResource(R.string.library_item_images_loading),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            loading -> ShimmerSweepProvider {
+                Row(
+                    modifier = Modifier.height(OPTION_HEIGHT),
+                    horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+                ) {
+                    repeat(REMOTE_CHOICE_SKELETONS) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .width(OPTION_WIDTH)
+                                .height(OPTION_HEIGHT)
+                                .clip(MaterialTheme.shapes.medium),
+                        )
+                    }
+                }
             }
 
             failed -> RemoteChoicesError(onRetry = onRetry)
@@ -590,4 +596,5 @@ private val THUMB_SIZE = 96.dp
 /** A remote choice keeps the poster frame so a portrait option is never squeezed. */
 private val OPTION_WIDTH = 72.dp
 private val OPTION_HEIGHT = 108.dp
+private const val REMOTE_CHOICE_SKELETONS = 4
 private val STATUS_ICON_SIZE = 18.dp

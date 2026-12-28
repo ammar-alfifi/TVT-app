@@ -110,7 +110,7 @@ internal fun LibraryContent(
             // Until the lists have been read once, the board cannot say the library is empty: the
             // reading itself is what the spinner is for (F7).
             (!state.listsLoaded) || (state.loading && state.isEmptyLibrary) ->
-                LibraryLoadingState(modifier = contentModifier)
+                LibraryHomeSkeleton(modifier = contentModifier)
             else -> LibraryBoard(
                 hub = state.hub,
                 onListClick = onListClick,

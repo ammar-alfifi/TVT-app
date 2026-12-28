@@ -51,17 +51,26 @@ class ProfileViewModel @Inject constructor(
     private fun observeStreams() {
         viewModelScope.launch {
             reload.flatMapLatest { profiles.observeProfile().catch { onStreamError(it) } }
-                .collect { value -> _uiState.update { it.copy(profile = value, hasLoadedData = true) } }
+                .collect { value ->
+                    _uiState.update {
+                        it.copy(profile = value, profileLoaded = true, hasLoadedData = true)
+                    }
+                }
         }
         viewModelScope.launch {
             reload.flatMapLatest { profiles.observeStats().catch { onStreamError(it) } }
-                .collect { value -> _uiState.update { it.copy(stats = value, hasLoadedData = true) } }
+                .collect { value ->
+                    _uiState.update {
+                        it.copy(stats = value, statsLoaded = true, hasLoadedData = true)
+                    }
+                }
         }
         viewModelScope.launch {
             reload.flatMapLatest { accounts.session.catch { onStreamError(it) } }
                 .collect { session ->
                     _uiState.update {
                         it.copy(
+                            cloudLoaded = true,
                             cloudLinked = session?.isConfigured == true,
                             cloudAccountLabel = session?.accountLabel,
                             cloudProfileImage = session?.profileImage,

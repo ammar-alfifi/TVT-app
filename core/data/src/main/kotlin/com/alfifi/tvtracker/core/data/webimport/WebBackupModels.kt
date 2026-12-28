@@ -61,6 +61,8 @@ internal data class WebTitlePersonal(
     val watched: Boolean = false,
     /** The web's `'yyyy-MM-dd'` text; [WebDates] turns it into millis on the way out. */
     val watchedDate: String? = null,
+    /** App-owned rating timestamp from [WebPayloadRules.KEY_TITLE_RATING_DATES]; null when absent. */
+    val ratedAt: Long? = null,
 ) {
     /**
      * True when the row records a decision. The web also writes `rating=0, liked=false,

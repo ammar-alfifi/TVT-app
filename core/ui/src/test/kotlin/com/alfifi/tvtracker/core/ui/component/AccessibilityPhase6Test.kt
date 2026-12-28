@@ -2,7 +2,9 @@ package com.alfifi.tvtracker.core.ui.component
 
 import android.content.Context
 import android.provider.Settings
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -299,7 +301,7 @@ class AccessibilityPhase6Test {
         val samples = mutableListOf<Float>()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            val sweep = rememberShimmerSweep()
+            val sweep = rememberShimmerSweepState().value
             SideEffect { samples.add(sweep) }
         }
 
@@ -318,12 +320,32 @@ class AccessibilityPhase6Test {
         val samples = mutableListOf<Float>()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            val sweep = rememberShimmerSweep()
+            val sweep = rememberShimmerSweepState().value
             SideEffect { samples.add(sweep) }
         }
 
         repeat(5) { composeRule.mainClock.advanceTimeByFrame() }
         assertTrue("samples: $samples", samples.distinct().size > 1)
+    }
+
+    @Test
+    fun `a running shimmer does not recompose its container every frame`() {
+        Settings.Global.putFloat(
+            appContext().contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        )
+        var recompositions = 0
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            val sweep = rememberShimmerSweepState()
+            SideEffect { recompositions++ }
+            ShimmerBox(progress = sweep, modifier = Modifier.size(120.dp))
+        }
+        repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+        val baseline = recompositions
+        repeat(10) { composeRule.mainClock.advanceTimeByFrame() }
+        assertEquals(baseline, recompositions)
     }
 
     private fun appContext(): Context = ApplicationProvider.getApplicationContext()

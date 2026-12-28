@@ -46,9 +46,10 @@ import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.component.TvSegmentedControl
-import com.alfifi.tvtracker.core.ui.component.rememberShimmerSweep
+import com.alfifi.tvtracker.core.ui.component.rememberShimmerSweepState
 import com.alfifi.tvtracker.core.ui.component.title
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -327,41 +328,44 @@ private fun ExploreSkeletonFeed(
     modifier: Modifier = Modifier,
     heroModifier: Modifier = Modifier,
 ) {
-    val sweep = rememberShimmerSweep()
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.lg),
-        contentPadding = PaddingValues(bottom = TvSpacing.xl),
-    ) {
-        item(key = HERO_KEY) {
-            ExploreHeroSkeleton(sweep = sweep, modifier = heroModifier)
-        }
-        item(key = RECOMMENDATIONS_KEY) {
-            ForYouBlock(
-                state = recommendations,
-                onRetry = onRetryRecommendations,
-                onMediaClick = onMediaClick,
-                onMediaLongClick = onMediaLongClick,
-                onShowReason = onShowReason,
-            )
-        }
-        // The skeleton mirrors the loaded feed's sections exactly.
-        val skeletonTypes = if (animeOnly) {
-            com.alfifi.tvtracker.core.domain.model.ANIME_EXPLORE_SECTION_TYPES
-        } else {
-            com.alfifi.tvtracker.core.domain.model.DEFAULT_EXPLORE_SECTION_TYPES
-        }
-        items(items = skeletonTypes, key = { it.name }) { type ->
-            Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
-                ExploreSectionHeader(
-                    title = type.title(),
-                    collapsed = false,
-                    // The header opens the full grid behind the section even before its preview
-                    // arrives, so it stays a live control while the posters shimmer.
-                    onSeeAll = { onSeeAll(type) },
-                    onToggleCollapse = {},
+    val sweep = rememberShimmerSweepState()
+    ShimmerSweepProvider(sweep = sweep) {
+        LazyColumn(
+            modifier = modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.lg),
+            contentPadding = PaddingValues(bottom = TvSpacing.xl),
+        ) {
+            item(key = HERO_KEY) {
+                ExploreHeroSkeleton(sweep = sweep, modifier = heroModifier)
+            }
+            item(key = RECOMMENDATIONS_KEY) {
+                ForYouBlock(
+                    state = recommendations,
+                    onRetry = onRetryRecommendations,
+                    onMediaClick = onMediaClick,
+                    onMediaLongClick = onMediaLongClick,
+                    onShowReason = onShowReason,
+                    sweep = sweep,
                 )
-                ExploreSectionSkeleton(sweep = sweep)
+            }
+            // The skeleton mirrors the loaded feed's sections exactly.
+            val skeletonTypes = if (animeOnly) {
+                com.alfifi.tvtracker.core.domain.model.ANIME_EXPLORE_SECTION_TYPES
+            } else {
+                com.alfifi.tvtracker.core.domain.model.DEFAULT_EXPLORE_SECTION_TYPES
+            }
+            items(items = skeletonTypes, key = { it.name }) { type ->
+                Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.sm)) {
+                    ExploreSectionHeader(
+                        title = type.title(),
+                        collapsed = false,
+                        // The header opens the full grid behind the section even before its preview
+                        // arrives, so it stays a live control while the posters shimmer.
+                        onSeeAll = { onSeeAll(type) },
+                        onToggleCollapse = {},
+                    )
+                    ExploreSectionSkeleton(sweep = sweep)
+                }
             }
         }
     }

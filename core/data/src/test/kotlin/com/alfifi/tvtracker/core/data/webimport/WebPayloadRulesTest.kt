@@ -70,6 +70,7 @@ class WebPayloadRulesTest {
             "favorite_people",
             "notification_subscriptions",
             "episodeProgress",
+            "titleRatingDates",
             "smartLists",
             "mlate",
             "tvlate",

@@ -52,6 +52,7 @@ import com.alfifi.tvtracker.core.domain.model.ContinueWatchingShow
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.WatchLogEntry
 import com.alfifi.tvtracker.core.domain.model.isAnime
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.core.ui.theme.isDarkPalette
 import com.alfifi.tvtracker.feature.profile.ProfileLibrarySection
@@ -127,29 +128,36 @@ internal fun ProfileScreen(
                     .padding(innerPadding),
             )
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(top = TvSpacing.xs, bottom = TvSpacing.xl),
-                verticalArrangement = Arrangement.spacedBy(26.dp),
-            ) {
-                if (state.failed) {
-                    item(key = "partial-failure") {
-                        ProfilePartialFailureBanner(onRetry = onRetry)
+            val content: @Composable () -> Unit = {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentPadding = PaddingValues(top = TvSpacing.xs, bottom = TvSpacing.xl),
+                    verticalArrangement = Arrangement.spacedBy(26.dp),
+                ) {
+                    if (state.failed) {
+                        item(key = "partial-failure") {
+                            ProfilePartialFailureBanner(onRetry = onRetry)
+                        }
                     }
+                    identityItems(
+                        state = state,
+                        sections = sections,
+                        actions = actions,
+                    )
+                    collectionItems(
+                        state = state,
+                        sections = sections,
+                        actions = actions,
+                    )
                 }
-                identityItems(
-                    state = state,
-                    sections = sections,
-                    actions = actions,
-                )
-                collectionItems(
-                    state = state,
-                    sections = sections,
-                    actions = actions,
-                )
             }
+            // One sweep for every skeleton on the tab while any stream is still arriving; once
+            // all have answered the provider leaves, so no shimmer clock runs on loaded content.
+            val loading = !state.profileLoaded || !state.statsLoaded ||
+                !state.cloudLoaded || !state.dashboardLoaded || !sections.loaded
+            if (loading) ShimmerSweepProvider(content = content) else content()
         }
     }
 }
@@ -218,13 +226,17 @@ private fun LazyListScope.identityItems(
     actions: ProfileActions,
 ) {
     item(key = "identity") {
-        ProfileTopBar(
-            profile = state.profile,
-            displayName = state.displayName,
-            onEdit = actions.onEdit,
-            onShare = actions.onShare,
-            onSettings = actions.onOpenSettings,
-        )
+        if (!state.profileLoaded) {
+            ProfileTopBarSkeleton()
+        } else {
+            ProfileTopBar(
+                profile = state.profile,
+                displayName = state.displayName,
+                onEdit = actions.onEdit,
+                onShare = actions.onShare,
+                onSettings = actions.onOpenSettings,
+            )
+        }
     }
     item(key = "stats") {
         ProfileStatsCard(state = state, modifier = Modifier.padding(horizontal = 20.dp))
@@ -235,6 +247,7 @@ private fun LazyListScope.identityItems(
             accountLabel = state.cloudAccountLabel,
             onClick = actions.onOpenCloud,
             modifier = Modifier.padding(horizontal = 20.dp),
+            loading = !state.cloudLoaded,
         )
     }
     if (sections.failed) {
@@ -325,9 +338,10 @@ private fun StatsPager(
             } else {
                 state.stats.anime
             },
-            // The month page is one heavy Room aggregation; before it answers the card
-            // drew zeroes, which read as wrong numbers rather than as «جارٍ الحساب».
-            pending = month && !state.dashboardLoaded,
+            // Each page waits for its own aggregate: the month is a heavy Room roll-up and the
+            // all-time counters come from a different stream. Before they answer the card shows
+            // placeholders instead of zeroes, which read as wrong numbers.
+            pending = if (month) !state.dashboardLoaded else !state.statsLoaded,
         )
     }
 }
@@ -707,6 +721,7 @@ private fun LibrarySection(
             state.stats.watchlist,
             state.stats.watched,
         ),
+        subtitleLoading = !state.statsLoaded,
         actionLabel = stringResource(R.string.profile_see_all),
         onAction = onOpenLibrary,
     ) {

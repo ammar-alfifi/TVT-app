@@ -194,7 +194,7 @@ private fun HeroPoster(
         backdropPath = if (useReplacementPoster) null else details.backdropPath,
         modifier = Modifier
             .width(width)
-            .aspectRatio(POSTER_ASPECT)
+            .aspectRatio(HERO_POSTER_ASPECT)
             .clip(POSTER_SHAPE)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         mediaType = details.mediaType,
@@ -760,20 +760,20 @@ private fun RowScope.HeroAction(
     }
 }
 
-private val TOP_INSET = 96.dp
-private val POSTER_WIDTH = 168.dp
+internal val TOP_INSET = 96.dp
+internal val POSTER_WIDTH = 168.dp
 
 /** Below this height (a landscape phone) the hero switches to its compact metrics. */
-private const val COMPACT_SCREEN_HEIGHT = 600
-private val COMPACT_TOP_INSET = 8.dp
-private val COMPACT_POSTER_WIDTH = 104.dp
-private val COMPACT_ITEM_SPACING = 8.dp
-private const val POSTER_ASPECT = 2f / 3f
-private val POSTER_SHAPE = RoundedCornerShape(20.dp)
+internal const val COMPACT_SCREEN_HEIGHT = 600
+internal val COMPACT_TOP_INSET = 8.dp
+internal val COMPACT_POSTER_WIDTH = 104.dp
+internal val COMPACT_ITEM_SPACING = 8.dp
+internal const val HERO_POSTER_ASPECT = 2f / 3f
+internal val POSTER_SHAPE = RoundedCornerShape(20.dp)
 
 private const val BACKDROP_ALPHA = 0.55f
 private const val TINT_ALPHA = 0.22f
-private const val TOP_SCRIM_ALPHA = 0.55f
+internal const val TOP_SCRIM_ALPHA = 0.55f
 private const val LUMINANCE_THRESHOLD = 0.5
 private val LOGO_PLATE_RADIUS = 12.dp
 private val LOGO_PLATE_PADDING = 10.dp

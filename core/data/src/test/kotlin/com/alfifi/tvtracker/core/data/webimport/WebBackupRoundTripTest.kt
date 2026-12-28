@@ -321,4 +321,50 @@ class WebBackupRoundTripTest {
         assertThat(plan.smartLists.single().hidden)
             .containsExactly("movie:550", "person:9").inOrder()
     }
+
+    @Test
+    fun `title rating dates survive export, relay and plan`() {
+        val stamp = 1_700_000_100_000L
+        val payload = WebBackupWriter.write(
+            folders = emptyList(),
+            lists = emptyList(),
+            items = emptyList(),
+            titles = listOf(
+                WebTitleRow(
+                    603L,
+                    "movie",
+                    8.0,
+                    false,
+                    null,
+                    false,
+                    null,
+                    ratedAt = stamp,
+                ),
+                WebTitleRow(1396L, "tv", 9.0, false, null, false, null),
+            ),
+        )
+
+        val backup = WebBackupReader.read(payload)!!
+        assertThat(backup.titlePersonal.getValue("movie:603").ratedAt).isEqualTo(stamp)
+        assertThat(backup.titlePersonal.getValue("tv:1396").ratedAt).isNull()
+        val firstPlan = WebImportPlanner.plan(backup)
+        assertThat(firstPlan.userMedia.first { it.itemKey == "movie:603" }.ratedAt).isEqualTo(stamp)
+        assertThat(firstPlan.userMedia.first { it.itemKey == "tv:1396" }.ratedAt).isNull()
+
+        // The cloud doc is read, re-encoded and read again; the app-owned block must survive.
+        val relayed = WebBackupEncoder.encode(backup)
+        assertThat(relayed).contains("titleRatingDates")
+        val second = WebBackupReader.read(relayed)!!
+        assertThat(second.titlePersonal).isEqualTo(backup.titlePersonal)
+        assertThat(WebImportPlanner.plan(second).userMedia.first { it.itemKey == "movie:603" }.ratedAt)
+            .isEqualTo(stamp)
+    }
+
+    @Test
+    fun `a payload without the rating-date block never invents one`() {
+        val payload = """{"personalRatingScale":"10","rating_603":"8"}"""
+        val plan = WebImportPlanner.plan(WebBackupReader.read(payload)!!)
+
+        assertThat(plan.userMedia.single().ratedAt).isNull()
+    }
 }

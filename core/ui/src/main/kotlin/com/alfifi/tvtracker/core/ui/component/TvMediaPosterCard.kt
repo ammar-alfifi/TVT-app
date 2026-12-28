@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -122,6 +124,43 @@ private fun PosterArt(media: MediaSummary) {
 }
 
 private const val YEAR_LENGTH = 4
+
+/** The loading twin of [TvMediaPosterCard]: poster, two title lines and the year line, same box. */
+@Composable
+fun TvMediaPosterCardSkeleton(modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val titleLine = with(density) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
+    val yearLine = with(density) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
+    ) {
+        ShimmerBox(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(MaterialTheme.shapes.medium),
+        )
+        ShimmerBox(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .height(titleLine)
+                .clip(MaterialTheme.shapes.small),
+        )
+        ShimmerBox(
+            modifier = Modifier
+                .fillMaxWidth(0.62f)
+                .height(titleLine)
+                .clip(MaterialTheme.shapes.small),
+        )
+        ShimmerBox(
+            modifier = Modifier
+                .fillMaxWidth(0.32f)
+                .height(yearLine)
+                .clip(MaterialTheme.shapes.small),
+        )
+    }
+}
 
 @Preview(showBackground = true)
 @Composable

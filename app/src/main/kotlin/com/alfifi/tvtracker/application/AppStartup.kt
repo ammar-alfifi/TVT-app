@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.application
 
+import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,8 +23,13 @@ class AppStartup @Inject constructor() {
     /** `false` until the stored preferences are applied; the UI renders a blank frame meanwhile. */
     val ready: StateFlow<Boolean> = mutableReady.asStateFlow()
 
+    /** The snapshot read before the gate opens, so the first UI frame uses stored values. */
+    private val mutablePreferences = MutableStateFlow<AppPreferences?>(null)
+    val preferences: StateFlow<AppPreferences?> = mutablePreferences.asStateFlow()
+
     /** Idempotent: a second call is a no-op. */
-    fun markReady() {
+    fun markReady(preferences: AppPreferences? = null) {
+        if (preferences != null) mutablePreferences.value = preferences
         mutableReady.value = true
     }
 }

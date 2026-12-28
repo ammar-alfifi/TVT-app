@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -356,14 +355,7 @@ private fun AddItemsOptionList(
         val showIdle = state.options.isEmpty() && !state.loading &&
             (query.isEmpty() || query.length < MIN_SEARCH) && state.paste.isBlank()
         when {
-            state.loading -> Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(TvSpacing.sm * 2),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
-            }
+            state.loading -> PickerListSkeleton()
 
             showIdle -> SheetMessage(
                 title = stringResource(

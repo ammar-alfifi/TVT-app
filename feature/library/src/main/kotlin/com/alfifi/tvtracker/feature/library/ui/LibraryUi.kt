@@ -1,22 +1,15 @@
 package com.alfifi.tvtracker.feature.library.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.ui.component.TvStateSection
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -36,33 +29,6 @@ internal val MinTouchTarget = 48.dp
  * menu next to the library search field) lines up with it instead of floating shorter.
  */
 internal val FieldHeight = 56.dp
-
-/**
- * Explicit loading state. Every list surface shows this instead of its empty state while data is
- * still arriving, so "empty" always means "the user has nothing here".
- */
-@Composable
-internal fun LibraryLoadingState(
-    modifier: Modifier = Modifier,
-    label: String = stringResource(R.string.library_loading),
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(TvSpacing.md * 2),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        CircularProgressIndicator()
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = TvSpacing.sm),
-        )
-    }
-}
 
 /** Explicit failure state with a retry action; never rendered as an empty list. */
 @Composable

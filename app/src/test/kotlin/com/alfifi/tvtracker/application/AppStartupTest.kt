@@ -1,5 +1,6 @@
 package com.alfifi.tvtracker.application
 
+import com.alfifi.tvtracker.core.common.preference.AppPreferences
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
@@ -30,6 +31,17 @@ class AppStartupTest {
         startup.markReady()
 
         assertThat(startup.ready.value).isTrue()
+    }
+
+    @Test
+    fun `the startup snapshot is published before the gate opens`() {
+        val startup = AppStartup()
+        val stored = AppPreferences(languageTag = "ar", spoilerProtection = true)
+
+        startup.markReady(stored)
+
+        assertThat(startup.ready.value).isTrue()
+        assertThat(startup.preferences.value).isEqualTo(stored)
     }
 
     @Test

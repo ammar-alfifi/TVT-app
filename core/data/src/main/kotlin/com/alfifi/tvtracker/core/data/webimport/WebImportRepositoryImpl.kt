@@ -202,9 +202,10 @@ class WebImportRepositoryImpl @Inject constructor(
                     imdbRating = existing?.imdbRating,
                     ratingSource = existing?.ratingSource,
                     // The web stores no rating date (`watchedDate` is when a title was watched,
-                    // not when it was rated). Stamping the import time would count the user's
-                    // whole web history as "rated this month"; keep only a date the app knew.
-                    ratedAt = existing?.ratedAt,
+                    // not when it was rated); the app-owned titleRatingDates block carries it.
+                    // A payload without the block keeps the local date instead of stamping the
+                    // import time on an entire web history.
+                    ratedAt = planned.ratedAt ?: existing?.ratedAt,
                     isAdult = existing?.isAdult ?: false,
                     genres = existing?.genres,
                     // The import rebuilds the row whole: dropping the stored raw origin here

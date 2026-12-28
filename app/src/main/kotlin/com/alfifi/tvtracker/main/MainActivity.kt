@@ -137,8 +137,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            // The startup gate already read the stored snapshot off the main thread; seeding the
+            // collector with it avoids one frame of defaults (wrong direction/language/theme).
+            val initialPreferences = appStartup.preferences.value ?: AppPreferences()
             val preferences by appPreferences.preferences
-                .collectAsStateWithLifecycle(initialValue = AppPreferences())
+                .collectAsStateWithLifecycle(initialValue = initialPreferences)
 
             // The direction is derived from the language the user is actually reading, not from
             // the framework's resolved configuration: with “follow the system” the two can

@@ -201,6 +201,7 @@ class WebExportRepositoryImpl @Inject constructor(
         isWatched = isWatched,
         watchedAt = watchedAt,
         isInWatchlist = isInWatchlist,
+        ratedAt = ratedAt,
     )
 
     /**

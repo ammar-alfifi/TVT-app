@@ -89,6 +89,7 @@ import com.alfifi.tvtracker.core.domain.model.parseListItemKey
 import com.alfifi.tvtracker.core.domain.model.personId
 import com.alfifi.tvtracker.core.domain.model.toSummary
 import com.alfifi.tvtracker.core.ui.component.ShimmerBox
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.component.TvCard
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
@@ -1053,29 +1054,31 @@ private fun decodeDataUri(dataUri: String): android.graphics.Bitmap? {
 @Composable
 private fun PublicProfileSkeleton(modifier: Modifier = Modifier) {
     val loadingDescription = stringResource(R.string.public_profile_loading)
-    LazyColumn(
-        modifier = modifier.fillMaxSize().semantics { contentDescription = loadingDescription },
-        contentPadding = PublicContentPadding,
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-        userScrollEnabled = false,
-    ) {
-        item(key = "skeleton-identity") { SkeletonIdentityBlock() }
-        item(key = "skeleton-stats") {
-            SkeletonBlock(height = SKELETON_STATS_HEIGHT, shape = MaterialTheme.shapes.large)
-        }
-        item(key = "skeleton-tabs") {
-            Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
-                repeat(SKELETON_TAB_COUNT) {
-                    SkeletonBlock(
-                        width = SKELETON_TAB_WIDTH,
-                        height = SKELETON_TAB_HEIGHT,
-                        shape = MaterialTheme.shapes.large,
-                    )
+    ShimmerSweepProvider {
+        LazyColumn(
+            modifier = modifier.fillMaxSize().semantics { contentDescription = loadingDescription },
+            contentPadding = PublicContentPadding,
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+            userScrollEnabled = false,
+        ) {
+            item(key = "skeleton-identity") { SkeletonIdentityBlock() }
+            item(key = "skeleton-stats") {
+                SkeletonBlock(height = SKELETON_STATS_HEIGHT, shape = MaterialTheme.shapes.large)
+            }
+            item(key = "skeleton-tabs") {
+                Row(horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs)) {
+                    repeat(SKELETON_TAB_COUNT) {
+                        SkeletonBlock(
+                            width = SKELETON_TAB_WIDTH,
+                            height = SKELETON_TAB_HEIGHT,
+                            shape = MaterialTheme.shapes.large,
+                        )
+                    }
                 }
             }
-        }
-        items(count = SKELETON_ROW_COUNT) {
-            SkeletonBlock(height = TvWideMediaRowHeight, shape = MaterialTheme.shapes.large)
+            items(count = SKELETON_ROW_COUNT) {
+                SkeletonBlock(height = TvWideMediaRowHeight, shape = MaterialTheme.shapes.large)
+            }
         }
     }
 }
@@ -1407,39 +1410,41 @@ private fun PublicSectionHeader(profile: PublicProfileView) {
 @Composable
 private fun PublicSectionSkeleton(modifier: Modifier = Modifier) {
     val loadingDescription = stringResource(R.string.public_profile_loading)
-    LazyColumn(
-        modifier = modifier.fillMaxSize().semantics { contentDescription = loadingDescription },
-        contentPadding = PaddingValues(TvSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-        userScrollEnabled = false,
-    ) {
-        item(key = "skeleton-header") {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
-            ) {
-                ShimmerBox(modifier = Modifier.size(SECTION_HEADER_AVATAR_SIZE).clip(CircleShape))
-                Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
-                    ShimmerBox(
-                        modifier = Modifier
-                            .size(width = SKELETON_NAME_WIDTH, height = SKELETON_BAR_HEIGHT)
-                            .clip(MaterialTheme.shapes.medium),
-                    )
-                    ShimmerBox(
-                        modifier = Modifier
-                            .size(width = SKELETON_SUBTITLE_WIDTH, height = SKELETON_BAR_HEIGHT)
-                            .clip(MaterialTheme.shapes.medium),
-                    )
+    ShimmerSweepProvider {
+        LazyColumn(
+            modifier = modifier.fillMaxSize().semantics { contentDescription = loadingDescription },
+            contentPadding = PaddingValues(TvSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+            userScrollEnabled = false,
+        ) {
+            item(key = "skeleton-header") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+                ) {
+                    ShimmerBox(modifier = Modifier.size(SECTION_HEADER_AVATAR_SIZE).clip(CircleShape))
+                    Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .size(width = SKELETON_NAME_WIDTH, height = SKELETON_BAR_HEIGHT)
+                                .clip(MaterialTheme.shapes.medium),
+                        )
+                        ShimmerBox(
+                            modifier = Modifier
+                                .size(width = SKELETON_SUBTITLE_WIDTH, height = SKELETON_BAR_HEIGHT)
+                                .clip(MaterialTheme.shapes.medium),
+                        )
+                    }
                 }
             }
-        }
-        items(count = SKELETON_ROW_COUNT) {
-            ShimmerBox(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(TvWideMediaRowHeight)
-                    .clip(MaterialTheme.shapes.large),
-            )
+            items(count = SKELETON_ROW_COUNT) {
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(TvWideMediaRowHeight)
+                        .clip(MaterialTheme.shapes.large),
+                )
+            }
         }
     }
 }

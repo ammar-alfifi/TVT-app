@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.ExploreSectionType
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.ui.component.ShimmerBox
-import com.alfifi.tvtracker.core.ui.component.rememberShimmerSweep
+import com.alfifi.tvtracker.core.ui.component.rememberActiveShimmerSweep
 import com.alfifi.tvtracker.core.ui.component.title
 import com.alfifi.tvtracker.core.ui.theme.BaseTheme
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -69,7 +70,7 @@ internal fun ExploreSectionBlock(
         if (section.collapsed) return@Column
 
         when {
-            section.loading -> ExploreSectionSkeleton(sweep = rememberShimmerSweep())
+            section.loading -> ExploreSectionSkeleton(sweep = rememberActiveShimmerSweep())
             section.failed -> ExploreFailedRow(
                 messageRes = R.string.explore_section_failed,
                 onRetry = onRetry,
@@ -157,7 +158,7 @@ internal fun ExploreSectionHeader(
  * together instead of each starting its own animation.
  */
 @Composable
-internal fun ExploreSectionSkeleton(sweep: Float, modifier: Modifier = Modifier) {
+internal fun ExploreSectionSkeleton(sweep: State<Float>, modifier: Modifier = Modifier) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = TvSpacing.md),
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.sm),

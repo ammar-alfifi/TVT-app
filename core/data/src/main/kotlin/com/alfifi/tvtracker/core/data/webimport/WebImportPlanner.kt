@@ -63,6 +63,8 @@ internal data class PlannedUserMedia(
     /** Epoch millis, converted from the web's `'yyyy-MM-dd'`. */
     val watchedAt: Long?,
     val isInWatchlist: Boolean = false,
+    /** App-owned rating date; null for payloads written before the block existed. */
+    val ratedAt: Long? = null,
 )
 
 /** One `favorite_people` row. */
@@ -416,6 +418,7 @@ internal object WebImportPlanner {
             review = personal.review?.take(MAX_REVIEW_LENGTH),
             isWatched = personal.watched,
             watchedAt = WebDates.parseDay(personal.watchedDate),
+            ratedAt = personal.ratedAt,
         )
     }
 

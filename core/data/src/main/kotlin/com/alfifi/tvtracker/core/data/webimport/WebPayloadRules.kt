@@ -69,6 +69,7 @@ object WebPayloadRules {
         key == KEY_FAVORITE_PEOPLE ||
         key == KEY_SUBSCRIPTIONS ||
         key == KEY_EPISODE_PROGRESS ||
+        key == KEY_TITLE_RATING_DATES ||
         key == KEY_SMART_LISTS ||
         key == KEY_WATCHLIST_MOVIES ||
         key == KEY_WATCHLIST_SERIES ||
@@ -93,6 +94,15 @@ object WebPayloadRules {
      * unknown key, and this app is the only reader, so both sides keep working.
      */
     const val KEY_EPISODE_PROGRESS: String = "episodeProgress"
+
+    /**
+     * When each rated title was first scored — app-owned, like [KEY_EPISODE_PROGRESS].
+     *
+     * The web has no rating timestamp for titles, so the app keeps it in a separate block instead
+     * of inventing a flat web key. The block is `<itemKey>` → epoch millis; the web stores unknown
+     * keys verbatim, so it survives a restore→backup cycle on the web.
+     */
+    const val KEY_TITLE_RATING_DATES: String = "titleRatingDates"
 
     /**
      * The saved smart-list definitions and their hidden works — app-owned, like

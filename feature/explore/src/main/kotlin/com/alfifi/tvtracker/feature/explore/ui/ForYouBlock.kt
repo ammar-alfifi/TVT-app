@@ -10,12 +10,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.recommendation.Recommendation
-import com.alfifi.tvtracker.core.ui.component.rememberShimmerSweep
+import com.alfifi.tvtracker.core.ui.component.rememberActiveShimmerSweep
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.explore.R
 import com.alfifi.tvtracker.feature.explore.RecommendationUiState
@@ -29,6 +30,7 @@ internal fun ForYouBlock(
     onMediaLongClick: (MediaSummary) -> Unit,
     onShowReason: (Recommendation) -> Unit,
     modifier: Modifier = Modifier,
+    sweep: State<Float>? = null,
 ) {
     Column(
         modifier = modifier,
@@ -42,7 +44,7 @@ internal fun ForYouBlock(
             modifier = Modifier.padding(horizontal = TvSpacing.md),
         )
         when {
-            state.loading -> ExploreSectionSkeleton(sweep = rememberShimmerSweep())
+            state.loading -> ExploreSectionSkeleton(sweep = sweep ?: rememberActiveShimmerSweep())
             state.failed -> ExploreFailedRow(
                 messageRes = R.string.recommendations_failed,
                 onRetry = onRetry,

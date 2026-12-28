@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -20,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,8 +54,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfifi.tvtracker.core.domain.format.formatIsoDate
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.PersonDetail
+import com.alfifi.tvtracker.core.ui.component.ShimmerBox
+import com.alfifi.tvtracker.core.ui.component.ShimmerSweepProvider
 import com.alfifi.tvtracker.core.ui.component.TvErrorSection
 import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCard
+import com.alfifi.tvtracker.core.ui.component.TvMediaPosterCardSkeleton
 import com.alfifi.tvtracker.core.ui.component.TvRemoteImage
 import com.alfifi.tvtracker.core.ui.image.TmdbImages
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
@@ -104,12 +108,7 @@ fun PersonRoute(
         ) {
             val detail = state.detail
             when {
-                state.loading -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = loadingDescription })
-                }
+                state.loading -> PersonLoadingSkeleton(loadingDescription = loadingDescription)
 
                 state.error || detail == null -> TvErrorSection(
                     message = stringResource(R.string.person_error),
@@ -170,6 +169,101 @@ private fun PersonTopBar(
         },
         modifier = modifier,
     )
+}
+
+/** The person screen while its detail request is in flight: identity and poster grid shapes. */
+@Composable
+@Suppress("LongMethod")
+private fun PersonLoadingSkeleton(
+    loadingDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val titleLine = with(density) { MaterialTheme.typography.headlineSmall.lineHeight.toDp() }
+    val labelLine = with(density) { MaterialTheme.typography.labelLarge.lineHeight.toDp() }
+    val bodyLine = with(density) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
+    ShimmerSweepProvider {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = COLUMN_MIN_WIDTH),
+            contentPadding = PaddingValues(bottom = TvSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+            modifier = modifier
+                .fillMaxSize()
+                .semantics { contentDescription = loadingDescription },
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(TvSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(TvSpacing.md),
+                    ) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .size(AVATAR_SIZE)
+                                .clip(CircleShape),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+                        ) {
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.62f)
+                                    .height(titleLine)
+                                    .clip(MaterialTheme.shapes.small),
+                            )
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.38f)
+                                    .height(labelLine)
+                                    .clip(MaterialTheme.shapes.small),
+                            )
+                        }
+                    }
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.42f)
+                            .height(bodyLine)
+                            .clip(MaterialTheme.shapes.small),
+                    )
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.58f)
+                            .height(bodyLine)
+                            .clip(MaterialTheme.shapes.small),
+                    )
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(bodyLine)
+                            .clip(MaterialTheme.shapes.small),
+                    )
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.86f)
+                            .height(bodyLine)
+                            .clip(MaterialTheme.shapes.small),
+                    )
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    text = stringResource(R.string.person_known_for),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
+                )
+            }
+            items(count = PERSON_SKELETON_CREDITS) {
+                TvMediaPosterCardSkeleton(modifier = Modifier.padding(horizontal = TvSpacing.xs))
+            }
+        }
+    }
 }
 
 @Composable
@@ -350,3 +444,4 @@ private const val BIO_COLLAPSED_LINES = 6
 
 private val AVATAR_SIZE = 96.dp
 private val COLUMN_MIN_WIDTH = 110.dp
+private const val PERSON_SKELETON_CREDITS = 6

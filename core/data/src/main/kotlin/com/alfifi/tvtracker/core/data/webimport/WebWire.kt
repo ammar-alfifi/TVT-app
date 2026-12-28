@@ -133,6 +133,11 @@ internal object WebWire {
         ).toString()
     }
 
+    /** The app's `titleRatingDates` block: `<mediaType>:<mediaId>` → epoch millis, sorted. */
+    fun titleRatingDatesJson(dates: Map<String, Long>): String = JsonObject(
+        dates.toSortedMap().mapValues { (_, stamp) -> JsonPrimitive(stamp) },
+    ).toString()
+
     private fun episodeJson(record: WebEpisodeRecord): JsonObject = buildJsonObject {
         put("s", record.season)
         put("e", record.episode)

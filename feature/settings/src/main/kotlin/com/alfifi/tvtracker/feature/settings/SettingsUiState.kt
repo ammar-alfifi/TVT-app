@@ -27,6 +27,8 @@ sealed interface SettingsMessage {
 }
 
 data class SettingsUiState(
+    /** True until the stored preferences and session have both emitted. */
+    val loading: Boolean = false,
     val preferences: AppPreferences = AppPreferences(),
     val session: CloudSession? = null,
     val lastBackupAt: Long? = null,

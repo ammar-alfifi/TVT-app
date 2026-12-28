@@ -1,7 +1,6 @@
 package com.alfifi.tvtracker.feature.library.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -126,22 +125,7 @@ private fun AddToListHeader(title: String, onDismiss: () -> Unit) {
 @Composable
 private fun AddToListBody(state: AddToListUiState, onToggle: (Long) -> Unit) {
     when {
-        state.loading -> Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(TvSpacing.sm * 2),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                androidx.compose.material3.CircularProgressIndicator()
-                Text(
-                    text = stringResource(R.string.library_add_to_list_loading),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = TvSpacing.xs),
-                )
-            }
-        }
+        state.loading -> PickerListSkeleton()
 
         state.lists.isEmpty() -> Text(
             text = stringResource(R.string.library_add_to_list_empty),

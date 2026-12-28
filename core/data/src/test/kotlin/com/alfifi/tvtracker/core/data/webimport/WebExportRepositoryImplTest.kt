@@ -145,6 +145,10 @@ class WebExportRepositoryImplTest {
         assertThat(flat["watched_603"]).isEqualTo("true")
         assertThat(flat["watch_date_603"]).isEqualTo(dayOf(MOVIE_WATCHED_AT))
         assertThat(flat["watch_date_603"]).matches("\\d{4}-\\d{2}-\\d{2}")
+        // The rating timestamp travels in the app-owned block, keyed by the same item key.
+        val dates = Json.parseToJsonElement(flat.getValue("titleRatingDates")).jsonObject
+        assertThat(dates.keys).containsExactly("tv:1396")
+        assertThat(dates.getValue("tv:1396").jsonPrimitive.long).isEqualTo(SERIES_RATED_AT)
         // Only decisions travel: 603 has neither a rating nor a like, so no key is written for them.
         assertThat(flat.keys.filter { it == "rating_603" || it == "like_603" }).isEmpty()
         // The metadata-only row (99) writes nothing at all.
@@ -447,6 +451,7 @@ class WebExportRepositoryImplTest {
 // ---- Fixed instants, so the date assertions are reproducible on any machine ----
 
 private val SERIES_WATCHED_AT: Long = Instant.parse("2025-08-13T10:30:00Z").toEpochMilli()
+private val SERIES_RATED_AT: Long = Instant.parse("2026-01-02T03:04:05Z").toEpochMilli()
 private val MOVIE_WATCHED_AT: Long = Instant.parse("2024-12-31T20:00:00Z").toEpochMilli()
 private const val ITEM_WATCHED_DATE: Long = 1_700_000_000_000L
 
@@ -556,6 +561,7 @@ private fun fullFixture(): ExportFixture = fixture(
             isLiked = true,
             isWatched = true,
             watchedAt = SERIES_WATCHED_AT,
+            ratedAt = SERIES_RATED_AT,
         ),
         titleRow(
             mediaId = 603L,
@@ -659,6 +665,7 @@ private fun titleRow(
     isInWatchlist: Boolean = false,
     isWatched: Boolean = false,
     watchedAt: Long? = null,
+    ratedAt: Long? = null,
 ): UserMediaEntity = UserMediaEntity(
     mediaId = mediaId,
     mediaType = mediaType,
@@ -671,6 +678,7 @@ private fun titleRow(
     isInWatchlist = isInWatchlist,
     isWatched = isWatched,
     watchedAt = watchedAt,
+    ratedAt = ratedAt,
     createdAt = 0L,
     updatedAt = 0L,
 )
@@ -875,6 +883,7 @@ private class ExportUserMediaDao(
                 isWatched = it.isWatched,
                 watchedAt = it.watchedAt,
                 isInWatchlist = it.isInWatchlist,
+                ratedAt = it.ratedAt,
             )
         }
 
