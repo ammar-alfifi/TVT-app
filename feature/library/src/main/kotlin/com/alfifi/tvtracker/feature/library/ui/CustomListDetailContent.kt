@@ -913,6 +913,7 @@ private fun ListToolbar(
                 canReorder = modes.reorderEnabled,
                 onToggleReorder = onToggleReorderMode,
                 smartList = modes.smart,
+                publicRatingAvailable = state.smartDefinition?.scope?.supportsImdb ?: true,
             )
             // The rules already choose the kinds; a second filter bar would only be able to
             // contradict the count on the hub tile, and rows cannot be selected or added by hand.
@@ -1016,8 +1017,9 @@ private fun FilterMenuButton(
 }
 
 /**
- * The sort menu: the user's own order, the name, the date they added the item, their rating and
- * the year. The active one carries a mark, so the current order is readable without opening it.
+ * The sort menu: the user's own order, the name, the date they added the item, their rating,
+ * the public rating and the year. The active one carries a mark, so the current order is readable
+ * without opening it.
  *
  * Reorder lives here because it is the one action that only means something under the user's own
  * order: the entry appears exactly when a drag would not be thrown away by the active sort.
@@ -1029,6 +1031,7 @@ private fun SortMenuButton(
     canReorder: Boolean,
     onToggleReorder: () -> Unit,
     smartList: Boolean,
+    publicRatingAvailable: Boolean,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Box {
@@ -1041,6 +1044,7 @@ private fun SortMenuButton(
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             ListSortMode.entries
                 .filterNot { it == if (smartList) ListSortMode.MANUAL else ListSortMode.RELEVANCE }
+                .filterNot { it == ListSortMode.PUBLIC_RATING && !publicRatingAvailable }
                 .forEach { mode ->
                     DropdownMenuItem(
                         text = { Text(text = stringResource(mode.labelRes())) },

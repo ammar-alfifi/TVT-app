@@ -8,6 +8,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 /** The single plan: every projection comes from one body with bound values. */
+@Suppress("LargeClass")
 class SmartListQueryPlanTest {
 
     @Test
@@ -491,6 +492,9 @@ class SmartListQueryPlanTest {
         assertThat(works(SmartListSort.ADDED)).contains(
             "ORDER BY COALESCE(NULL, um.createdAt, 0) DESC, m.mediaType, m.mediaId ASC",
         )
+        assertThat(works(SmartListSort.PUBLIC_RATING)).contains(
+            "ORDER BY (m.imdbRating IS NULL), m.imdbRating DESC, m.mediaType, m.mediaId ASC",
+        )
 
         fun episodes(sort: SmartListSort): String =
             SmartListQuery.page(SmartListQuery.Params(scope = SmartListScope.EPISODES, sort = sort)).sql
@@ -503,6 +507,10 @@ class SmartListQueryPlanTest {
         )
         assertThat(episodes(SmartListSort.NAME)).contains(
             "ORDER BY title COLLATE NOCASE ASC, e.mediaType, e.showId, e.season, e.episode ASC",
+        )
+        assertThat(episodes(SmartListSort.PUBLIC_RATING)).contains(
+            "ORDER BY (er.rating IS NULL), er.rating DESC, " +
+                "e.mediaType, e.showId, e.season, e.episode ASC",
         )
     }
 

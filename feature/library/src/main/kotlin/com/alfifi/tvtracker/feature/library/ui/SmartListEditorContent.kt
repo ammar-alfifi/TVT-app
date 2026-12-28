@@ -1101,6 +1101,7 @@ private fun SmartOrderingRules(
     ) {
         SmartListSort.entries
             .filter { it != SmartListSort.YEAR || state.scope.supportsYear }
+            .filter { it != SmartListSort.PUBLIC_RATING || state.scope.supportsImdb }
             .forEach { sort ->
                 SmartOption(
                     label = stringResource(sort.labelRes()),
@@ -1124,6 +1125,7 @@ private fun SmartListSort.labelRes(): Int = when (this) {
     SmartListSort.NAME -> R.string.library_list_sort_name
     SmartListSort.ADDED -> R.string.library_list_sort_added
     SmartListSort.RATING -> R.string.library_list_sort_rating
+    SmartListSort.PUBLIC_RATING -> R.string.library_list_sort_public_rating
     SmartListSort.YEAR -> R.string.library_list_sort_year
 }
 
@@ -1369,6 +1371,7 @@ private fun orderingSummary(state: SmartListEditorUiState): String? {
             add(
                 stringResource(
                     if (state.sort == SmartListSort.RATING ||
+                        state.sort == SmartListSort.PUBLIC_RATING ||
                         state.sort == SmartListSort.RELEVANCE
                     ) {
                         R.string.smart_list_name_top

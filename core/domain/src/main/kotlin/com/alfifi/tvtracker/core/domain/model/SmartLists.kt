@@ -604,6 +604,7 @@ enum class SmartListSort(val raw: String) {
     NAME("name"),
     ADDED("added"),
     RATING("rating"),
+    PUBLIC_RATING("public_rating"),
     YEAR("year"),
     ;
 
@@ -618,6 +619,7 @@ fun SmartListSort.toViewSort(): ListSortMode = when (this) {
     SmartListSort.NAME -> ListSortMode.NAME
     SmartListSort.ADDED -> ListSortMode.ADDED
     SmartListSort.RATING -> ListSortMode.RATING
+    SmartListSort.PUBLIC_RATING -> ListSortMode.PUBLIC_RATING
     SmartListSort.YEAR -> ListSortMode.YEAR
 }
 
@@ -628,6 +630,7 @@ fun ListSortMode.toSmartSort(): SmartListSort? = when (this) {
     ListSortMode.NAME -> SmartListSort.NAME
     ListSortMode.ADDED -> SmartListSort.ADDED
     ListSortMode.RATING -> SmartListSort.RATING
+    ListSortMode.PUBLIC_RATING -> SmartListSort.PUBLIC_RATING
     ListSortMode.YEAR -> SmartListSort.YEAR
 }
 

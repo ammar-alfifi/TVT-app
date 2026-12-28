@@ -571,6 +571,34 @@ class SmartListSnapshotFreshnessTest {
     }
 
     @Test
+    fun a_public_rating_top_n_keeps_the_correct_rows_and_order() = runBlocking {
+        feed(id = 1, type = "movie", title = "A")
+        feed(id = 2, type = "movie", title = "B")
+        feed(id = 3, type = "movie", title = "C")
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `browse_items` SET `imdbRating` = 7.0 WHERE `mediaId` = 1",
+        )
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `browse_items` SET `imdbRating` = 9.0 WHERE `mediaId` = 2",
+        )
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `browse_items` SET `imdbRating` = 8.0 WHERE `mediaId` = 3",
+        )
+        val definition = SmartListDefinition(
+            scope = SmartListScope.MOVIES,
+            conditions = SmartListConditions(limit = 2),
+        )
+        val listId = list(definition, name = "أفضل 2 تقييماً عاماً")
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `custom_lists` SET `sortMode` = 'public_rating' WHERE `id` = $listId",
+        )
+
+        val page = repository.observePage(listId, 0, Int.MAX_VALUE).first()
+        assertEquals(listOf("movie:2", "movie:3"), page.items.map { it.itemKey })
+        assertEquals(2, page.totalCount)
+    }
+
+    @Test
     fun a_top_n_definition_materialises_and_counts_only_its_first_rows() = runBlocking {
         feed(id = 1, type = "movie", title = "A")
         feed(id = 2, type = "movie", title = "B")

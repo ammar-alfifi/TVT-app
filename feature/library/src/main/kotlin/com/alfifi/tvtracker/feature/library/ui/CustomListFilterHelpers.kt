@@ -50,6 +50,7 @@ internal fun ListSortMode.labelRes(): Int = when (this) {
     ListSortMode.NAME -> R.string.library_list_sort_name
     ListSortMode.ADDED -> R.string.library_list_sort_added
     ListSortMode.RATING -> R.string.library_list_sort_rating
+    ListSortMode.PUBLIC_RATING -> R.string.library_list_sort_public_rating
     ListSortMode.YEAR -> R.string.library_list_sort_year
 }
 

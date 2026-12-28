@@ -127,11 +127,10 @@ class SmartListCatalogSource @Inject constructor(
         // resolve/store so the same work is not requested or counted twice.
         val summaries = fetched.flatMap { kind -> kind.summaries }
             .distinctBy { summary -> summary.mediaType to summary.mediaId }
-        // A relevance page is ordered by the very score the plan sorts on, and rows fetched without
-        // it land under every scored local work: «تحميل المزيد» would add rows nobody sees on top.
-        val needsScores = definition.conditions.minImdbRating != null ||
-            definition.conditions.maxImdbRating != null ||
-            sort == SmartListSort.RELEVANCE
+        // A relevance or public-rating page is ordered by the very score the plan sorts on,
+        // and rows fetched without it land under every scored local work: «تحميل المزيد» would
+        // add rows nobody sees on top.
+        val needsScores = SmartListCatalogRules.needsScores(definition, sort)
         val ratings = if (needsScores) resolveRatings(summaries) else emptyMap()
         val items = summaries.map { summary ->
             summary.toBrowseItem(
@@ -270,6 +269,13 @@ internal object SmartListCatalogRules {
             conditions.watchState in FETCHABLE_WATCH_STATES
     }
 
+    /** True when a fetched row needs its IMDb score resolved before it is stored. */
+    fun needsScores(definition: SmartListDefinition, sort: SmartListSort): Boolean =
+        definition.conditions.minImdbRating != null ||
+            definition.conditions.maxImdbRating != null ||
+            sort == SmartListSort.RELEVANCE ||
+            sort == SmartListSort.PUBLIC_RATING
+
     /** True when the definition narrows its fetch to Japanese animation on both OR sides. */
     fun animeFetch(definition: SmartListDefinition): Boolean =
         definition.conditions.animeOnly || definition.scope == SmartListScope.ANIME
@@ -345,7 +351,8 @@ internal object SmartListCatalogRules {
      * ten-vote film above a thousand-vote one.
      */
     fun order(kind: MediaKind, sort: SmartListSort): DiscoverOrder = when (sort) {
-        SmartListSort.RELEVANCE -> DiscoverOrder(TOP_RATED_SORT, MIN_RELEVANCE_VOTES)
+        SmartListSort.RELEVANCE, SmartListSort.PUBLIC_RATING ->
+            DiscoverOrder(TOP_RATED_SORT, MIN_RELEVANCE_VOTES)
         SmartListSort.YEAR -> DiscoverOrder(
             if (kind == MediaKind.MOVIE) NEWEST_MOVIE_SORT else NEWEST_SERIES_SORT,
         )

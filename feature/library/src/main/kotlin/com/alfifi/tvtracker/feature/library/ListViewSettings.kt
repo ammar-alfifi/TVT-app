@@ -37,6 +37,8 @@ fun ListSortMode.comparator(): Comparator<ListItem> = when (this) {
     ListSortMode.ADDED -> compareByDescending<ListItem> { it.addedAt }.thenBy { it.position }
     ListSortMode.RATING -> compareByDescending<ListItem> { it.personalRating ?: 0.0 }
         .thenBy { it.position }
+    ListSortMode.PUBLIC_RATING -> compareByDescending<ListItem> { it.meta?.rating ?: 0.0 }
+        .thenBy { it.position }
 
     ListSortMode.YEAR -> compareByDescending<ListItem> { it.meta?.year ?: 0 }.thenBy { it.position }
 }

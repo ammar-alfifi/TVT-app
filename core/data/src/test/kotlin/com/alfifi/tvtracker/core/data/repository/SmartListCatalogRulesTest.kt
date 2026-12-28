@@ -195,6 +195,10 @@ class SmartListCatalogRulesTest {
         // lifted above a thousand-vote one.
         assertThat(SmartListCatalogRules.order(MediaKind.MOVIE, SmartListSort.RELEVANCE))
             .isEqualTo(DiscoverOrder("vote_average.desc", SmartListCatalogRules.MIN_RELEVANCE_VOTES))
+        assertThat(SmartListCatalogRules.order(MediaKind.MOVIE, SmartListSort.PUBLIC_RATING))
+            .isEqualTo(DiscoverOrder("vote_average.desc", SmartListCatalogRules.MIN_RELEVANCE_VOTES))
+        assertThat(SmartListCatalogRules.order(MediaKind.SERIES, SmartListSort.PUBLIC_RATING))
+            .isEqualTo(DiscoverOrder("vote_average.desc", SmartListCatalogRules.MIN_RELEVANCE_VOTES))
         // Newest, on the kind's own date parameter.
         assertThat(SmartListCatalogRules.order(MediaKind.MOVIE, SmartListSort.YEAR).sortBy)
             .isEqualTo("primary_release_date.desc")

@@ -737,6 +737,25 @@ class SmartListEditorViewModelTest {
         }
 
     @Test
+    fun `public rating sort reaches preview and save and leaves a scope without it`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            viewModel.load(null)
+            viewModel.onSortSelect(SmartListSort.PUBLIC_RATING)
+            advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.sort).isEqualTo(SmartListSort.PUBLIC_RATING)
+            assertThat(smartLists.previewSorts.last()).isEqualTo(SmartListSort.PUBLIC_RATING)
+            viewModel.onSave()
+            advanceUntilIdle()
+            assertThat(smartLists.createdSorts.single()).isEqualTo(SmartListSort.PUBLIC_RATING)
+
+            viewModel.onScopeSelect(SmartListScope.CHARACTERS)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.sort).isEqualTo(SmartListSort.RELEVANCE)
+        }
+
+    @Test
     fun `a reversed imdb range and an out-of-range limit block the save`() =
         runTest(testDispatcher) {
             val viewModel = viewModel()

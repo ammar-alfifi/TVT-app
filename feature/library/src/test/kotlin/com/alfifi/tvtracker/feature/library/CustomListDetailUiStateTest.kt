@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListItemType
+import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
@@ -26,6 +27,19 @@ class CustomListDetailUiStateTest {
         )
 
         assertThat(state.visibleItems).containsExactly(movie, episode).inOrder()
+    }
+
+    @Test
+    fun `a plain list orders by public rating first and missing scores last`() {
+        val low = libraryItem(1, position = 0).copy(meta = ListMeta(rating = 7.0))
+        val missing = libraryItem(2, position = 1)
+        val high = libraryItem(3, position = 2).copy(meta = ListMeta(rating = 9.0))
+        val state = CustomListDetailUiState(
+            list = customList(id = 1L).copy(sortMode = ListSortMode.PUBLIC_RATING),
+            items = listOf(low, missing, high),
+        )
+
+        assertThat(state.visibleItems).containsExactly(high, low, missing).inOrder()
     }
 
     @Test

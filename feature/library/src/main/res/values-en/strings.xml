@@ -326,6 +326,7 @@
     <string name="library_list_sort_name">Name</string>
     <string name="library_list_sort_added">Date added</string>
     <string name="library_list_sort_rating">My rating</string>
+    <string name="library_list_sort_public_rating">Public rating</string>
     <string name="library_list_sort_year">Year</string>
     <string name="library_list_filter_menu">Filter by kind</string>
     <string name="library_list_type_all">All</string>

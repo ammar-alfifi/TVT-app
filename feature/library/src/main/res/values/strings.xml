@@ -394,6 +394,7 @@
     <string name="library_list_sort_name">الاسم</string>
     <string name="library_list_sort_added">تاريخ الإضافة</string>
     <string name="library_list_sort_rating">تقييمي</string>
+    <string name="library_list_sort_public_rating">التقييم العام</string>
     <string name="library_list_sort_year">السنة</string>
     <string name="library_list_filter_menu">تصفية حسب النوع</string>
     <string name="library_list_type_all">الكل</string>

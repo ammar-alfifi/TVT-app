@@ -660,6 +660,45 @@ class SmartListQueryEngineTest {
         }
 
     @Test
+    fun public_rating_sort_orders_works_and_episodes_by_their_public_score() = runBlocking {
+        browse(label = "a", id = 1, date = "2000-01-01", rating = 7.0, stamp = 1)
+        browse(label = "b", id = 2, date = "2000-01-01", rating = 9.0, stamp = 1)
+        assertEquals(
+            listOf(2L, 1L),
+            rows(
+                SmartListQuery.Params(
+                    scope = SmartListScope.MOVIES,
+                    sort = SmartListSort.PUBLIC_RATING,
+                ),
+            ).map { it.mediaId },
+        )
+
+        personal(id = 5, type = "tv", watched = false)
+        episode(show = 5, season = 1, number = 1, watched = true)
+        episode(show = 5, season = 1, number = 2, watched = true)
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `external_ids_cache` (`mediaId`, `mediaType`, `imdbId`, `fetchedAt`) " +
+                "VALUES (5, 'tv', 'tt5', 1)",
+        )
+        fun imdb(episode: Int, rating: Double) = db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO `episode_ratings` (`showImdbId`, `season`, `episode`, `imdbId`, " +
+                "`rating`, `fetchedAt`) VALUES ('tt5', 1, ?, 'tt$episode', ?, 1)",
+            arrayOf<Any?>(episode, rating),
+        )
+        imdb(1, 8.0)
+        imdb(2, 9.0)
+        assertEquals(
+            listOf(2, 1),
+            rows(
+                SmartListQuery.Params(
+                    scope = SmartListScope.EPISODES,
+                    sort = SmartListSort.PUBLIC_RATING,
+                ),
+            ).map { it.episode },
+        )
+    }
+
+    @Test
     fun episode_imdb_range_reads_the_cached_episode_rating_range() = runBlocking {
         episode(show = 5, season = 1, number = 1, watched = true)
         episode(show = 5, season = 1, number = 2, watched = true)

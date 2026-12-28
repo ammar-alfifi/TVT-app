@@ -96,6 +96,9 @@ enum class ListSortMode(val raw: String) {
     NAME("name"),
     ADDED("added"),
     RATING("rating"),
+
+    /** The public score (IMDb/TMDB), independent of the user's own rating. */
+    PUBLIC_RATING("public_rating"),
     YEAR("year"),
     ;
 

@@ -291,10 +291,11 @@ class SmartListEditorViewModel @Inject constructor(
     fun onScopeSelect(scope: SmartListScope) {
         _uiState.update { state ->
             val episodes = scope == SmartListScope.EPISODES
-            val cleanedSort = if (!scope.supportsYear && state.sort == SmartListSort.YEAR) {
-                SmartListSort.RELEVANCE
-            } else {
-                state.sort
+            val cleanedSort = when {
+                !scope.supportsYear && state.sort == SmartListSort.YEAR -> SmartListSort.RELEVANCE
+                !scope.supportsImdb && state.sort == SmartListSort.PUBLIC_RATING ->
+                    SmartListSort.RELEVANCE
+                else -> state.sort
             }
             state.copy(
                 scope = scope,

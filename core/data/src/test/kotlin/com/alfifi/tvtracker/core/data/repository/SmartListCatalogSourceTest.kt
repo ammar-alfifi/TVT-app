@@ -267,6 +267,16 @@ class SmartListCatalogSourceTest {
     }
 
     @Test
+    fun `a public-rating page resolves the scores it is ordered by`() = runTest {
+        source.fetchPage(SmartListDefinition(scope = SmartListScope.MOVIES), SmartListSort.PUBLIC_RATING)
+
+        assertThat(api.calls.single().sortBy).isEqualTo("vote_average.desc")
+        assertThat(api.calls.single().voteCountGte)
+            .isEqualTo(SmartListCatalogRules.MIN_RELEVANCE_VOTES)
+        assertThat(ratings.resolved).hasSize(2)
+    }
+
+    @Test
     fun `an imdb rule resolves scores whatever the order is`() = runTest {
         source.fetchPage(
             SmartListDefinition(

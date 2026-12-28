@@ -144,6 +144,9 @@ class SmartListDefinitionTest {
     fun `manual sort is not a smart sort`() {
         assertThat(ListSortMode.MANUAL.toSmartSort()).isNull()
         assertThat(SmartListSort.YEAR.toViewSort()).isEqualTo(ListSortMode.YEAR)
+        assertThat(SmartListSort.PUBLIC_RATING.toViewSort()).isEqualTo(ListSortMode.PUBLIC_RATING)
+        assertThat(ListSortMode.PUBLIC_RATING.toSmartSort()).isEqualTo(SmartListSort.PUBLIC_RATING)
+        assertThat(SmartListSort.fromRaw("public_rating")).isEqualTo(SmartListSort.PUBLIC_RATING)
         assertThat(SmartListSort.fromRaw("missing")).isEqualTo(SmartListSort.RELEVANCE)
     }
 

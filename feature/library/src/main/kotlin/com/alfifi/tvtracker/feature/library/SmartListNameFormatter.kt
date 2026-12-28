@@ -148,7 +148,10 @@ class AndroidSmartListNameFormatter @Inject constructor(
             smartRatingText(part.rating),
         )
         is SmartListNamePart.Limit -> context.getString(
-            if (source.sort == SmartListSort.RATING || source.sort == SmartListSort.RELEVANCE) {
+            if (source.sort == SmartListSort.RATING ||
+                source.sort == SmartListSort.PUBLIC_RATING ||
+                source.sort == SmartListSort.RELEVANCE
+            ) {
                 R.string.smart_list_name_top
             } else {
                 R.string.smart_list_name_first

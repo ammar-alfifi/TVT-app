@@ -854,6 +854,12 @@ object SmartListQuery {
             }
             SmartListSort.RATING -> "($rating IS NULL), $rating DESC"
 
+            SmartListSort.PUBLIC_RATING -> when {
+                listItems -> "mi.title COLLATE NOCASE ASC"
+                episodes -> "(er.rating IS NULL), er.rating DESC"
+                else -> "(m.imdbRating IS NULL), m.imdbRating DESC"
+            }
+
             SmartListSort.YEAR -> if (listItems) {
                 "mi.title COLLATE NOCASE ASC"
             } else {
