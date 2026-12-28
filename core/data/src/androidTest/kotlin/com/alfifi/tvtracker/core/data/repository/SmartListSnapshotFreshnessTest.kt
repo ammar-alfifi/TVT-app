@@ -534,6 +534,43 @@ class SmartListSnapshotFreshnessTest {
     }
 
     @Test
+    fun a_name_ordered_top_n_keeps_identity_order_for_collator_equal_titles() = runBlocking {
+        feed(id = 1, type = "movie", title = "امل")
+        feed(id = 2, type = "movie", title = "أمل")
+        feed(id = 3, type = "movie", title = "ب")
+        val definition = SmartListDefinition(
+            scope = SmartListScope.MOVIES,
+            conditions = SmartListConditions(limit = 2),
+        )
+        val listId = list(definition, name = "أفضل 2 اسماً")
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `custom_lists` SET `sortMode` = 'name' WHERE `id` = $listId",
+        )
+
+        val page = repository.observePage(listId, 0, Int.MAX_VALUE).first()
+        assertEquals(listOf("movie:1", "movie:2"), page.items.map { it.itemKey })
+        assertEquals(2, page.totalCount)
+    }
+
+    @Test
+    fun a_legacy_anime_only_series_list_keeps_its_anime_series() = runBlocking {
+        feed(id = 1, type = "tv", title = "أعمال عادية")
+        feed(id = 2, type = "tv", title = "أنمي")
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE `browse_items` SET `genreIds` = '16', `originCountries` = 'JP', " +
+                "`originalLanguage` = 'ja' WHERE `mediaId` = 2",
+        )
+        val definition = SmartListDefinition(
+            scope = SmartListScope.SERIES,
+            conditions = SmartListConditions(animeOnly = true),
+        )
+        val listId = list(definition, name = "مسلسلات أنمي")
+
+        val page = repository.observePage(listId, 0, Int.MAX_VALUE).first()
+        assertEquals(listOf("tv:2"), page.items.map { it.itemKey })
+    }
+
+    @Test
     fun a_top_n_definition_materialises_and_counts_only_its_first_rows() = runBlocking {
         feed(id = 1, type = "movie", title = "A")
         feed(id = 2, type = "movie", title = "B")

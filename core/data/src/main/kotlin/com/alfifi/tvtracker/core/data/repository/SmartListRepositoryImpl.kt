@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.data.mapper.toListItem
 import com.alfifi.tvtracker.core.data.mapper.toResultEntity
 import com.alfifi.tvtracker.core.database.dao.CustomListDao
 import com.alfifi.tvtracker.core.database.dao.SmartListDao
+import com.alfifi.tvtracker.core.database.dao.SmartListItemRow
 import com.alfifi.tvtracker.core.database.dao.SmartListQuery
 import com.alfifi.tvtracker.core.database.entity.CustomListEntity
 import com.alfifi.tvtracker.core.database.entity.SmartListDefinitionEntity
@@ -214,7 +215,7 @@ class SmartListRepositoryImpl @Inject constructor(
         // cannot know that. The ranks are assigned here with the very comparator the manual lists
         // sort by, so the same titles read in the same order on both kinds of list (ع4).
         val sorted = if (sort == SmartListSort.NAME) {
-            planRows.sortedWith(compareBy(arabicCollator) { it.title.orEmpty() })
+            planRows.sortedWith(savedNameOrder)
         } else {
             planRows
         }
@@ -461,6 +462,39 @@ class SmartListRepositoryImpl @Inject constructor(
 
         else -> SmartListDefinitionCodec.decode(payload)?.let(CustomListKind::Smart)
             ?: CustomListKind.NeedsRepair(SmartListRepair(sourcePayload ?: payload, "unreadable"))
+    }
+
+    /**
+     * The Arabic name order of a saved list, with the row identity as the tie-break.
+     *
+     * The SQL `COLLATE NOCASE` order cannot fold hamza variants, so two titles equal under the
+     * app's collator could arrive in code-point order and, under a Top-N cap, the wrong one would
+     * take the last place. Sorting by the collator and then by the same identity columns the SQL
+     * plan uses keeps the order total and the limited rows deterministic.
+     */
+    private val savedNameOrder: Comparator<SmartListItemRow> = Comparator { left, right ->
+        val byTitle = arabicCollator.compare(left.title.orEmpty(), right.title.orEmpty())
+        if (byTitle != 0) byTitle else compareIdentities(left, right)
+    }
+
+    @Suppress("ReturnCount")
+    private fun compareIdentities(left: SmartListItemRow, right: SmartListItemRow): Int {
+        val leftKey = left.itemKey
+        val rightKey = right.itemKey
+        if (leftKey != null || rightKey != null) {
+            return compareValues(leftKey.orEmpty(), rightKey.orEmpty())
+        }
+        if (left.season != null || right.season != null) {
+            return compareValuesBy(
+                left,
+                right,
+                { it.showMediaType },
+                { it.mediaId },
+                { it.season ?: 0 },
+                { it.episode ?: 0 },
+            )
+        }
+        return compareValuesBy(left, right, { it.mediaType }, { it.mediaId })
     }
 
     private suspend fun SmartListDefinition.toParams(

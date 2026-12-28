@@ -542,6 +542,28 @@ class SmartListQueryPlanTest {
     }
 
     @Test
+    fun `a legacy anime-only series list still includes anime series`() {
+        val plain = SmartListQuery.pagePlan(SmartListQuery.Params(scope = SmartListScope.SERIES))
+        assertThat(plain.sql).contains("COALESCE((instr(',' || COALESCE(m.genreIds, '')")
+
+        val legacy = SmartListQuery.pagePlan(
+            SmartListQuery.Params(scope = SmartListScope.SERIES, animeOnly = true),
+        )
+        assertThat(legacy.sql).doesNotContain("COALESCE((instr")
+        assertThat(legacy.sql).contains("m.mediaType = 'tv' AND (instr(',' || COALESCE(m.genreIds, '')")
+        assertThat(legacy.args).containsExactly(
+            "tv",
+            "tv",
+            "tv",
+            "tv",
+            "JP",
+            "ja",
+            200L,
+            0L,
+        ).inOrder()
+    }
+
+    @Test
     fun `a show rule is rejected outside an episode scope`() {
         assertThat(
             runCatching {

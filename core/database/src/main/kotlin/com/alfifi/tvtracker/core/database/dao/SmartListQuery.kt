@@ -532,7 +532,12 @@ object SmartListQuery {
             SmartListScope.SERIES -> {
                 conditions += "m.mediaType = ?"
                 args += "tv"
-                conditions += "COALESCE(${animePredicate(args)}, 0) = 0"
+                // «أنمي فقط» is a legacy condition saved on series lists before the independent
+                // Anime category existed. Such a list still means anime series, so the default
+                // non-anime isolation must not cancel it out and leave it empty.
+                if (!params.animeOnly) {
+                    conditions += "COALESCE(${animePredicate(args)}, 0) = 0"
+                }
             }
             SmartListScope.ANIME -> {
                 conditions += "m.mediaType = ?"
