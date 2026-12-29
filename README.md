@@ -1,12 +1,12 @@
-<div align="center">
+<div align="center" dir="rtl">
   <img src="docs/play/icon-512.png" width="110" alt="أيقونة مُتتبِّع المشاهدة">
 
   # مُتتبِّع المشاهدة
 
   تطبيق أندرويد شخصي لمتابعة الأفلام والمسلسلات والأنمي: مكتبتك وقوائمك وتقييماتك وسجل مشاهدتك، مع إشعارات إصدارات الحلقات والأفلام ونسخة احتياطية اختيارية مشفّرة على Google Drive. عربي أولًا، يعمل دون اتصال، وبلا إعلانات أو أدوات تتبّع.
 
-  [![تنزيل التطبيق APK](https://img.shields.io/badge/%D8%AA%D9%86%D8%B2%D9%8A%D9%84%20%D8%A7%D9%84%D8%AA%D8%B7%D8%A8%D9%8A%D9%82%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ammar-alfifi/TVT-app/releases/latest)
-  [![كل الإصدارات](https://img.shields.io/badge/%D9%83%D9%84%20%D8%A7%D9%84%D8%A5%D8%B5%D8%AF%D8%A7%D8%B1%D8%A7%D8%AA-1f6feb?style=for-the-badge)](https://github.com/ammar-alfifi/TVT-app/releases)
+  <a href="https://github.com/ammar-alfifi/TVT-app/releases/latest"><img src="docs/badges/download-apk.png" width="119" height="28" alt="تنزيل التطبيق APK"></a>
+  <a href="https://github.com/ammar-alfifi/TVT-app/releases"><img src="docs/badges/all-releases.png" width="76" height="28" alt="كل الإصدارات"></a>
 
   يتطلب أندرويد 7.0 (API 24) أو أحدث
 </div>
