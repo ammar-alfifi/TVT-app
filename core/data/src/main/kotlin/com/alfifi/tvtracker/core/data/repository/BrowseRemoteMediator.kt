@@ -226,8 +226,10 @@ internal class BrowseRemoteMediator(
     private suspend fun loadPage(page: Int, loadType: LoadType): MediatorResult = try {
         // The two IMDb rows of the explore feed are the local ranking itself: they are served
         // from the bundled seed (and the refreshed `/top` answer), never from TMDB — so the
-        // expanded grid lists exactly the titles the row shows, in the IMDb order.
-        if (filters.mode.isImdbRanking()) {
+        // expanded grid lists exactly the titles the row shows, in the IMDb order. The one
+        // exception is the Anime most-voted row: its seed holds no anime, so both the row and
+        // this grid use the shared TMDB vote-order chart instead.
+        if (filters.mode.isImdbRanking() && !filters.isAnimeVotesChart()) {
             return loadRankingPage(page = page, loadType = loadType)
         }
         // ANIME_SUPPORT D2 (Card 2): anime alone is isolated from every default surface, and
@@ -393,7 +395,9 @@ internal class BrowseRemoteMediator(
     ): List<Pair<MediaSummary, RatingValue?>> {
         val pairs = items.map { it to ratings[MediaRef(it.mediaType, it.mediaId)] }
         val rankBy = filters.sort.rankBy
-        if (rankBy == null) return pairs
+        // The anime most-voted chart is already in TMDB vote-count order; the global IMDb seed
+        // has no anime to rank it against, so keep the provider order the row shows.
+        if (rankBy == null || filters.isAnimeVotesChart()) return pairs
         val ranks = rankRepository.ranking(rankBy, filters.minImdbVotes)
             .associate { it.imdbId to it.rank }
         val imdbIds = if (ranks.isEmpty()) {
@@ -428,8 +432,15 @@ internal class BrowseRemoteMediator(
             floor = today(),
         )
 
-        // The IMDb modes never reach TMDB — they are served from the local universe.
-        BrowseMode.IMDB_VOTED, BrowseMode.IMDB_RATED -> TmdbPagedResponse()
+        // The IMDb modes never reach TMDB — they are served from the local universe, except
+        // the Anime most-voted chart whose seed has no anime (the shared row query serves it).
+        BrowseMode.IMDB_VOTED, BrowseMode.IMDB_RATED ->
+            if (filters.isAnimeVotesChart()) {
+                tmdbApi.animeMostVotedPage(page = page, language = filters.language)
+                    ?: TmdbPagedResponse()
+            } else {
+                TmdbPagedResponse()
+            }
 
         BrowseMode.DISCOVER -> if (filters.animeOnly) {
             animeDiscover(page)
@@ -563,6 +574,10 @@ internal class BrowseRemoteMediator(
 /** The two modes that read the local IMDb universe instead of querying TMDB. */
 private fun BrowseMode.isImdbRanking(): Boolean =
     this == BrowseMode.IMDB_VOTED || this == BrowseMode.IMDB_RATED
+
+/** The Anime category's most-voted row: the one IMDb ranking backed by TMDB, not the seed. */
+private fun BrowseFilters.isAnimeVotesChart(): Boolean =
+    mode == BrowseMode.IMDB_VOTED && kind == MediaKind.SERIES && animeOnly
 
 /** The ranking that backs an IMDb mode. */
 private fun BrowseMode.rankByForImdb(): RankBy = when (this) {

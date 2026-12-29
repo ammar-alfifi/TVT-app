@@ -543,26 +543,15 @@ class ExploreRepositoryImpl @Inject constructor(
 
     /**
      * The Anime tab's most-voted series chart, merged across included languages by the
-     * payload's TMDB vote count (an ordering key only — never displayed).
+     * payload's TMDB vote count (an ordering key only — never displayed). The query itself is
+     * shared with the browse drill-down so the row and «عرض الكل» never disagree.
      */
     private suspend fun animeByVotesRows(): List<MediaSummary> {
-        val queries: List<Pair<String?, String?>> = listOf("ja" to null, null to "JP")
-        val merged = queries.mapParallel(MAX_PARALLELISM) { (language, country) ->
-            bestEffort {
-                tmdbApi.discover(
-                    kind = MediaKind.SERIES.raw,
-                    language = TmdbLanguage.title,
-                    sortBy = VOTE_COUNT_SORT,
-                    withGenres = AnimeClassification.ANIMATION_GENRE_ID.toString(),
-                    withOriginalLanguage = language,
-                    withOriginCountry = country,
-                    voteCountGte = MIN_ANIME_CHART_VOTES,
-                ).results
-            }.orEmpty().filter { it.adult != true }
-        }.flatten()
-        return merged
-            .distinctBy { it.id }
-            .sortedByDescending { it.voteCount ?: 0 }
+        val response = tmdbApi.animeMostVotedPage(
+            page = 1,
+            allowPartialFailure = true,
+        ) ?: return emptyList()
+        return response.results
             .map { it.toSummary(fallbackMediaType = MediaKind.SERIES.raw).copy(mediaType = MediaKind.SERIES.raw) }
             .filter { it.isAnime() }
             .take(MAX_ITEMS_PER_SECTION)
@@ -673,12 +662,6 @@ class ExploreRepositoryImpl @Inject constructor(
     private companion object {
 
         const val POPULARITY_SORT = "popularity.desc"
-
-        /** TMDB's own vote order — the Anime tab's most-voted chart (ordering key only). */
-        const val VOTE_COUNT_SORT = "vote_count.desc"
-
-        /** Vote floor keeping the Anime tab's most-voted chart to genuinely voted-for titles. */
-        const val MIN_ANIME_CHART_VOTES = 500
         const val MONETIZATION_FLATRATE = "flatrate"
 
         /** Trending/airing pages scanned to fill one Anime-tab row (bounded backfill). */

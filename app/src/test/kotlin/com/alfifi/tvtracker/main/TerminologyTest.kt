@@ -43,15 +43,18 @@ class TerminologyTest {
     }
 
     /**
-     * A banned term is a whole word, with or without its definite article: «ميديا» must not
-     * fire inside «كوميديا», but «الملصق» must still be caught by the banned «ملصق».
+     * A banned term is a whole word, with or without its definite article on each word of a
+     * multi-word phrase: «ميديا» must not fire inside «كوميديا», but «الملصق» must still be caught
+     * by the banned «ملصق», and «حساب سحابي» must catch «الحساب السحابي» too.
      */
-    private fun bannedWord(term: String): Regex =
-        Regex(
-            "(?<![\\u0621-\\u064A])(?:ال)?" +
-                Regex.escape(term) +
+    private fun bannedWord(term: String): Regex {
+        val words = term.trim().split(WHITESPACE).map { "(?:ال)?" + Regex.escape(it) }
+        return Regex(
+            "(?<![\\u0621-\\u064A])" +
+                words.joinToString("\\s+") +
                 "(?![\\u0621-\\u064A])",
         )
+    }
 
     private fun tag(rule: String, violations: List<String>): List<String> =
         violations.map { "$rule $it" }
@@ -535,6 +538,7 @@ class TerminologyTest {
     }
 
     private companion object {
+        val WHITESPACE = Regex("\\s+")
         val COMMENT = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
         val STRING = Regex("<string name=\"([^\"]+)\"[^>]*>(.*?)</string>", RegexOption.DOT_MATCHES_ALL)
         val PLURALS = Regex("<plurals name=\"([^\"]+)\"[^>]*>(.*?)</plurals>", RegexOption.DOT_MATCHES_ALL)

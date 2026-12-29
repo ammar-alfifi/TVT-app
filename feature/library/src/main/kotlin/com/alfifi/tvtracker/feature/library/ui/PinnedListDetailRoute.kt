@@ -135,7 +135,9 @@ private fun PersonalWriteSnackbar(
 ) {
     val undoLabel = stringResource(R.string.library_undo)
     val savedMessage = stringResource(R.string.library_personal_saved)
-    LaunchedEffect(events, undoLabel, savedMessage, snackbarHostState) {
+    val likeAddedMessage = stringResource(R.string.library_liked_added)
+    val likeRemovedMessage = stringResource(R.string.library_liked_removed)
+    LaunchedEffect(events, undoLabel, savedMessage, likeAddedMessage, likeRemovedMessage, snackbarHostState) {
         events.collect { event ->
             val undo = when (event) {
                 is PinnedListWriteEvent.LikeSaved ->
@@ -143,8 +145,13 @@ private fun PersonalWriteSnackbar(
                 is PinnedListWriteEvent.PersonalSaved -> ({ onUndoPersonal(event) })
                 is PinnedListWriteEvent.EpisodePersonalSaved -> ({ onUndoEpisodePersonal(event) })
             }
+            val message = when (event) {
+                is PinnedListWriteEvent.LikeSaved ->
+                    if (event.previousLiked) likeRemovedMessage else likeAddedMessage
+                else -> savedMessage
+            }
             val result = snackbarHostState.showSnackbar(
-                message = savedMessage,
+                message = message,
                 actionLabel = undoLabel,
                 duration = SnackbarDuration.Short,
             )

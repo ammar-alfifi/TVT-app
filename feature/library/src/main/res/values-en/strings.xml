@@ -132,6 +132,8 @@
     <string name="library_list_actions">Options for %1$s</string>
     <string name="library_undo">Undo</string>
     <string name="library_personal_saved">Your rating was saved.</string>
+    <string name="library_liked_added">Added to Liked.</string>
+    <string name="library_liked_removed">Removed from Liked.</string>
     <string name="library_move_to_folder">Move to folder</string>
     <string name="library_move_to_root">Top level</string>
     <string name="library_move_search_hint">Search folders</string>
@@ -594,7 +596,7 @@
     <string name="library_list_share">Share</string>
     <string name="library_share_list_title">Share “%1$s”</string>
     <string name="library_share_link_pending">Creating the live link…</string>
-    <string name="library_share_link_failed">Couldn\'t create the link. Sign in to your cloud account and try again.</string>
+    <string name="library_share_link_failed">Couldn\'t create the link. Sign in to your Google account and try again.</string>
     <string name="library_share_link_desc">This link opens this list alone and stays current while it is valid.</string>
     <string name="library_share_link_expiry">The link expires automatically after %1$d days unless revoked.</string>
     <string name="library_share_link_revoked">The live link was revoked and no longer opens the list.</string>

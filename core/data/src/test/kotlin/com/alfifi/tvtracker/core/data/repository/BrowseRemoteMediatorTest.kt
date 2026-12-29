@@ -569,6 +569,7 @@ class BrowseRemoteMediatorTest {
         countries: List<String> = listOf("US"),
         language: String? = "en",
         popularity: Double? = null,
+        voteCount: Int? = null,
     ) = TmdbMediaDto(
         id = id,
         title = "Title $id",
@@ -576,10 +577,18 @@ class BrowseRemoteMediatorTest {
         originCountry = countries,
         originalLanguage = language,
         popularity = popularity,
+        voteCount = voteCount,
     )
 
-    private fun animeDto(id: Long, popularity: Double? = null) =
-        dto(id, genres = listOf(16, 10759), countries = listOf("JP"), language = "ja", popularity = popularity)
+    private fun animeDto(id: Long, popularity: Double? = null, voteCount: Int? = null) =
+        dto(
+            id,
+            genres = listOf(16, 10759),
+            countries = listOf("JP"),
+            language = "ja",
+            popularity = popularity,
+            voteCount = voteCount,
+        )
 
     @Test
     fun `default isolation drops anime series alone and backfills the page without gaps or duplicates`() = runTest {
@@ -628,6 +637,46 @@ class BrowseRemoteMediatorTest {
 
         // Both are films: Japanese animation is animation here, never the Anime category.
         assertThat(browseDao.items.map { it.mediaId }).containsExactly(1L, 3L).inOrder()
+    }
+
+    @Test
+    fun `the anime most-voted drill-down uses the shared TMDB vote order across both scopes`() = runTest {
+        val votes = BrowseFilters(
+            kind = MediaKind.SERIES,
+            mode = BrowseMode.IMDB_VOTED,
+            sort = SortOption.POPULARITY,
+            animeOnly = true,
+        )
+        api.byLanguage["ja"] = TmdbPagedResponse(
+            page = 1,
+            totalPages = 2,
+            results = listOf(
+                animeDto(1, voteCount = 900),
+                animeDto(2, voteCount = 600),
+            ),
+        )
+        api.pages[1] = TmdbPagedResponse(
+            page = 1,
+            totalPages = 2,
+            results = listOf(
+                dto(4, genres = listOf(16), countries = listOf("JP"), language = "ja", voteCount = 700),
+            ),
+        )
+
+        mediatorFor(votes).load(LoadType.REFRESH, state())
+
+        assertThat(api.discoverRequests).hasSize(2)
+        assertThat(api.discoverRequests.map { it.sortBy })
+            .containsExactly("vote_count.desc", "vote_count.desc")
+        assertThat(api.discoverRequests.map { it.withOriginalLanguage })
+            .containsExactly("ja", null).inOrder()
+        assertThat(api.discoverRequests.map { it.withOriginCountry })
+            .containsExactly(null, "JP").inOrder()
+        assertThat(api.discoverRequests.map { it.withGenres }).containsExactly("16", "16")
+        assertThat(api.discoverRequests.all { it.voteCountGte == 500 }).isTrue()
+        // Merged across both scopes and sorted by TMDB vote count: the same order as the row.
+        assertThat(browseDao.items.sortedBy { it.orderIndex }.map { it.mediaId })
+            .containsExactly(1L, 4L, 2L).inOrder()
     }
 
     @Test
@@ -802,6 +851,7 @@ private class FakeTmdbApi : TmdbApi {
             monetization = monetization,
             releaseDateGte = releaseDateGte,
             firstAirDateGte = firstAirDateGte,
+            voteCountGte = voteCountGte,
             withOriginalLanguage = withOriginalLanguage,
             withOriginCountry = withOriginCountry,
         )
@@ -920,6 +970,7 @@ private data class DiscoverRequest(
     val monetization: String? = null,
     val releaseDateGte: String? = null,
     val firstAirDateGte: String? = null,
+    val voteCountGte: Int? = null,
     val withOriginalLanguage: String? = null,
     val withOriginCountry: String? = null,
 )

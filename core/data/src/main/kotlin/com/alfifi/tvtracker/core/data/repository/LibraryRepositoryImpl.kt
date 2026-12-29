@@ -55,12 +55,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import java.util.UUID
 import javax.inject.Inject
@@ -794,17 +793,27 @@ class LibraryRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Fire-and-forget IMDb enrichment for the visible library rows.
+     * Fire-and-forget IMDb enrichment for the visible library rows, without dropping personal
+     * updates from the same stream.
      *
-     * Keyed by *which rows* are visible, never by the emission. Enrichment writes the rating back
-     * onto `user_media` — the table this very flow observes — so an unguarded `onEach` feeds itself:
-     * the write invalidates the query, the query re-emits, and the next pass asks again. Measured
-     * live, that loop reached eleven thousand requests in a quarter of an hour and exhausted the
-     * heap of the debug build, whose HTTP inspector stores every response.
+     * Enrichment writes the rating back onto `user_media` — the table this very flow observes — so
+     * an unguarded trigger on every emission feeds itself: the write invalidates the query, the
+     * query re-emits, and the next pass asks again. Measured live, that loop reached eleven
+     * thousand requests in a quarter of an hour and exhausted the heap of the debug build, whose
+     * HTTP inspector stores every response. Triggering only when the visible row *set* changes
+     * keeps that guard while still forwarding every emission (likes, ratings, reviews) to the UI.
      */
-    private fun Flow<List<LibraryEntry>>.enrich(): Flow<List<LibraryEntry>> =
-        distinctUntilChangedBy { entries -> entries.map { it.mediaId to it.mediaType } }
-            .onEach { entries -> ratingsRepository.enrichLibraryInBackground(entries) }
+    private fun Flow<List<LibraryEntry>>.enrich(): Flow<List<LibraryEntry>> = flow {
+        var lastRowSet: List<Pair<Long, String>>? = null
+        collect { entries ->
+            emit(entries)
+            val rowSet = entries.map { it.mediaId to it.mediaType }
+            if (rowSet != lastRowSet) {
+                lastRowSet = rowSet
+                ratingsRepository.enrichLibraryInBackground(entries)
+            }
+        }
+    }
 
     private data class Counts(val rated: Int, val watched: Int, val watchlist: Int, val liked: Int)
 }

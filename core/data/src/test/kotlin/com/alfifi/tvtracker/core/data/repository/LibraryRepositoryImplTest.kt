@@ -27,6 +27,7 @@ import com.alfifi.tvtracker.core.database.entity.SmartListStatsEntity
 import com.alfifi.tvtracker.core.database.entity.UserMediaEntity
 import com.alfifi.tvtracker.core.domain.model.CustomList
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
+import com.alfifi.tvtracker.core.domain.model.LibraryEntry
 import com.alfifi.tvtracker.core.domain.model.ListCoverMode
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItem
@@ -177,17 +178,24 @@ class LibraryRepositoryImplTest {
             appScope = backgroundScope,
         )
         userMediaDao.upsert(userRow(mediaId = 1, rating = 4.0))
-        backgroundScope.launch(dispatcher) { enriching.observeRated().collect { } }
+        val seen = mutableListOf<LibraryEntry>()
+        backgroundScope.launch(dispatcher) {
+            enriching.observeRated().collect { entries -> seen.addAll(entries) }
+        }
         advanceUntilIdle()
         assertThat(ratings.libraryEnrichCalls).isEqualTo(1)
         // Enrichment writes the resolved rating back onto this very row, so Room re-emits the
         // query. The visible ids did not change, so the second pass must not ask the network again
         // — that self-feeding loop produced eleven thousand requests and an exhausted heap.
+        // The same-key emission must still reach the screen: a like flipped in place is not
+        // dropped by the enrichment guard.
         userMediaDao.upsert(
-            userRow(mediaId = 1, rating = 4.0).copy(imdbRating = 9.0, updatedAt = 2L),
+            userRow(mediaId = 1, rating = 4.0, liked = true)
+                .copy(imdbRating = 9.0, updatedAt = 2L),
         )
         advanceUntilIdle()
         assertThat(ratings.libraryEnrichCalls).isEqualTo(1)
+        assertThat(seen.last().isLiked).isTrue()
         // A genuinely different set of rows is still enriched.
         userMediaDao.upsert(userRow(mediaId = 2, rating = 3.0))
         advanceUntilIdle()
