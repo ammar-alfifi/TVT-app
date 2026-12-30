@@ -103,7 +103,9 @@ private fun LibraryEntry.toActivityEntry(): ActivityEntry = ActivityEntry(
     rating = userRating,
     liked = isLiked,
     review = review.orEmpty(),
-    date = (ratedAt ?: updatedAt).takeIf { it > 0L },
+    // Never updatedAt: it is the row's last touch (an import or a watchlist toggle), not when
+    // the rating/review happened. Undated legacy rows fall back to their watch date instead.
+    date = (ratedAt ?: watchedAt)?.takeIf { it > 0L },
 )
 
 private fun RatedEpisode.toActivityEntry(): ActivityEntry = ActivityEntry(

@@ -49,7 +49,8 @@ class ProfileSectionsViewModel @Inject constructor(
         // Each stream now reports its own failure and contributes empty rows instead.
         // Every rail dates itself by its own field. Sorting them all by `updatedAt` meant that
         // toggling a watchlist flag or editing a like reordered «تقييماتي» although no rating had
-        // changed, and the twelve shown were the twelve most recently *touched* titles.
+        // changed, and the twelve shown were the twelve most recently *touched* titles. Legacy
+        // rows with no rating date fall back to their watch date, never to that last touch.
         ProfileSections(
             loaded = true,
             failed = entriesFailed || historyFailed || continueFailed || episodesFailed,
@@ -57,10 +58,10 @@ class ProfileSectionsViewModel @Inject constructor(
             history = history,
             continueWatching = continueWatching,
             ratings = entries.filter { it.userRating != null }
-                .sortedByDescending { it.ratedAt ?: it.updatedAt },
+                .sortedByDescending { it.ratedAt ?: it.watchedAt ?: 0L },
             ratedEpisodes = ratedEpisodes,
             reviews = entries.filter { !it.review.isNullOrBlank() }
-                .sortedByDescending { it.ratedAt ?: it.updatedAt },
+                .sortedByDescending { it.ratedAt ?: it.watchedAt ?: 0L },
             reviewEpisodes = ratedEpisodes.filter { !it.review.isNullOrBlank() },
             watchlist = entries.filter { it.isInWatchlist }
                 .sortedByDescending { if (it.createdAt > 0) it.createdAt else it.updatedAt },

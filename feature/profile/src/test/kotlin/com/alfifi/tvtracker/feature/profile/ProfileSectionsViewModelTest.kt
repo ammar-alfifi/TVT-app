@@ -49,6 +49,7 @@ class ProfileSectionsViewModelTest {
         review: String? = null,
         isInWatchlist: Boolean = false,
         ratedAt: Long? = null,
+        watchedAt: Long? = null,
         updatedAt: Long = 1L,
         createdAt: Long = 0L,
     ) = LibraryEntry(
@@ -61,8 +62,8 @@ class ProfileSectionsViewModelTest {
         review = review,
         isLiked = isLiked,
         isInWatchlist = isInWatchlist,
-        isWatched = false,
-        watchedAt = null,
+        isWatched = watchedAt != null,
+        watchedAt = watchedAt,
         updatedAt = updatedAt,
         createdAt = createdAt,
         ratedAt = ratedAt,
@@ -90,6 +91,35 @@ class ProfileSectionsViewModelTest {
                 assertThat(sections.watchlist.map { it.mediaId }).containsExactly(3L)
             }
         }
+
+    @Test
+    fun `undated ratings sort by their watch date not by the last touch`() = runTest(testDispatcher) {
+        library.entries.value = listOf(
+            entry(
+                mediaId = 1,
+                userRating = 8.0,
+                review = "old",
+                ratedAt = null,
+                watchedAt = 100L,
+                updatedAt = 900L,
+            ),
+            entry(
+                mediaId = 2,
+                userRating = 7.0,
+                review = "new",
+                ratedAt = 500L,
+                updatedAt = 200L,
+            ),
+        )
+        val viewModel = ProfileSectionsViewModel(library)
+
+        viewModel.uiState.test {
+            val sections = expectMostRecentItem()
+
+            assertThat(sections.ratings.map { it.mediaId }).containsExactly(2L, 1L).inOrder()
+            assertThat(sections.reviews.map { it.mediaId }).containsExactly(2L, 1L).inOrder()
+        }
+    }
 
     // Regression: one broken stream must not wipe the other rails — it fails alone, empty.
     @Test

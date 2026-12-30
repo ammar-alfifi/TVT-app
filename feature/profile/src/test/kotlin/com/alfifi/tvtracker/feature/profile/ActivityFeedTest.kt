@@ -15,6 +15,7 @@ class ActivityFeedTest {
         review: String? = null,
         liked: Boolean = false,
         ratedAt: Long? = null,
+        watchedAt: Long? = null,
         updatedAt: Long = 0L,
         genreIds: List<Int> = emptyList(),
         originCountries: List<String> = emptyList(),
@@ -29,8 +30,8 @@ class ActivityFeedTest {
         review = review,
         isLiked = liked,
         isInWatchlist = false,
-        isWatched = false,
-        watchedAt = null,
+        isWatched = watchedAt != null,
+        watchedAt = watchedAt,
         updatedAt = updatedAt,
         ratedAt = ratedAt,
         genreIds = genreIds,
@@ -74,7 +75,7 @@ class ActivityFeedTest {
             ratedAt = 100L,
             updatedAt = 90L,
         )
-        val reviewOnly = work(mediaId = 2, review = "only words", updatedAt = 300L)
+        val reviewOnly = work(mediaId = 2, review = "only words", watchedAt = 300L, updatedAt = 900L)
         val ratedEpisode = episode(showId = 3, rating = 7.0, ratedAt = 200L, watchedAt = 150L)
         val reviewedEpisode = episode(showId = 4, review = "episode review", ratedAt = 250L)
         val sections = ProfileSections(
@@ -106,7 +107,7 @@ class ActivityFeedTest {
     fun `counts keep each filter to its own meaning`() {
         val ratedFilm = work(mediaId = 1, rating = 8.0, ratedAt = 100L)
         val ratedSeries = work(mediaId = 2, mediaType = "tv", rating = 9.0, ratedAt = 110L)
-        val reviewOnlyFilm = work(mediaId = 3, review = "words", updatedAt = 120L)
+        val reviewOnlyFilm = work(mediaId = 3, review = "words", watchedAt = 120L, updatedAt = 900L)
         val episodeRating = episode(showId = 4, rating = 7.0, ratedAt = 130L)
         val episodeReview = episode(showId = 5, review = "episode words", ratedAt = 140L)
         val sections = ProfileSections(
@@ -168,10 +169,17 @@ class ActivityFeedTest {
     }
 
     @Test
-    fun `dates fall back to the row's own source and undated rows stay last`() {
-        val series = work(mediaId = 1, mediaType = "tv", rating = 8.0, ratedAt = null, updatedAt = 400L)
+    fun `dates fall back to the watch date and the last touch never becomes an activity date`() {
+        val series = work(
+            mediaId = 1,
+            mediaType = "tv",
+            rating = 8.0,
+            ratedAt = null,
+            watchedAt = 400L,
+            updatedAt = 900L,
+        )
         val episode = episode(showId = 2, rating = 7.0, ratedAt = null, watchedAt = 300L)
-        val legacy = work(mediaId = 3, rating = 6.0, ratedAt = null, updatedAt = 0L)
+        val legacy = work(mediaId = 3, rating = 6.0, ratedAt = null, updatedAt = 800L)
         val sections = ProfileSections(
             loaded = true,
             ratings = listOf(series, legacy),
@@ -182,6 +190,7 @@ class ActivityFeedTest {
 
         assertThat(feed.series.single().date).isEqualTo(400L)
         assertThat(feed.episodes.single().date).isEqualTo(300L)
+        assertThat(feed.all.last().date).isNull()
         assertThat(feed.all.map { it.key }).containsExactly(
             "tv:1",
             "episode:tv:2:s1:e1",
