@@ -490,6 +490,40 @@ class DetailsViewModelTest {
         assertThat(repository.episodeWatchedCalls)
             .containsExactly(Triple(1, 2, true), Triple(1, 2, false))
             .inOrder()
+        assertThat(repository.watchedCalls).isEmpty()
+    }
+
+    @Test
+    fun `undoing an episode mark keeps the series watched flag`() = runTest(testDispatcher) {
+        repository.refreshResult = seriesDetails()
+        repository.seedUserState(
+            UserMediaState(
+                mediaId = MEDIA_ID,
+                mediaType = MEDIA_TYPE_TV,
+                userRating = null,
+                review = null,
+                isLiked = false,
+                isInWatchlist = false,
+                isWatched = true,
+                watchedAt = OLD_WATCH_DATE,
+            ),
+        )
+        ratingPrompts.enabled = false
+        val viewModel = viewModel()
+        viewModel.load(MEDIA_TYPE_TV, MEDIA_ID)
+
+        viewModel.episodeEvents.test {
+            viewModel.onToggleEpisodeWatch(episodeTwo())
+            awaitItem()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        viewModel.onUndoEpisodeWrite()
+
+        assertThat(repository.episodeWatchedCalls)
+            .containsExactly(Triple(1, 2, true), Triple(1, 2, false))
+            .inOrder()
+        assertThat(repository.watchedCalls).isEmpty()
     }
 
     @Test

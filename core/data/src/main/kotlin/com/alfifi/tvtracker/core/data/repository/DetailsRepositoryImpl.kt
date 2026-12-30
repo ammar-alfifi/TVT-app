@@ -441,19 +441,8 @@ class DetailsRepositoryImpl @Inject constructor(
         transactionRunner.run {
             val existing = episodeDao.allForShow(showId, mediaType)
                 .associateBy { it.season to it.episode }
-            // Only unchecking an episode that counts toward completion reopens the series.
-            // Marking an episode never un-completes it: the contract says a mark after finishing
-            // leaves the title flag alone. Specials and rows outside a sealed spine never counted
-            // toward completion, so touching them cannot break it either.
-            val completionBroken = !watched && episodes.any { mark ->
-                existing[mark.season to mark.number]?.isWatched == true &&
-                    seasonNumberingDao.countsTowardCompletion(
-                        showId,
-                        mediaType,
-                        mark.season,
-                        mark.number,
-                    )
-            }
+            // Marking or unmarking an episode never touches the show's own watched flag:
+            // finishing is a title-level declaration, independent of episode history.
             val rows = episodes.map { mark ->
                 val current = existing[mark.season to mark.number]
                 val base = current ?: EpisodeEntity(
@@ -481,7 +470,6 @@ class DetailsRepositoryImpl @Inject constructor(
                 )
             }
             episodeDao.upsertAll(rows)
-            if (completionBroken) reopenCompletedSeries(showId, mediaType)
         }
     }
 
@@ -511,22 +499,6 @@ class DetailsRepositoryImpl @Inject constructor(
         !watched -> null
         requested != null -> requested
         else -> current?.watchedAt ?: now()
-    }
-
-    /**
-     * Unchecking a counted episode invalidates a whole-series completion: the series is no longer
-     * complete, so its title flag and date are cleared (and the aggregated series entry in the
-     * watch log gives way to its episodes again). Marking an episode after finishing never clears
-     * the title flag, and bulk completion sets the title after its episodes either way.
-     */
-    private suspend fun reopenCompletedSeries(showId: Long, mediaType: String) {
-        // Same read-modify-write as updateUserMedia: one transaction (joining the caller's when
-        // nested), so a concurrent rating/like write cannot be overwritten by this stale copy.
-        transactionRunner.run {
-            val row = userMediaDao.get(showId, mediaType) ?: return@run
-            if (!row.isWatched) return@run
-            userMediaDao.upsert(row.copy(isWatched = false, watchedAt = null, updatedAt = now()))
-        }
     }
 
     override suspend fun setEpisodeFeedback(

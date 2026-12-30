@@ -795,7 +795,7 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
-    fun `removing a counted episode from the log reopens a completed series`() = runTest {
+    fun `removing a counted episode from the log keeps a completed series completed`() = runTest {
         userMediaDao.upsert(
             userRow(mediaId = SHOW_ID, mediaType = "tv", watched = true, watchedAt = 300L),
         )
@@ -816,8 +816,8 @@ class LibraryRepositoryImplTest {
         )
 
         assertThat(episodeDao.get(SHOW_ID, "tv", 1, 1)?.isWatched).isFalse()
-        assertThat(userMediaDao.get(SHOW_ID, "tv")?.isWatched).isFalse()
-        assertThat(userMediaDao.get(SHOW_ID, "tv")?.watchedAt).isNull()
+        assertThat(userMediaDao.get(SHOW_ID, "tv")?.isWatched).isTrue()
+        assertThat(userMediaDao.get(SHOW_ID, "tv")?.watchedAt).isEqualTo(300L)
     }
 
     @Test

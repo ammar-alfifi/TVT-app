@@ -267,22 +267,8 @@ class LibraryRepositoryImpl @Inject constructor(
         transactionRunner.run {
             val episode = episodeDao.get(entry.mediaId, entry.mediaType, season, number) ?: return@run
             episodeDao.upsertAll(listOf(episode.copy(isWatched = false, watchedAt = null)))
-            // Unwatching a counted episode un-completes the series, exactly as on the details
-            // screen (DetailsRepositoryImpl.reopenCompletedSeries). A special or an orphan row
-            // outside the sealed spine never completed it, so unchecking one keeps the title.
-            val counted = episode.isWatched && seasonNumberingDao.countsTowardCompletion(
-                entry.mediaId,
-                entry.mediaType,
-                season,
-                number,
-            )
-            if (counted) {
-                userMediaDao.get(entry.mediaId, entry.mediaType)?.let { row ->
-                    if (row.isWatched) {
-                        userMediaDao.upsert(row.copy(isWatched = false, watchedAt = null, updatedAt = now()))
-                    }
-                }
-            }
+            // Removing an episode only unmarks that episode; the show's title-level watched flag
+            // and its completion date stay as they are.
         }
     }
 

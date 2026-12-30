@@ -643,10 +643,9 @@ class DetailsViewModel @Inject constructor(
      * top of it completes a series one episode early.
      */
     private suspend fun completeIfAllWatched(details: MediaDetails) {
-        // Never short-circuit on the UI's `watched` copy: after an unmark reopens the series that
-        // copy can still say «watched» for a frame, and skipping here left a fully watched series
-        // unflagged in «متابعة المشاهدة». The repository decides from Room's count and keeps an
-        // existing completion date untouched.
+        // Never short-circuit on the UI's `watched` copy: it can lag a write by a frame, and
+        // skipping here left a fully watched series unflagged in «متابعة المشاهدة». The repository
+        // decides from Room's count and keeps an existing completion date untouched.
         // Best-effort follow-up to a write that already succeeded: the caller still has to
         // confirm (or prompt for) that write, so a failure here must never escape and lose
         // the confirmation — or take the screen's scope down with it. Real cancellation
@@ -1171,27 +1170,16 @@ class DetailsViewModel @Inject constructor(
             // read/write there threw out of the launch and crashed the screen — and ran
             // even when the undo write itself had already failed.
             runCatchingCancellable {
+                // Undoing an episode mark leaves the show's own watched flag untouched, the same
+                // way marking an episode never changes it.
                 repository.setEpisodesWatched(
                     showId = details.mediaId,
                     mediaType = details.mediaType,
                     episodes = write.marks,
                     watched = !write.watched,
                 )
-                // A mark that finished the series also wrote the title's flag; taking the mark back
-                // must not leave the show looking complete.
-                if (write.watched && completionLost(details)) {
-                    repository.setWatched(details.toSummary(), watched = false)
-                }
             }.onFailure { _episodeEvents.emit(EpisodeEvent.Failed) }
         }
-    }
-
-    /** True when the title is flagged watched but the stored episodes no longer reach the end. */
-    private suspend fun completionLost(details: MediaDetails): Boolean {
-        val total = details.regularEpisodeTotal().takeIf { it > 0 } ?: 0
-        return total > 0 &&
-            _uiState.value.watched &&
-            repository.watchedEpisodeCount(details.mediaId) < total
     }
 
     /**

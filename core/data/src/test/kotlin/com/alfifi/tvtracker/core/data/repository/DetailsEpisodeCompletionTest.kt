@@ -5,6 +5,7 @@ import com.alfifi.tvtracker.core.data.resolver.SeasonNumberingResolver
 import com.alfifi.tvtracker.core.database.entity.EpisodeEntity
 import com.alfifi.tvtracker.core.database.entity.EpisodeNumberEntity
 import com.alfifi.tvtracker.core.database.entity.SeasonNumberingEntity
+import com.alfifi.tvtracker.core.domain.model.EpisodeMark
 import com.alfifi.tvtracker.core.domain.model.MediaRef
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.network.model.TvMazeEpisodeDto
@@ -161,7 +162,7 @@ class DetailsEpisodeCompletionTest {
     }
 
     @Test
-    fun `unmarking a counted episode reopens a completed series`() = runTest {
+    fun `unmarking a counted episode leaves the completed series watched`() = runTest {
         val show = summary().copy(mediaType = "tv", title = "Show")
         repository.setWatched(show, watched = true, watchedAt = ORIGINAL_RATING_DATE)
         episodeDao.upsertAll(
@@ -185,8 +186,31 @@ class DetailsEpisodeCompletionTest {
         )
 
         val stored = userMediaDao.get(MEDIA_ID, "tv")
-        assertThat(stored?.isWatched).isFalse()
-        assertThat(stored?.watchedAt).isNull()
+        assertThat(stored?.isWatched).isTrue()
+        assertThat(stored?.watchedAt).isEqualTo(ORIGINAL_RATING_DATE)
+    }
+
+    @Test
+    fun `unmarking a whole season leaves the completed series watched`() = runTest {
+        val show = summary().copy(mediaType = "tv", title = "Show")
+        repository.setWatched(show, watched = true, watchedAt = ORIGINAL_RATING_DATE)
+        episodeDao.upsertAll(
+            (1..2).map { number ->
+                episode(1, number, 1000L + number, "E$number")
+                    .copy(isWatched = true, watchedAt = 1L)
+            },
+        )
+
+        repository.setEpisodesWatched(
+            showId = MEDIA_ID,
+            mediaType = "tv",
+            episodes = (1..2).map { number -> EpisodeMark(season = 1, number = number) },
+            watched = false,
+        )
+
+        val stored = userMediaDao.get(MEDIA_ID, "tv")
+        assertThat(stored?.isWatched).isTrue()
+        assertThat(stored?.watchedAt).isEqualTo(ORIGINAL_RATING_DATE)
     }
 
     @Test
