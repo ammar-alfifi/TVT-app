@@ -84,7 +84,8 @@ class EpisodeArtworkRepair @Inject constructor(
             }
             val title = match.name?.takeIf { it.isNotBlank() } ?: row.title
             val still = match.stillPath?.takeIf { it.isNotBlank() } ?: row.stillPath
-            if (title == row.title && still == row.stillPath) {
+            val episodeId = match.episodeId ?: row.episodeId
+            if (title == row.title && still == row.stillPath && episodeId == row.episodeId) {
                 // The listing answered and brought nothing new: stamp it like the no-listing
                 // branch, or every launch re-asks for a row that can never gain metadata.
                 if (row.noMetadataAt == null) {
@@ -96,6 +97,7 @@ class EpisodeArtworkRepair @Inject constructor(
             episodeDao.upsertAll(
                 listOf(
                     row.copy(
+                        episodeId = episodeId,
                         title = title,
                         stillPath = still,
                         seasonTotal = row.seasonTotal ?: details.numbers.size.takeIf { it > 0 },

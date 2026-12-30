@@ -24,7 +24,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.Circle
@@ -109,7 +108,6 @@ fun SeasonSection(
     onUnmarkSeason: (Int) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
     modifier: Modifier = Modifier,
-    onShareRatings: (ShareRatingsSource, Int?) -> Unit = { _, _ -> },
     seasonError: Boolean = false,
     onRetrySeason: () -> Unit = {},
     nextUp: NextUp? = null,
@@ -265,8 +263,6 @@ fun SeasonSection(
                     tab = SeasonTab.Episodes
                     focusEpisode = episodeNumber
                 },
-                source = effectiveRatingsSource,
-                onShare = onShareRatings,
                 onSeasonClick = selectSeason,
                 onEpisodeClick = { seasonNumber, episodeNumber ->
                     selectSeason(seasonNumber)
@@ -477,8 +473,6 @@ private fun SeasonRatingsView(
     mineOffered: Boolean,
     mineSelected: Boolean,
     onToggleMine: () -> Unit,
-    source: ShareRatingsSource,
-    onShare: (ShareRatingsSource, Int?) -> Unit,
     onOpenEpisode: (Int) -> Unit,
     onSeasonClick: (Int) -> Unit,
     onEpisodeClick: (seasonNumber: Int, episodeNumber: Int) -> Unit,
@@ -495,25 +489,15 @@ private fun SeasonRatingsView(
         return
     }
     Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs, Alignment.End),
-        ) {
-            if (mineOffered) {
-                MineRatingsChip(selected = mineSelected, onClick = onToggleMine)
-            }
-            IconButton(
-                onClick = {
-                    onShare(source, if (ratingsAll) null else selectedSeason)
-                },
+        if (mineOffered) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs, Alignment.End),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Share,
-                    contentDescription = stringResource(R.string.details_share_season_ratings),
-                )
+                MineRatingsChip(selected = mineSelected, onClick = onToggleMine)
             }
         }
         if (!ratingsAll && selectedSeason != null && summary != null) {

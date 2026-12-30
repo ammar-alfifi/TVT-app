@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -71,7 +70,6 @@ fun DetailsRatingsSheet(
     onOpenEpisodeRating: ((season: Int, episode: Int) -> Unit)? = null,
     onRetryEpisodeRatings: (() -> Unit)? = null,
     revealedEpisodes: Set<Pair<Int, Int>> = emptySet(),
-    onShare: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // Under spoiler protection the distribution and the season curve are built from watched (or
@@ -137,7 +135,7 @@ fun DetailsRatingsSheet(
             verticalArrangement = Arrangement.spacedBy(TvSpacing.md),
         ) {
             item {
-                RatingsSheetHeader(onShare = onShare, onDismiss = onDismiss)
+                RatingsSheetHeader(onDismiss = onDismiss)
             }
             item {
                 HeadlineRatingCard(details = details, userRating = state.userRating)
@@ -201,9 +199,9 @@ fun DetailsRatingsSheet(
     }
 }
 
-/** The ratings sheet's title row with the share action for the whole title's ratings. */
+/** The ratings sheet's title row with its close action. */
 @Composable
-private fun RatingsSheetHeader(onShare: (() -> Unit)?, onDismiss: () -> Unit) {
+private fun RatingsSheetHeader(onDismiss: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -215,14 +213,6 @@ private fun RatingsSheetHeader(onShare: (() -> Unit)?, onDismiss: () -> Unit) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
         )
-        if (onShare != null) {
-            IconButton(onClick = onShare) {
-                Icon(
-                    imageVector = Icons.Filled.Share,
-                    contentDescription = stringResource(R.string.details_share_rating_sheet),
-                )
-            }
-        }
         IconButton(onClick = onDismiss) {
             Icon(
                 imageVector = Icons.Filled.Close,

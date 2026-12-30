@@ -162,8 +162,6 @@ fun MediaShareSheet(
     onDismiss: () -> Unit,
     onCopySuccess: () -> Unit,
     modifier: Modifier = Modifier,
-    initialSource: ShareRatingsSource? = null,
-    initialSeasons: Set<Int>? = null,
     shareImagesViewModel: ShareImagesViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -171,12 +169,7 @@ fun MediaShareSheet(
     val graphicsLayer = rememberGraphicsLayer()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val settings = remember(details.mediaId, details.mediaType, initialSource, initialSeasons) {
-        ShareSettings().apply {
-            initialSource?.let { source = it }
-            initialSeasons?.let { selectedSeasons = it }
-        }
-    }
+    val settings = remember(details.mediaId, details.mediaType) { ShareSettings() }
     val artworkState by shareImagesViewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(details.mediaType, details.mediaId) {
         shareImagesViewModel.load(details.mediaType, details.mediaId)

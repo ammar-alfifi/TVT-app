@@ -66,17 +66,12 @@ private fun RatingsSheetHost(
     onOpenEpisodeRating: (EpisodeItem) -> Unit,
     onRetryEpisodeRatings: () -> Unit,
     revealedEpisodes: Set<Pair<Int, Int>> = emptySet(),
-    onShare: () -> Unit = {},
 ) {
     DetailsRatingsSheet(
         details = details,
         state = state,
         onDismiss = onDismiss,
         revealedEpisodes = revealedEpisodes,
-        onShare = {
-            onDismiss()
-            onShare()
-        },
         onRetryEpisodeRatings = onRetryEpisodeRatings,
         onOpenEpisodeRating = { seasonNumber, episodeNumber ->
             state.seasons[seasonNumber]?.episodes
@@ -117,8 +112,6 @@ fun DetailsContent(
     onSetSpoilerOverride: (Boolean) -> Unit,
     onClearSpoilerOverride: () -> Unit,
     onOpenEpisodeRating: (EpisodeItem) -> Unit,
-    onShareRatings: () -> Unit,
-    onShareSeasonRatings: (ShareRatingsSource, Int?) -> Unit,
     onChangePoster: () -> Unit,
     onRetryEpisodeRatings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -190,7 +183,6 @@ fun DetailsContent(
                 onMarkNext = onMarkNext,
                 onUnmarkSeason = onUnmarkSeason,
                 onOpenEpisodeRating = onOpenEpisodeRating,
-                onShareSeasonRatings = onShareSeasonRatings,
                 onOpenInfo = { infoOpen = true },
                 onOpenRatings = { ratingsOpen = true },
                 onOpenActions = { actionsOpen = true },
@@ -222,7 +214,6 @@ fun DetailsContent(
                 revealedEpisodes = revealedEpisodes,
                 onOpenEpisodeRating = onOpenEpisodeRating,
                 onRetryEpisodeRatings = onRetryEpisodeRatings,
-                onShare = onShareRatings,
             )
         }
         if (actionsOpen) {
@@ -386,7 +377,6 @@ private fun LazyListScope.detailsSections(
     onMarkNext: () -> Unit,
     onUnmarkSeason: (Int) -> Unit,
     onOpenEpisodeRating: (EpisodeItem) -> Unit,
-    onShareSeasonRatings: (ShareRatingsSource, Int?) -> Unit,
     onOpenInfo: () -> Unit,
     onOpenRatings: () -> Unit,
     onOpenActions: () -> Unit,
@@ -465,7 +455,6 @@ private fun LazyListScope.detailsSections(
                 onMarkNext = onMarkNext,
                 onUnmarkSeason = onUnmarkSeason,
                 onEditRating = onOpenEpisodeRating,
-                onShareRatings = onShareSeasonRatings,
                 nextUp = state.nextUp,
                 onOpenNext = { state.nextUp?.let { onSelectSeason(it.seasonNumber) } },
                 ratings = state.episodeRatings,

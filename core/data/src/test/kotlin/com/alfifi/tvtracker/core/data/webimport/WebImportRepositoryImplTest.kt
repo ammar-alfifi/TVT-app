@@ -634,6 +634,25 @@ class WebImportRepositoryImplTest {
     }
 
     @Test
+    fun `restored episodes keep the tmdb id so watch hours can read their runtime`() = runTest {
+        detailsRepo.onSeason = { _, season -> seasonDetails(season) }
+        val payload = buildJsonObject {
+            put("personalRatingScale", "10")
+            put(
+                "episodeProgress",
+                """{"tv:1396":[{"s":1,"e":2,"w":true,"at":1700000000000}]}""",
+            )
+        }.toString()
+
+        repository.import(payload, WebImportSource.BACKUP_FILE, WebImportMode.SKIP_EXISTING)
+            ?: error("payload was rejected")
+
+        val row = episodeDao.get(1396L, "tv", 1, 2)
+        assertThat(row?.episodeId).isEqualTo(10_002L)
+        assertThat(row?.title).isEqualTo("الحلقة 2")
+    }
+
+    @Test
     fun `a score given inside a list never becomes the episode's own rating`() = runTest {
         val payload = buildJsonObject {
             put("personalRatingScale", "10")
@@ -1042,7 +1061,7 @@ class WebImportRepositoryImplTest {
         episodeDao.upsertAll(
             listOf(
                 EpisodeEntity(
-                    episodeId = 1L,
+                    episodeId = null,
                     showId = 1396L,
                     mediaType = "tv",
                     season = 1,
@@ -1059,6 +1078,7 @@ class WebImportRepositoryImplTest {
 
         assertThat(written).isEqualTo(1)
         val repaired = episodeDao.get(1396L, "tv", 1, 2)
+        assertThat(repaired?.episodeId).isEqualTo(10_002L)
         assertThat(repaired?.title).isEqualTo("الحلقة 2")
         assertThat(repaired?.stillPath).isEqualTo("/still-s1-e2.jpg")
         // The user's own mark is not the repair's business.

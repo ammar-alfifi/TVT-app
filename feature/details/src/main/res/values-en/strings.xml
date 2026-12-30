@@ -353,6 +353,4 @@
     <string name="details_episode_jump_hint">Episode number (local or absolute)</string>
     <string name="details_anime_badge">Anime</string>
     <string name="details_season_specials">Specials</string>
-    <string name="details_share_rating_sheet">Share ratings</string>
-    <string name="details_share_season_ratings">Share season ratings</string>
 </resources>

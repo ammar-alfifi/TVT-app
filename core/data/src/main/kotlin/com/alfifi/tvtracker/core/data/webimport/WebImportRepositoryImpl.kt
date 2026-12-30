@@ -563,24 +563,27 @@ class WebImportRepositoryImpl @Inject constructor(
                 val (showId, season) = entry.key
                 val details = runCatchingCancellable { detailsRepository.season(showId, season) }
                     .getOrNull() ?: return@mapParallel
-                val names = details.episodes.associate { it.episodeNumber to it.name }
-                val stills = details.episodes
-                    .mapNotNull { item -> item.stillPath?.takeIf { it.isNotBlank() }?.let { item.episodeNumber to it } }
-                    .toMap()
+                val byNumber = details.episodes.associateBy { it.episodeNumber }
                 val total = details.numbers.size
                 entry.value.forEach { planned ->
                     val existing = episodeDao.get(showId, DEFAULT_MEDIA_TYPE, season, planned.episode)
                         ?: return@forEach
-                    val title = names[planned.episode]?.takeIf { it.isNotBlank() } ?: existing.title
+                    val match = byNumber[planned.episode]
+                    val title = match?.name?.takeIf { it.isNotBlank() } ?: existing.title
                     episodeDao.upsertAll(
                         listOf(
                             existing.copy(
+                                // The TMDB id is what the profile's watch-hours lookup keys on;
+                                // dropping it made every restored episode read as zero minutes even
+                                // though the season payload with its runtime was already cached.
+                                episodeId = match?.episodeId ?: existing.episodeId,
                                 title = title,
                                 seasonTotal = total.takeIf { it > 0 } ?: existing.seasonTotal,
                                 // The payload has no episode artwork, so a restored row starts bare
                                 // and the ratings screen falls back to the show's poster. The season
                                 // response is already in hand; take the still from it.
-                                stillPath = stills[planned.episode] ?: existing.stillPath,
+                                stillPath = match?.stillPath?.takeIf { it.isNotBlank() }
+                                    ?: existing.stillPath,
                             ),
                         ),
                     )

@@ -71,8 +71,6 @@ fun DetailsRoute(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     var posterOpen by rememberSaveable { mutableStateOf(false) }
     var shareOpen by rememberSaveable { mutableStateOf(false) }
-    var shareSource by remember { mutableStateOf<ShareRatingsSource?>(null) }
-    var shareSeasons by remember { mutableStateOf<Set<Int>?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val posterSavedMessage = stringResource(R.string.details_poster_saved)
@@ -267,16 +265,6 @@ fun DetailsRoute(
             onSetSpoilerOverride = viewModel::onSetSpoilerOverride,
             onClearSpoilerOverride = viewModel::onClearSpoilerOverride,
             onOpenEpisodeRating = viewModel::onEditEpisodeRating,
-            onShareRatings = {
-                shareSource = null
-                shareSeasons = null
-                shareOpen = true
-            },
-            onShareSeasonRatings = { source, season ->
-                shareSource = source
-                shareSeasons = season?.let(::setOf)
-                shareOpen = true
-            },
             onChangePoster = {
                 posterOpen = true
                 viewModel.loadPosterChoices()
@@ -293,11 +281,7 @@ fun DetailsRoute(
             title = state.details?.title ?: stringResource(R.string.details_title),
             collapsed = collapsed,
             onBack = onBack,
-            onShare = {
-                shareSource = null
-                shareSeasons = null
-                shareOpen = true
-            },
+            onShare = { shareOpen = true },
             scrollBehavior = scrollBehavior,
             modifier = Modifier.align(Alignment.TopCenter),
         )
@@ -335,17 +319,11 @@ fun DetailsRoute(
                 MediaShareSheet(
                     details = details,
                     state = state,
-                    onDismiss = {
-                        shareOpen = false
-                        shareSource = null
-                        shareSeasons = null
-                    },
+                    onDismiss = { shareOpen = false },
                     onCopySuccess = {
                         shareOpen = false
                         scope.launch { snackbarHostState.showSnackbar(shareCopiedMessage) }
                     },
-                    initialSource = shareSource,
-                    initialSeasons = shareSeasons,
                 )
             }
         }
@@ -414,8 +392,6 @@ private fun DetailsBody(
     onSetSpoilerOverride: (Boolean) -> Unit,
     onClearSpoilerOverride: () -> Unit,
     onOpenEpisodeRating: (EpisodeItem) -> Unit,
-    onShareRatings: () -> Unit,
-    onShareSeasonRatings: (ShareRatingsSource, Int?) -> Unit,
     onChangePoster: () -> Unit,
     onRetry: () -> Unit,
     onRetryEpisodeRatings: () -> Unit,
@@ -464,8 +440,6 @@ private fun DetailsBody(
                     onSetSpoilerOverride = onSetSpoilerOverride,
                     onClearSpoilerOverride = onClearSpoilerOverride,
                     onOpenEpisodeRating = onOpenEpisodeRating,
-                    onShareRatings = onShareRatings,
-                    onShareSeasonRatings = onShareSeasonRatings,
                     onChangePoster = onChangePoster,
                     onRetryEpisodeRatings = onRetryEpisodeRatings,
                     modifier = Modifier
