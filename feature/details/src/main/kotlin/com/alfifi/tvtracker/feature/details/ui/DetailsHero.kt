@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -57,6 +58,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +79,7 @@ import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
+import com.alfifi.tvtracker.core.ui.R as CoreUiR
 
 /**
  * Trakt-style hero: softened backdrop, large centred poster, title art, creator line, one metadata
@@ -170,6 +174,7 @@ fun DetailsHero(
             )
             RatingButton(
                 rating = state.userRating,
+                liked = state.liked,
                 onClick = onOpenRating,
                 modifier = Modifier.padding(top = if (compact) COMPACT_ITEM_SPACING else 10.dp),
             )
@@ -637,13 +642,29 @@ private fun RatingsStrip(
 /**
  * The title's only rating entry: one button that opens the shared feedback sheet, where the
  * rating, the favorite flag and the review are edited together. It shows the stored rating so
- * the hero still answers "what did I give this?" without opening anything.
+ * the hero still answers "what did I give this?" without opening anything, and a filled heart
+ * beside it when the title is liked — the same button, never a second action.
  */
 @Composable
-private fun RatingButton(rating: Double?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun RatingButton(
+    rating: Double?,
+    liked: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val likedState = stringResource(CoreUiR.string.rating_sheet_like_state_on)
     // The primary action of the screen, so it wears the primary button every other screen's main
     // action wears ("قائمة جديدة", "استكشف الآن"); the tonal fill belongs to selected controls.
-    Button(onClick = onClick, modifier = modifier) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.then(
+            if (liked) {
+                Modifier.semantics { stateDescription = likedState }
+            } else {
+                Modifier
+            },
+        ),
+    ) {
         Icon(
             imageVector = Icons.Filled.Star,
             contentDescription = null,
@@ -660,6 +681,14 @@ private fun RatingButton(rating: Double?, onClick: () -> Unit, modifier: Modifie
                 )
             },
         )
+        if (liked) {
+            Spacer(modifier = Modifier.width(TvSpacing.xs))
+            Icon(
+                imageVector = Icons.Filled.Favorite,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -208,6 +209,7 @@ internal fun ShareChartCard(
     points: List<SeasonRatingPoint>,
     ratings: Map<Int, Map<Int, Double>>,
     score: ShareCardScore?,
+    liked: Boolean,
     layout: ShareChartLayout,
     options: ShareChartOptions,
     palette: ShareCardPalette,
@@ -240,6 +242,7 @@ internal fun ShareChartCard(
                         posterPainter = posterPainter,
                         showPoster = showPoster,
                         score = score,
+                        liked = liked,
                         palette = palette,
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -264,6 +267,7 @@ internal fun ShareChartCard(
                         backdropPainter = backdropPainter,
                         showPoster = showPoster,
                         score = score,
+                        liked = liked,
                         palette = palette,
                         fadeBanner = true,
                     )
@@ -350,6 +354,7 @@ internal fun ShareChartCard(
                                 }
                                 ShareScoreRow(
                                     score = score,
+                                    liked = liked,
                                     palette = palette,
                                     textSize = SCORE_TEXT_SIZE,
                                 )
@@ -502,6 +507,7 @@ internal fun ShareTopHeader(
     score: ShareCardScore?,
     palette: ShareCardPalette,
     modifier: Modifier = Modifier,
+    liked: Boolean = false,
     bannerHeight: Dp = TOP_BANNER_HEIGHT,
     posterWidth: Dp = TOP_POSTER_WIDTH,
     posterHeight: Dp = TOP_POSTER_HEIGHT,
@@ -565,6 +571,7 @@ internal fun ShareTopHeader(
             Column {
                 ShareScoreRow(
                     score = score,
+                    liked = liked,
                     palette = palette,
                     textSize = TOP_SCORE_TEXT_SIZE,
                     showOfTen = true,
@@ -608,6 +615,7 @@ internal fun ShareSeriesLeftColumn(
     posterPainter: Painter,
     showPoster: Boolean,
     score: ShareCardScore?,
+    liked: Boolean,
     palette: ShareCardPalette,
     modifier: Modifier = Modifier,
 ) {
@@ -626,9 +634,10 @@ internal fun ShareSeriesLeftColumn(
             Spacer(modifier = Modifier.height(TvSpacing.sm))
         }
         Column(verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs)) {
-            score?.let {
+            if (score != null || liked) {
                 ShareScoreRow(
-                    score = it,
+                    score = score,
+                    liked = liked,
                     palette = palette,
                     textSize = SCORE_TEXT_SIZE,
                     modifier = Modifier.padding(bottom = TvSpacing.xxs),
@@ -719,42 +728,56 @@ internal fun ShareScoreRow(
     palette: ShareCardPalette,
     textSize: Int,
     modifier: Modifier = Modifier,
+    liked: Boolean = false,
     showOfTen: Boolean = false,
 ) {
-    val score = score ?: return
+    if (score == null && !liked) return
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
         modifier = modifier,
     ) {
-        Icon(
-            imageVector = Icons.Filled.Star,
-            contentDescription = null,
-            tint = palette.accent,
-            modifier = Modifier.size((textSize * STAR_TEXT_RATIO).dp),
-        )
-        Text(
-            text = if (showOfTen) {
-                stringResource(R.string.details_share_score_of_ten, RatingFormat.oneDecimal(score.value))
-            } else {
-                RatingFormat.oneDecimal(score.value)
-            },
-            style = TextStyle(
-                fontFamily = PlexArabic,
-                fontSize = textSize.sp,
-                lineHeight = (textSize + SCORE_LINE_EXTRA).sp,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.primary,
-            ),
-            maxLines = 1,
-        )
-        score.votes?.let { votes ->
+        score?.let { cardScore ->
+            Icon(
+                imageVector = Icons.Filled.Star,
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size((textSize * STAR_TEXT_RATIO).dp),
+            )
             Text(
-                text = "(${compactCount(votes)})",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    color = palette.secondary,
+                text = if (showOfTen) {
+                    stringResource(
+                        R.string.details_share_score_of_ten,
+                        RatingFormat.oneDecimal(cardScore.value),
+                    )
+                } else {
+                    RatingFormat.oneDecimal(cardScore.value)
+                },
+                style = TextStyle(
+                    fontFamily = PlexArabic,
+                    fontSize = textSize.sp,
+                    lineHeight = (textSize + SCORE_LINE_EXTRA).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary,
                 ),
                 maxLines = 1,
+            )
+            cardScore.votes?.let { votes ->
+                Text(
+                    text = "(${compactCount(votes)})",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = palette.secondary,
+                    ),
+                    maxLines = 1,
+                )
+            }
+        }
+        if (liked) {
+            Icon(
+                imageVector = Icons.Filled.Favorite,
+                contentDescription = stringResource(R.string.details_share_liked),
+                tint = palette.accent,
+                modifier = Modifier.size((textSize * LIKE_TEXT_RATIO).dp),
             )
         }
     }
@@ -1356,6 +1379,9 @@ private const val BG_TEXT_SHADOW_BLUR = 6f
 
 /** The score star's edge as a share of its number's text size, so the row stays balanced. */
 private const val STAR_TEXT_RATIO = 0.9f
+
+/** The like heart sits a touch smaller than the star so it never crowds the score. */
+private const val LIKE_TEXT_RATIO = 0.82f
 private const val SCORE_TEXT_SIZE = 20
 private const val SCORE_LINE_EXTRA = 4
 private const val CELL_LINE_EXTRA = 5

@@ -1318,6 +1318,7 @@ private fun ShareCardContent(
             points = points,
             ratings = ratings,
             score = score,
+            liked = state.liked,
             layout = chartLayout,
             options = options,
             palette = palette,
