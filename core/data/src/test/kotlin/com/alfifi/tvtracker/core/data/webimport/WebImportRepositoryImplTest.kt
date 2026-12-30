@@ -1086,6 +1086,40 @@ class WebImportRepositoryImplTest {
         assertThat(repaired?.watchedAt).isEqualTo(1_700_000_000_000L)
     }
 
+    /**
+     * An old import already has its title and still from the pre-fix enrichment, but no TMDB id;
+     * the repair pass must still pick it up and fill the id so watch hours can resolve its runtime.
+     */
+    @Test
+    fun `the repair pass fills the tmdb id on an otherwise complete imported episode`() = runTest {
+        detailsRepo.onSeason = { _, season -> seasonDetails(season) }
+        episodeDao.upsertAll(
+            listOf(
+                EpisodeEntity(
+                    episodeId = null,
+                    showId = 1396L,
+                    mediaType = "tv",
+                    season = 1,
+                    episode = 2,
+                    title = "الحلقة 2",
+                    isWatched = true,
+                    watchedAt = 1_700_000_000_000L,
+                    userRating = null,
+                    stillPath = "/still-s1-e2.jpg",
+                ),
+            ),
+        )
+
+        val written = EpisodeArtworkRepair(episodeDao, userMediaDao, detailsRepo).repair()
+
+        assertThat(written).isEqualTo(1)
+        val repaired = episodeDao.get(1396L, "tv", 1, 2)
+        assertThat(repaired?.episodeId).isEqualTo(10_002L)
+        assertThat(repaired?.title).isEqualTo("الحلقة 2")
+        assertThat(repaired?.stillPath).isEqualTo("/still-s1-e2.jpg")
+        assertThat(repaired?.watchedAt).isEqualTo(1_700_000_000_000L)
+    }
+
     /** A season the API will not answer leaves the row exactly as it was, for a later pass. */
     @Test
     fun `a season the repair cannot reach leaves the episode untouched`() = runTest {
@@ -1679,7 +1713,7 @@ private class ImportEpisodeDao : EpisodeDao {
 
     override suspend fun missingArtwork(limit: Int, retryBefore: Long): List<EpisodeEntity> = rows.value
         .filter { row ->
-            val bare = row.title.isNullOrBlank() || row.stillPath == null
+            val bare = row.title.isNullOrBlank() || row.stillPath == null || row.episodeId == null
             val marked = row.isWatched || row.userRating != null || row.isLiked ||
                 !row.review.isNullOrBlank()
             bare && marked

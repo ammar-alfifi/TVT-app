@@ -14,11 +14,13 @@ import javax.inject.Singleton
 /**
  * Finishes what a cut-short import started.
  *
- * A backup payload carries an episode's date, score, heart and review, but never its name or its
- * still — those come from the season endpoint after the rows are written. If the app is closed, the
- * process killed, or the network drops before that pass ends, the rows stay bare and every screen
- * that draws an episode falls back to the series poster with no title. This pass closes the gap on
- * a later launch, one season request per (show, season) that still needs it.
+ * A backup payload carries an episode's date, score, heart and review, but never its name, its
+ * still, or its TMDB id — those come from the season endpoint after the rows are written. If the
+ * app is closed, the process killed, or the network drops before that pass ends, the rows stay bare
+ * and every screen that draws an episode falls back to the series poster with no title. Older
+ * imports also predate persisting the id at all, so the same pass backfills it and watch hours
+ * recover without a re-import. This runs on a later launch, one season request per (show, season)
+ * that still needs it.
  */
 @Singleton
 class EpisodeArtworkRepair @Inject constructor(

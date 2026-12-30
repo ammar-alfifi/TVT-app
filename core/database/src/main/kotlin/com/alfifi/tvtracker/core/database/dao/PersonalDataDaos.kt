@@ -88,14 +88,15 @@ interface EpisodeDao {
     fun observeWatched(): Flow<List<EpisodeEntity>>
 
     /**
-     * Episodes the user has a mark on that still lack the name or the still a restore should have
-     * given them. A payload carries neither, so a shortened import leaves the rows bare and every
-     * screen that draws an episode shows a placeholder; this is what the repair pass reads.
+     * Episodes the user has a mark on that still lack the name, the still, or the TMDB episode id
+     * a restore should have given them. Rows imported before the importer persisted `episodeId`
+     * already carry a title and still, so without the id check the watch-hours lookup keeps reading
+     * them as zero until the user re-imports; this is what the repair pass reads.
      */
     @Query(
         """
         SELECT * FROM episodes
-        WHERE (title IS NULL OR TRIM(title) = '' OR stillPath IS NULL)
+        WHERE (title IS NULL OR TRIM(title) = '' OR stillPath IS NULL OR episodeId IS NULL)
           AND (noMetadataAt IS NULL OR noMetadataAt < :retryBefore)
           AND (isWatched = 1 OR userRating IS NOT NULL OR isLiked = 1
                OR TRIM(COALESCE(review, '')) <> '')
