@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -286,6 +287,7 @@ private fun BrowseGrid(
             pagingItems.itemCount == 0 -> TvStateSection(
                 title = stringResource(R.string.browse_empty_title),
                 description = stringResource(R.string.browse_empty_desc),
+                icon = Icons.Filled.Movie,
             )
 
             else -> Column(modifier = Modifier.fillMaxSize()) {

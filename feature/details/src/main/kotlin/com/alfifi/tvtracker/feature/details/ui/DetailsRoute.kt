@@ -21,8 +21,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +73,7 @@ fun DetailsRoute(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val topBarBottomPx = remember { mutableFloatStateOf(0f) }
     var posterOpen by rememberSaveable { mutableStateOf(false) }
     var shareOpen by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -242,6 +247,7 @@ fun DetailsRoute(
         DetailsBody(
             state = state,
             scrollBehavior = scrollBehavior,
+            topBarBottomPx = topBarBottomPx,
             onMediaClick = onMediaClick,
             onPersonClick = onPersonClick,
             onOpenUrl = onOpenUrl,
@@ -283,6 +289,7 @@ fun DetailsRoute(
             onBack = onBack,
             onShare = { shareOpen = true },
             scrollBehavior = scrollBehavior,
+            onBottomChange = { topBarBottomPx.floatValue = it },
             modifier = Modifier.align(Alignment.TopCenter),
         )
         SnackbarHost(
@@ -369,6 +376,7 @@ fun DetailsRoute(
 private fun DetailsBody(
     state: DetailsUiState,
     scrollBehavior: TopAppBarScrollBehavior,
+    topBarBottomPx: State<Float>,
     onMediaClick: (MediaSummary) -> Unit,
     onPersonClick: (Long) -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -417,6 +425,7 @@ private fun DetailsBody(
             ) {
                 DetailsContent(
                     state = state,
+                    topBarBottomPx = topBarBottomPx,
                     onMediaClick = onMediaClick,
                     onPersonClick = onPersonClick,
                     onOpenUrl = onOpenUrl,
@@ -459,6 +468,7 @@ private fun DetailsTopBar(
     onBack: () -> Unit,
     onShare: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior,
+    onBottomChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // The bar's background fades with the continuous fraction, so this read stays here — inside
@@ -502,7 +512,9 @@ private fun DetailsTopBar(
             navigationIconContentColor = contentColor,
             actionIconContentColor = contentColor,
         ),
-        modifier = modifier,
+        modifier = modifier.onGloballyPositioned { coordinates ->
+            onBottomChange(coordinates.positionInWindow().y + coordinates.size.height)
+        },
     )
 }
 

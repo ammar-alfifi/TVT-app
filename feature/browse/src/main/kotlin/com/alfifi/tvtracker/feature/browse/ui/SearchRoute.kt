@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -143,8 +144,14 @@ fun SearchRoute(
                 onHistorySelect = viewModel::onHistorySelected,
                 onClearHistory = viewModel::clearHistory,
                 onRetry = viewModel::retry,
-                onPersonClick = onPersonClick,
-                onMediaClick = onMediaClick,
+                onPersonClick = { personId ->
+                    viewModel.onResultSelected()
+                    onPersonClick(personId)
+                },
+                onMediaClick = { media ->
+                    viewModel.onResultSelected()
+                    onMediaClick(media)
+                },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -212,6 +219,7 @@ private fun SearchBody(
             state.searched -> TvStateSection(
                 title = stringResource(R.string.search_no_results_title),
                 description = stringResource(R.string.search_no_results_desc),
+                icon = Icons.Filled.SearchOff,
             )
 
             else -> HistorySection(

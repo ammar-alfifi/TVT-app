@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -366,6 +367,7 @@ private fun ActivityMessage(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActivityFilterRow(
     feed: ActivityFeed,
@@ -373,12 +375,17 @@ private fun ActivityFilterRow(
     onSelect: (ActivityFilter) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyRow(
-        modifier = modifier.fillMaxWidth(),
+    // The chips wrap instead of scrolling sideways: in RTL the last chip sat clipped at the edge,
+    // and a partially clipped chip is an unreliable touch target. Wrapping keeps every filter
+    // fully visible and tappable at any font scale.
+    FlowRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = TvSpacing.xs),
         horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-        contentPadding = PaddingValues(vertical = TvSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
     ) {
-        items(ActivityFilter.entries, key = { it }) { filter ->
+        ActivityFilter.entries.forEach { filter ->
             val count = feed.count(filter)
             FilterChip(
                 selected = filter == selected,

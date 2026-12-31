@@ -20,17 +20,14 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -78,10 +75,6 @@ internal fun PinnedListDetailContent(
     onSavePersonal: (Double?, Boolean, String?) -> Unit,
     onEpisodeRatingDismiss: () -> Unit,
     onSaveEpisodePersonal: (Double?, Boolean, String?) -> Unit,
-    onRemoveDismiss: () -> Unit,
-    onRemoveConfirm: () -> Unit,
-    onEpisodeRemoveDismiss: () -> Unit,
-    onEpisodeRemoveConfirm: () -> Unit,
     onRetry: () -> Unit,
     onMediaClick: (MediaSummary) -> Unit,
     onExplore: () -> Unit,
@@ -193,7 +186,7 @@ internal fun PinnedListDetailContent(
                         PinnedListBody(
                             state = state,
                             callbacks = callbacks,
-                            onClearFilter = {},
+                            onClearFilter = { onWatchedCategory(WatchedCategory.ALL) },
                             onMediaClick = onMediaClick,
                             onExplore = onExplore,
                         )
@@ -253,22 +246,6 @@ internal fun PinnedListDetailContent(
             subtitle = subtitle,
             onDismiss = onEpisodeRatingDismiss,
             onSave = { rating, liked, review -> onSaveEpisodePersonal(rating, liked, review) },
-        )
-    }
-
-    state.pendingRemoval?.let { entry ->
-        RemoveFromPinnedDialog(
-            kind = state.kind,
-            title = entry.title,
-            onDismiss = onRemoveDismiss,
-            onConfirm = onRemoveConfirm,
-        )
-    }
-
-    state.pendingRemovalEpisode?.let {
-        RemoveRatedEpisodeDialog(
-            onDismiss = onEpisodeRemoveDismiss,
-            onConfirm = onEpisodeRemoveConfirm,
         )
     }
 }
@@ -546,41 +523,6 @@ private fun PinnedListEmptyState(
             },
         )
     }
-}
-
-@Composable
-private fun RemoveFromPinnedDialog(
-    kind: PinnedListKind,
-    title: String,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    val description = stringResource(
-        when (kind) {
-            PinnedListKind.WATCHLIST -> R.string.library_pinned_remove_watchlist
-            PinnedListKind.WATCHED -> R.string.library_pinned_remove_watched
-            PinnedListKind.RATED -> R.string.library_pinned_remove_rated
-            PinnedListKind.LIKED -> R.string.library_pinned_remove_liked
-        },
-    )
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.library_pinned_remove_title, title)) },
-        text = { Text(text = description) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(
-                    text = stringResource(R.string.library_remove_item),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.library_cancel))
-            }
-        },
-    )
 }
 
 @Composable

@@ -151,6 +151,32 @@ class BrowseRemoteMediatorTest {
     }
 
     @Test
+    fun `trending drill-down applies its genres and year locally`() = runTest {
+        val filtered = BrowseFilters(
+            kind = MediaKind.MOVIE,
+            mode = BrowseMode.TRENDING,
+            includedGenres = setOf(18),
+            year = 2024,
+        )
+        api.pages[1] = TmdbPagedResponse(
+            page = 1,
+            totalPages = 1,
+            results = listOf(
+                dto(1, genres = listOf(18), releaseDate = "2024-05-01"),
+                dto(2, genres = listOf(28), releaseDate = "2024-05-01"),
+                dto(3, genres = listOf(18), releaseDate = "2020-05-01"),
+                dto(4, genres = listOf(18, 28), releaseDate = "2024-06-01"),
+            ),
+        )
+
+        mediatorFor(filtered).load(LoadType.REFRESH, state())
+
+        assertThat(api.trendingRequests).containsExactly("movie")
+        assertThat(browseDao.items.sortedBy { it.orderIndex }.map { it.mediaId })
+            .containsExactly(1L, 4L).inOrder()
+    }
+
+    @Test
     fun `trending series use the series activity trend`() = runTest {
         api.pages[1] = page(page = 1, totalPages = 1, count = 1)
 
@@ -570,6 +596,7 @@ class BrowseRemoteMediatorTest {
         language: String? = "en",
         popularity: Double? = null,
         voteCount: Int? = null,
+        releaseDate: String? = null,
     ) = TmdbMediaDto(
         id = id,
         title = "Title $id",
@@ -578,6 +605,7 @@ class BrowseRemoteMediatorTest {
         originalLanguage = language,
         popularity = popularity,
         voteCount = voteCount,
+        releaseDate = releaseDate,
     )
 
     private fun animeDto(id: Long, popularity: Double? = null, voteCount: Int? = null) =

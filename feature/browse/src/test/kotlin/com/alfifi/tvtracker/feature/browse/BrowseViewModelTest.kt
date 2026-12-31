@@ -124,6 +124,58 @@ class BrowseViewModelTest {
     }
 
     @Test
+    fun `a section-less entry opens Discover even with a saved Trending query`() =
+        runTest(testDispatcher) {
+            preferences.initial = BrowseFilters(kind = MediaKind.MOVIE, mode = BrowseMode.TRENDING)
+            val viewModel = viewModel()
+            backgroundScope.launch { viewModel.pagingData.collect { } }
+            backgroundScope.launch { viewModel.uiState.collect { } }
+            runCurrent()
+
+            viewModel.onAnimeScopeSelected(kind = MediaKind.MOVIE, animeOnly = false)
+            runCurrent()
+
+            assertThat(viewModel.uiState.value.filters.mode).isEqualTo(BrowseMode.DISCOVER)
+            assertThat(viewModel.uiState.value.tab).isEqualTo(BrowseTab.MOVIES)
+            assertThat(repository.requested.last().mode).isEqualTo(BrowseMode.DISCOVER)
+        }
+
+    @Test
+    fun `filters applied inside a drill-down are not persisted`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        backgroundScope.launch { viewModel.uiState.collect { } }
+        runCurrent()
+        val updated = BrowseFilters(
+            kind = MediaKind.MOVIE,
+            mode = BrowseMode.TRENDING,
+            year = 2024,
+        )
+
+        viewModel.onFiltersApplied(updated, persist = false)
+
+        assertThat(viewModel.uiState.value.filters.year).isEqualTo(2024)
+        assertThat(preferences.saved).isEmpty()
+    }
+
+    @Test
+    fun `selecting the Trending tab clears Discover filters`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        backgroundScope.launch { viewModel.uiState.collect { } }
+        runCurrent()
+        viewModel.onFiltersApplied(
+            BrowseFilters(year = 2024, providerIds = setOf(8), minImdbVotes = 500),
+        )
+
+        viewModel.onTabSelected(BrowseTab.TRENDING)
+
+        val state = viewModel.uiState.value.filters
+        assertThat(state.mode).isEqualTo(BrowseMode.TRENDING)
+        assertThat(state.year).isNull()
+        assertThat(state.providerIds).isEmpty()
+        assertThat(state.minImdbVotes).isEqualTo(BrowseFilters.DEFAULT_MIN_IMDB_VOTES)
+    }
+
+    @Test
     fun `refresh clears the cached feed and re-requests paging`() = runTest(testDispatcher) {
         val viewModel = viewModel()
         backgroundScope.launch { viewModel.pagingData.collect { } }

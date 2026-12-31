@@ -64,6 +64,8 @@
     <string name="person_place_of_birth">Place of birth: %1$s</string>
     <string name="person_follow_add">Follow</string>
     <string name="person_follow_remove">Follow</string>
+    <string name="person_follow_state_following">Following this person</string>
+    <string name="person_follow_state_not_following">Not following this person</string>
     <string name="person_bio_more">Show more</string>
     <string name="person_bio_less">Show less</string>
     <string name="person_department_acting">Acting</string>

@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -145,7 +146,17 @@ private fun PersonTopBar(
             }
         },
         actions = {
-            IconButton(onClick = onToggleFavorite) {
+            val followState = stringResource(
+                if (isFavorite) {
+                    R.string.person_follow_state_following
+                } else {
+                    R.string.person_follow_state_not_following
+                },
+            )
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.semantics { stateDescription = followState },
+            ) {
                 Icon(
                     imageVector = if (isFavorite) {
                         Icons.Filled.CheckCircle

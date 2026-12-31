@@ -38,10 +38,6 @@ data class PinnedListDetailUiState(
     val ratingTarget: LibraryEntry? = null,
     /** The episode row whose rating sheet is open. */
     val ratingTargetEpisode: RatedEpisode? = null,
-    /** The title row waiting for the removal confirmation. */
-    val pendingRemoval: LibraryEntry? = null,
-    /** The episode row waiting for the removal confirmation. */
-    val pendingRemovalEpisode: RatedEpisode? = null,
     val feedback: PinnedListFeedback? = null,
 ) {
 
@@ -113,22 +109,12 @@ data class PinnedListDetailUiState(
         episodes.sortedWith(sort.episodeComparator())
     }
 
-    /**
-     * True when the list is not empty but the filter hides everything.
-     *
-     * «تمت المشاهدة» has no mixed state to fall back to — its sections are exclusive, so an empty
-     * section is an empty section, not a filter the user can clear.
-     */
-    val filteredEmpty: Boolean get() = !isWatched && entries.isNotEmpty() && visible.isEmpty()
+    /** True when the list is not empty but the active category/filter hides everything. */
+    val filteredEmpty: Boolean get() = entries.isNotEmpty() && visible.isEmpty()
 }
 
-/** One snackbar message after a removal or a failed personal write. */
+/** One snackbar message after a failed personal write. */
 sealed interface PinnedListFeedback {
-    data class Removed(val title: String) : PinnedListFeedback
-
-    /** An episode's score was cleared; the episode itself and its review stay. */
-    data object EpisodeRemoved : PinnedListFeedback
-
     /** A personal write failed; the row keeps the values it had before the failed attempt. */
     data object WriteFailed : PinnedListFeedback
 }

@@ -291,9 +291,10 @@ internal class BrowseRemoteMediator(
     )
 
     /**
-     * Fetches starting at [page] and keeps only the rows this query may show: never adult, and
-     * anime series exactly when the category asks for it. When the predicate dropped rows,
-     * following pages backfill the visible page up to [BrowsePaging.PAGE_SIZE],
+     * Fetches starting at [page] and keeps only the rows this query may show: never adult,
+     * anime series exactly when the category asks for it, and — for Trending, whose endpoint
+     * has no filter parameters — the genres and year the sheet offers. When a predicate dropped
+     * rows, following pages backfill the visible page up to [BrowsePaging.PAGE_SIZE],
      * at most [BrowsePaging.MAX_OVERFETCH_PAGES] extra fetches; everything collected is
      * inserted as one page, so nothing is skipped or duplicated across the boundary.
      */
@@ -306,7 +307,7 @@ internal class BrowseRemoteMediator(
             val mapped = response.results
                 .filterNot { it.adult == true }
                 .map { it.toSummary(filters.kind.raw) }
-            val kept = mapped.filter { passesAnimeScope(it) }
+            val kept = mapped.filter { passesAnimeScope(it) && passesTrendingFilters(it) }
             val droppedHere = mapped.size - kept.size
             summaries += kept
             val end = response.totalPages?.let { current >= it } ?: response.results.isEmpty()
@@ -335,6 +336,27 @@ internal class BrowseRemoteMediator(
             )
         } ?: false
         return if (filters.animeOnly) anime else !anime
+    }
+
+    /**
+     * Trending carries TMDB's genre ids and release date but the endpoint accepts no filters.
+     * The sheet therefore offers only genres, year and the vote floor for this mode; genres and
+     * year are applied here over each card (the vote floor runs after rating resolution, like
+     * every other grid). The anime scope's animation exemption matches the discover modes.
+     */
+    private fun passesTrendingFilters(card: MediaSummary): Boolean {
+        if (filters.mode != BrowseMode.TRENDING) return true
+        val includedOk = filters.includedGenres.isEmpty() ||
+            card.genreIds.containsAll(filters.includedGenres)
+        val excluded = if (filters.animeOnly) {
+            filters.excludedGenres - AnimeClassification.ANIMATION_GENRE_ID
+        } else {
+            filters.excludedGenres
+        }
+        val excludedOk = card.genreIds.none { it in excluded }
+        val year = card.releaseDate?.take(YEAR_LENGTH)?.toIntOrNull()
+        val yearOk = filters.year == null || year == filters.year
+        return includedOk && excludedOk && yearOk
     }
 
     /**

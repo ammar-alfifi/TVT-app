@@ -14,6 +14,7 @@ import com.alfifi.tvtracker.core.domain.model.Genre
 import com.alfifi.tvtracker.core.domain.model.MediaKind
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.RankBy
+import com.alfifi.tvtracker.core.domain.model.SortOption
 import com.alfifi.tvtracker.core.domain.model.WatchProvider
 import com.alfifi.tvtracker.core.domain.model.browseQuery
 import com.alfifi.tvtracker.core.domain.model.rankBy
@@ -171,6 +172,15 @@ class BrowseViewModel @Inject constructor(
             BrowseTab.TRENDING -> filters.value.copy(
                 mode = BrowseMode.TRENDING,
                 animeOnly = false,
+                // The Trending feed has no filter row and no provider/sort controls: carrying
+                // a Discover tab's filters into it would silently narrow a feed the user cannot
+                // inspect or clear.
+                includedGenres = emptySet(),
+                excludedGenres = emptySet(),
+                year = null,
+                sort = SortOption.POPULARITY,
+                minImdbVotes = BrowseFilters.DEFAULT_MIN_IMDB_VOTES,
+                providerIds = emptySet(),
             )
         }
         applyFilters(updated, persist = false)
@@ -201,7 +211,9 @@ class BrowseViewModel @Inject constructor(
     private fun applyAnimeScopeEntry(kind: MediaKind, animeOnly: Boolean) {
         val updated = filters.value.copy(
             kind = kind,
-            mode = if (animeOnly) BrowseMode.DISCOVER else filters.value.mode,
+            // A section-less entry (deep link or search icon) is an authoritative category
+            // entry, not a continuation of whatever section/drill-down was last persisted.
+            mode = BrowseMode.DISCOVER,
             animeOnly = animeOnly,
         )
         applyFilters(updated, persist = false)
@@ -224,10 +236,10 @@ class BrowseViewModel @Inject constructor(
         tab.value = BrowseTab.fromFilters(updated)
     }
 
-    /** Kind switch inside the trending/drill-down surfaces. */
+    /** Kind switch inside the trending/drill-down surfaces; never persists a section query. */
     fun onTrendingKindSelected(kind: MediaKind) {
         if (!restored.value) return
-        applyFilters(filters.value.copy(kind = kind, animeOnly = false))
+        applyFilters(filters.value.copy(kind = kind, animeOnly = false), persist = false)
         tab.value = BrowseTab.fromFilters(filters.value)
     }
 
@@ -245,9 +257,9 @@ class BrowseViewModel @Inject constructor(
         tab.value = BrowseTab.ANIME
     }
 
-    fun onFiltersApplied(updated: BrowseFilters) {
+    fun onFiltersApplied(updated: BrowseFilters, persist: Boolean = true) {
         if (!restored.value) return
-        applyFilters(updated)
+        applyFilters(updated, persist = persist)
     }
 
     private var refreshJob: kotlinx.coroutines.Job? = null

@@ -871,7 +871,7 @@ cmd_frames() {
         # Keep only the frames where the picture actually changed: ideal for proof that a
         # swipe/pager/undo moved something, without 200 frames of an idle screen.
         ffmpeg -y -v error -i "$file" \
-            -vf "select='gt(scene,${EMU_SCENE:-0.02})',setpts=N/FRAME_RATE/TB" -vsync vfr \
+            -vf "select='gt(scene,${EMU_SCENE:-0.02})',setpts=N/FRAME_RATE/TB" -fps_mode vfr \
             "$dir/${base}-%02d.png" || die "ffmpeg failed"
     else
         local duration fps

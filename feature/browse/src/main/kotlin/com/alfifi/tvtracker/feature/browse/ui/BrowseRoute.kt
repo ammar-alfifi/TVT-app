@@ -101,7 +101,9 @@ fun BrowseRoute(
             onDismiss = { filterSheetOpen = false },
             onApply = { updated ->
                 filterSheetOpen = false
-                viewModel.onFiltersApplied(updated)
+                // Filters applied inside an explore drill-down belong to that session only:
+                // persisting the section query (mode, sort) leaked it into later browse entries.
+                viewModel.onFiltersApplied(updated, persist = section == null)
             },
         )
     }

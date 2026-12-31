@@ -35,31 +35,17 @@
             </intent-filter>
 
             <!-- Legacy links: tvt://person?id=NN, tvt://details?type=movie|tv&id=NN and
-                 tvt://profile?data=<share payload>, still shared before the switch to web links. -->
+                 tvt://profile?data=<share payload>, still shared before the switch to web links.
+                 The scheme-only filter also lets an unknown host reach the parser so it can
+                 answer with the explicit «تعذّر فتح هذا الرابط» message instead of the system
+                 silently finding no activity. -->
             <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
 
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
-                <data
-                    android:host="person"
-                    android:scheme="tvt" />
-                <data
-                    android:host="details"
-                    android:scheme="tvt" />
-                <data
-                    android:host="profile"
-                    android:scheme="tvt" />
-                <data
-                    android:host="cloudAccount"
-                    android:scheme="tvt" />
-                <data
-                    android:host="notifications"
-                    android:scheme="tvt" />
-                <data
-                    android:host="settings"
-                    android:scheme="tvt" />
+                <data android:scheme="tvt" />
             </intent-filter>
 
             <!-- OAuth redirect back from the Custom Tab: the build's custom scheme returns the

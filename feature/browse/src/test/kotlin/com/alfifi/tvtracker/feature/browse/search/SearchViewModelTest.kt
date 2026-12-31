@@ -136,6 +136,18 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun `opening a result records the current query in history`() = runTest(testDispatcher) {
+        val viewModel = viewModel()
+        viewModel.onQueryChange("breaking")
+
+        viewModel.onResultSelected()
+        runCurrent()
+
+        assertThat(preferences.searchHistoryFirst()).containsExactly("breaking")
+        assertThat(viewModel.history.value).containsExactly("breaking")
+    }
+
+    @Test
     fun `فشل الشبكة فشلٌ لا نتيجة فارغة`() = runTest(testDispatcher) {
         val viewModel = viewModel()
         repository.fail = true
@@ -269,4 +281,6 @@ private class FakeSearchPreferences : BrowsePreferences {
         historyFlow.value = updated
         return updated
     }
+
+    fun searchHistoryFirst(): List<String> = historyFlow.value
 }

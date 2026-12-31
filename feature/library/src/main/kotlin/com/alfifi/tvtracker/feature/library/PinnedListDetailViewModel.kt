@@ -62,6 +62,15 @@ sealed interface PinnedListWriteEvent {
         val liked: Boolean,
         val review: String?,
     ) : PinnedListWriteEvent
+
+    /** A title row was removed from the open pinned list; the undo restores its own flag. */
+    data class Removed(
+        val entry: LibraryEntry,
+        val kind: PinnedListKind,
+    ) : PinnedListWriteEvent
+
+    /** An episode row's score was cleared; the undo restores that score, like and review. */
+    data class EpisodeRemoved(val episode: RatedEpisode) : PinnedListWriteEvent
 }
 
 /**
@@ -124,8 +133,6 @@ class PinnedListDetailViewModel @Inject constructor(
                 loadError = false,
                 ratingTarget = null,
                 ratingTargetEpisode = null,
-                pendingRemoval = null,
-                pendingRemovalEpisode = null,
                 episodes = if (kind == PinnedListKind.RATED) state.episodes else emptyList(),
                 episodesLoading = kind == PinnedListKind.RATED,
                 ratedCategory = category,
@@ -339,25 +346,15 @@ class PinnedListDetailViewModel @Inject constructor(
         }
     }
 
-    fun onRemoveRequest(entry: LibraryEntry) = _uiState.update { it.copy(pendingRemoval = entry) }
-
-    fun onRemoveDismiss() = _uiState.update { it.copy(pendingRemoval = null) }
-
-    fun onEpisodeRemoveRequest(episode: RatedEpisode) =
-        _uiState.update { it.copy(pendingRemovalEpisode = episode) }
-
-    fun onEpisodeRemoveDismiss() = _uiState.update { it.copy(pendingRemovalEpisode = null) }
-
     /**
-     * Removes the row by clearing the state behind it: off the watchlist, unwatched, or unrated —
-     * whichever list is open. Nothing is deleted from the library.
+     * Removes a title row immediately and offers «تراجع» — no confirmation dialog. The row is
+     * membership/flag state, not the title itself, and the undo captures everything it cleared:
+     * watchlist membership keeps its date, watched restores its original date, rated its score.
      */
-    fun onRemoveConfirm() {
-        val entry = _uiState.value.pendingRemoval ?: return
+    fun onRemove(entry: LibraryEntry) {
         val kind = _uiState.value.kind
         val media = entry.toSummary()
         viewModelScope.launch {
-            // «أُزيل» only follows a write Room accepted; a failure keeps the row and says so.
             val removed = writeOrFail {
                 when (kind) {
                     PinnedListKind.WATCHLIST -> details.setInWatchlist(media, false)
@@ -367,18 +364,31 @@ class PinnedListDetailViewModel @Inject constructor(
                 }
             }
             if (!removed) return@launch
-            _uiState.update {
-                it.copy(pendingRemoval = null, feedback = PinnedListFeedback.Removed(entry.title))
+            _writeEvents.emit(PinnedListWriteEvent.Removed(entry, kind))
+        }
+    }
+
+    /** Puts a removed title row's own flag back — the snackbar's undo action. */
+    fun onUndoRemove(event: PinnedListWriteEvent.Removed) {
+        val media = event.entry.toSummary()
+        viewModelScope.launch {
+            writeOrFail {
+                when (event.kind) {
+                    PinnedListKind.WATCHLIST -> details.setInWatchlist(media, true)
+                    PinnedListKind.WATCHED ->
+                        details.setWatched(media, true, event.entry.watchedAt)
+                    PinnedListKind.RATED -> details.setRating(media, event.entry.userRating)
+                    PinnedListKind.LIKED -> details.setLiked(media, true)
+                }
             }
         }
     }
 
     /**
-     * Clearing an episode's score keeps the rest of the record — the episode stays watched and its
-     * review and like survive, exactly as «إزالة التقييم» behaves on a title.
+     * Clears an episode's score immediately and offers the undo. As with «إزالة التقييم» on a
+     * title, the episode stays watched; its review and like survive untouched.
      */
-    fun onEpisodeRemoveConfirm() {
-        val episode = _uiState.value.pendingRemovalEpisode ?: return
+    fun onRemoveEpisode(episode: RatedEpisode) {
         viewModelScope.launch {
             val removed = writeOrFail {
                 writeEpisodeFeedback(
@@ -389,10 +399,19 @@ class PinnedListDetailViewModel @Inject constructor(
                 )
             }
             if (!removed) return@launch
-            _uiState.update {
-                it.copy(
-                    pendingRemovalEpisode = null,
-                    feedback = PinnedListFeedback.EpisodeRemoved,
+            _writeEvents.emit(PinnedListWriteEvent.EpisodeRemoved(episode))
+        }
+    }
+
+    /** Puts the removed episode score, like and review back — the snackbar's undo action. */
+    fun onUndoRemoveEpisode(event: PinnedListWriteEvent.EpisodeRemoved) {
+        viewModelScope.launch {
+            writeOrFail {
+                writeEpisodeFeedback(
+                    episode = event.episode,
+                    rating = event.episode.rating,
+                    isLiked = event.episode.isLiked,
+                    review = event.episode.review,
                 )
             }
         }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -134,11 +135,18 @@ fun TvWatchDateDialog(
             if (checkboxLabel != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = checkedNow,
+                            role = Role.Checkbox,
+                            onValueChange = { onCheckboxChange?.invoke(it) },
+                        )
+                        .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
                 ) {
                     Checkbox(
                         checked = checkedNow,
-                        onCheckedChange = { onCheckboxChange?.invoke(it) },
+                        onCheckedChange = null,
                     )
                     Text(
                         text = checkboxLabel,

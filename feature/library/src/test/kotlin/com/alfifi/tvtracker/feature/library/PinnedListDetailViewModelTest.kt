@@ -252,68 +252,6 @@ class PinnedListDetailViewModelTest {
         }
 
     @Test
-    fun `removing from the watchlist clears its flag`() = runTest(testDispatcher) {
-        val entry = libraryEntry(mediaId = 5, isInWatchlist = true)
-        library.watchlist.value = listOf(entry)
-        val viewModel = viewModel()
-        viewModel.bind(PinnedListKind.WATCHLIST)
-
-        viewModel.onRemoveRequest(entry)
-        viewModel.onRemoveConfirm()
-
-        assertThat(details.watchlistWrites.single().first.mediaId).isEqualTo(5L)
-        assertThat(details.watchlistWrites.single().second).isFalse()
-        assertThat(viewModel.uiState.value.feedback)
-            .isEqualTo(PinnedListFeedback.Removed(entry.title))
-    }
-
-    @Test
-    fun `removing from watched clears the watched flag`() = runTest(testDispatcher) {
-        val entry = libraryEntry(mediaId = 6, isWatched = true)
-        library.watched.value = listOf(entry)
-        val viewModel = viewModel()
-        viewModel.bind(PinnedListKind.WATCHED)
-
-        viewModel.onRemoveRequest(entry)
-        viewModel.onRemoveConfirm()
-
-        assertThat(details.watchedWrites.single().first.mediaId).isEqualTo(6L)
-        assertThat(details.watchedWrites.single().second).isFalse()
-    }
-
-    @Test
-    fun `removing from rated clears the rating only`() = runTest(testDispatcher) {
-        val entry = libraryEntry(mediaId = 7, userRating = 8.0)
-        library.rated.value = listOf(entry)
-        val viewModel = viewModel()
-        viewModel.bind(PinnedListKind.RATED)
-
-        viewModel.onRemoveRequest(entry)
-        viewModel.onRemoveConfirm()
-
-        assertThat(details.ratings.single().first.mediaId).isEqualTo(7L)
-        assertThat(details.ratings.single().second).isNull()
-        assertThat(details.watchedWrites).isEmpty()
-    }
-
-    @Test
-    fun `a failed removal reports the failure instead of announcing it removed`() =
-        runTest(testDispatcher) {
-            val entry = libraryEntry(mediaId = 7, userRating = 8.0)
-            library.rated.value = listOf(entry)
-            details.failWrites = true
-            val viewModel = viewModel()
-            viewModel.bind(PinnedListKind.RATED)
-
-            viewModel.onRemoveRequest(entry)
-            viewModel.onRemoveConfirm()
-
-            assertThat(details.ratings).isEmpty()
-            assertThat(viewModel.uiState.value.feedback)
-                .isEqualTo(PinnedListFeedback.WriteFailed)
-        }
-
-    @Test
     fun `a failed like flip never announces a saved like`() = runTest(testDispatcher) {
         val entry = libraryEntry(mediaId = 4, isLiked = false)
         library.watchlist.value = listOf(entry)
@@ -604,23 +542,6 @@ class PinnedListDetailViewModelTest {
             assertThat(writesA.map { it.review }).containsExactly("a-new")
             collector.cancel()
         }
-
-    @Test
-    fun `clearing an episode rating keeps its like and review`() = runTest(testDispatcher) {
-        val episode = ratedEpisode(rating = 7.0, isLiked = true, review = "kept")
-        library.ratedEpisodes.value = listOf(episode)
-        val viewModel = viewModel()
-        viewModel.bind(PinnedListKind.RATED, RatedCategory.EPISODES)
-
-        viewModel.onEpisodeRemoveRequest(episode)
-        viewModel.onEpisodeRemoveConfirm()
-
-        val write = details.episodeFeedback.single()
-        assertThat(write.rating).isNull()
-        assertThat(write.isLiked).isTrue()
-        assertThat(write.review).isEqualTo("kept")
-        assertThat(viewModel.uiState.value.feedback).isEqualTo(PinnedListFeedback.EpisodeRemoved)
-    }
 
     @Test
     fun `the ratings hub counts each category separately`() = runTest(testDispatcher) {

@@ -122,8 +122,9 @@ internal fun TvFilterSheet(
 
 /**
  * Sort, vote floor and providers. The IMDb ranking modes fix the order and read a local
- * seed with no provider data: sort and providers would promise filters nothing can honour,
- * so those two modes offer only the vote floor of the three.
+ * seed with no provider data, and the Trending feed is a fixed popularity order with no
+ * provider filter either: those modes offer only the filters the local mediator can honour
+ * (genres, year and vote floor).
  */
 @Composable
 private fun SortAndProvidersSections(
@@ -134,8 +135,8 @@ private fun SortAndProvidersSections(
     loading: Boolean,
     onRetryMetadata: () -> Unit,
 ) {
-    val ranking = draft.mode.isImdbRanking()
-    if (!ranking) {
+    val restricted = draft.mode.isImdbRanking() || draft.mode == BrowseMode.TRENDING
+    if (!restricted) {
         SortSection(
             selected = draft.sort,
             onSortSelect = { sort -> onDraftChange(draft.copy(sort = sort)) },
@@ -145,7 +146,7 @@ private fun SortAndProvidersSections(
         minImdbVotes = draft.minImdbVotes,
         onChange = { votes -> onDraftChange(draft.copy(minImdbVotes = votes)) },
     )
-    if (!ranking) {
+    if (!restricted) {
         ChipOptionsSection(
             titleRes = R.string.filter_providers,
             items = providers,

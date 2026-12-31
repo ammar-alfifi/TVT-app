@@ -4,15 +4,18 @@ package com.alfifi.tvtracker.feature.details.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -24,16 +27,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.alfifi.tvtracker.core.domain.model.CastMember
 import com.alfifi.tvtracker.core.domain.model.EpisodeItem
@@ -53,6 +63,8 @@ import com.alfifi.tvtracker.feature.details.DetailsInsights
 import com.alfifi.tvtracker.feature.details.DetailsUiState
 import com.alfifi.tvtracker.feature.details.R
 import com.alfifi.tvtracker.feature.details.SpoilerInsights
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * The ratings sheet and, inside it, the way back to one episode's own sheet: a scored row opens the
@@ -85,10 +97,11 @@ private fun RatingsSheetHost(
 }
 
 /** Scrollable details body: Trakt-style hero, sections, and the M3 sheets those sections open. */
-@Suppress("LongMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun DetailsContent(
     state: DetailsUiState,
+    topBarBottomPx: State<Float>,
     onMediaClick: (MediaSummary) -> Unit,
     onPersonClick: (Long) -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -121,6 +134,24 @@ fun DetailsContent(
         return
     }
     val details = state.details ?: return
+    val listState = rememberLazyListState()
+    val tabsTopPx = remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    val seasonBottomPx = remember { mutableFloatStateOf(0f) }
+    val contentTopPx = remember { mutableFloatStateOf(0f) }
+    var seasonTab by rememberSaveable { mutableStateOf(SeasonTab.Episodes) }
+    val seasonTabsPinned by remember(details.isSeries, details.seasons.isNotEmpty()) {
+        derivedStateOf {
+            details.isSeries &&
+                details.seasons.isNotEmpty() &&
+                // At the very end of the page the trailing sections (cast, media, recommendations)
+                // own the screen even if a sliver of the last episode is still visible, so the
+                // pinned row lets go instead of covering that next section at the bottom edge.
+                listState.canScrollForward &&
+                tabsTopPx.floatValue <= topBarBottomPx.value &&
+                seasonBottomPx.floatValue > topBarBottomPx.value
+        }
+    }
+    val scope = rememberCoroutineScope()
     val tint = rememberPosterTint(
         rememberPosterUrl(details.mediaType, details.mediaId, details.posterPath),
     )
@@ -155,14 +186,24 @@ fun DetailsContent(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { contentTopPx.floatValue = it.positionInWindow().y },
+    ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 40.dp),
         ) {
             detailsSections(
                 details = details,
                 state = state,
+                seasonTab = seasonTab,
+                onSeasonTabChange = { seasonTab = it },
+                seasonTabsPinned = seasonTabsPinned,
+                onSeasonTabsTop = { tabsTopPx.floatValue = it },
+                onSeasonBottom = { seasonBottomPx.floatValue = it },
                 tint = tint,
                 currentWatchedSeason = currentWatchedSeason,
                 lastWatchedEpisode = lastWatchedEpisode,
@@ -196,6 +237,33 @@ fun DetailsContent(
                         .map { season to it.episodeNumber }
                     revealedEpisodes = revealedEpisodes + numbers
                 },
+            )
+        }
+
+        if (seasonTabsPinned) {
+            SeasonTabsOverlay(
+                tab = seasonTab,
+                topBarBottomPx = topBarBottomPx,
+                contentTopPx = contentTopPx,
+                onTab = { nextTab ->
+                    if (nextTab != seasonTab) {
+                        seasonTab = nextTab
+                        // Switching from the pinned row deep in a long season should land on the
+                        // top of the chosen section, not in the middle of the previous scroll.
+                        val seasonIndex = listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.key == "season" }
+                            ?.index
+                        if (seasonIndex != null) {
+                            scope.launch {
+                                listState.animateScrollToItem(seasonIndex)
+                                listState.animateScrollBy(
+                                    -(topBarBottomPx.value - contentTopPx.floatValue),
+                                )
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.align(Alignment.TopCenter),
             )
         }
 
@@ -357,6 +425,11 @@ private fun SeriesFinishDialogs(
 private fun LazyListScope.detailsSections(
     details: MediaDetails,
     state: DetailsUiState,
+    seasonTab: SeasonTab,
+    onSeasonTabChange: (SeasonTab) -> Unit,
+    seasonTabsPinned: Boolean,
+    onSeasonTabsTop: (Float) -> Unit,
+    onSeasonBottom: (Float) -> Unit,
     tint: Color?,
     currentWatchedSeason: SeasonSummary?,
     lastWatchedEpisode: EpisodeItem?,
@@ -443,6 +516,11 @@ private fun LazyListScope.detailsSections(
                 selectedSeason = state.selectedSeason,
                 season = state.selectedSeason?.let { state.seasons[it] },
                 episodeStates = state.episodeStates,
+                tab = seasonTab,
+                onTabChange = onSeasonTabChange,
+                tabsPinned = seasonTabsPinned,
+                onTabsTop = onSeasonTabsTop,
+                onSectionBottom = onSeasonBottom,
                 loading = state.seasonLoading,
                 seasonError = state.seasonError,
                 onRetrySeason = onRetrySeason,
@@ -500,6 +578,34 @@ private fun LazyListScope.detailsSections(
                 onMediaClick = onMediaClick,
             )
         }
+    }
+}
+
+/**
+ * The pinned copy of the three season tabs. It sits exactly below the collapsed app bar while the
+ * inline row has scrolled under it, and disappears with the season block (its caller gates it on
+ * [seasonTabsPinned]); the season selector stays in normal flow.
+ */
+@Composable
+private fun SeasonTabsOverlay(
+    tab: SeasonTab,
+    onTab: (SeasonTab) -> Unit,
+    topBarBottomPx: State<Float>,
+    contentTopPx: State<Float>,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+            .fillMaxWidth()
+            .offset {
+                IntOffset(
+                    0,
+                    (topBarBottomPx.value - contentTopPx.value).roundToInt(),
+                )
+            },
+    ) {
+        SeasonViewTabs(tab = tab, onTab = onTab)
     }
 }
 

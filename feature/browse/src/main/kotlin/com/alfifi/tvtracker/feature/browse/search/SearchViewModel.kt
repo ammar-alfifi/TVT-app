@@ -94,7 +94,12 @@ class SearchViewModel @Inject constructor(
     }
 
     /** IME action: keeps the current results and records the term in history. */
-    fun onSubmit() {
+    fun onSubmit() = recordCurrentQuery()
+
+    /** Opening a result is a completed search too: record it without needing an IME submit. */
+    fun onResultSelected() = recordCurrentQuery()
+
+    private fun recordCurrentQuery() {
         val term = mutableState.value.query.trim()
         if (term.length < MIN_QUERY_LENGTH) return
         // Guarded like the initial read: a failed write keeps the previous history and must

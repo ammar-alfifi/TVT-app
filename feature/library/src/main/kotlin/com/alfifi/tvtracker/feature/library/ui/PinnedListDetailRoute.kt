@@ -58,6 +58,8 @@ fun PinnedListDetailRoute(
         viewModel::onUndoLike,
         viewModel::onUndoPersonal,
         viewModel::onUndoEpisodePersonal,
+        viewModel::onUndoRemove,
+        viewModel::onUndoRemoveEpisode,
     )
 
     // Rows are keyed by the same key the media row uses, so the callbacks resolve the entry that
@@ -68,7 +70,7 @@ fun PinnedListDetailRoute(
             onItemClick = { item -> item.toSummary()?.let(onMediaClick) },
             onRate = { item -> entryByKey[item.key]?.let(viewModel::onRatingOpen) },
             onLike = { item -> entryByKey[item.key]?.let(viewModel::onToggleLike) },
-            onRemove = { item -> entryByKey[item.key]?.let(viewModel::onRemoveRequest) },
+            onRemove = { item -> entryByKey[item.key]?.let(viewModel::onRemove) },
             onEditImages = {},
             onToggleSelection = {},
             onLongPress = {},
@@ -87,15 +89,11 @@ fun PinnedListDetailRoute(
         onViewModeToggle = viewModel::onViewModeToggle,
         onOpenRatedCategory = onOpenRatedCategory,
         onEpisodeEdit = viewModel::onEpisodeRatingOpen,
-        onEpisodeRemove = viewModel::onEpisodeRemoveRequest,
+        onEpisodeRemove = viewModel::onRemoveEpisode,
         onRatingDismiss = viewModel::onRatingDismiss,
         onSavePersonal = viewModel::onSavePersonal,
         onEpisodeRatingDismiss = viewModel::onEpisodeRatingDismiss,
         onSaveEpisodePersonal = viewModel::onSaveEpisodePersonal,
-        onRemoveDismiss = viewModel::onRemoveDismiss,
-        onRemoveConfirm = viewModel::onRemoveConfirm,
-        onEpisodeRemoveDismiss = viewModel::onEpisodeRemoveDismiss,
-        onEpisodeRemoveConfirm = viewModel::onEpisodeRemoveConfirm,
         onWatchedCategory = viewModel::onWatchedCategory,
         onRetry = viewModel::onRetry,
         onMediaClick = onMediaClick,
@@ -110,12 +108,6 @@ fun PinnedListDetailRoute(
  */
 private fun feedbackMessage(feedback: PinnedListFeedback, resources: Resources): String =
     when (feedback) {
-        is PinnedListFeedback.Removed ->
-            resources.getString(R.string.library_pinned_removed, feedback.title)
-
-        PinnedListFeedback.EpisodeRemoved ->
-            resources.getString(R.string.library_rated_episode_removed)
-
         PinnedListFeedback.WriteFailed ->
             resources.getString(R.string.library_pinned_write_failed)
     }
@@ -132,28 +124,53 @@ private fun PersonalWriteSnackbar(
     onUndoLike: (Long, String, Boolean) -> Unit,
     onUndoPersonal: (PinnedListWriteEvent.PersonalSaved) -> Unit,
     onUndoEpisodePersonal: (PinnedListWriteEvent.EpisodePersonalSaved) -> Unit,
+    onUndoRemove: (PinnedListWriteEvent.Removed) -> Unit,
+    onUndoEpisodeRemove: (PinnedListWriteEvent.EpisodeRemoved) -> Unit,
 ) {
+    val resources = LocalResources.current
     val undoLabel = stringResource(R.string.library_undo)
     val savedMessage = stringResource(R.string.library_personal_saved)
     val likeAddedMessage = stringResource(R.string.library_liked_added)
     val likeRemovedMessage = stringResource(R.string.library_liked_removed)
-    LaunchedEffect(events, undoLabel, savedMessage, likeAddedMessage, likeRemovedMessage, snackbarHostState) {
+    LaunchedEffect(
+        events,
+        undoLabel,
+        savedMessage,
+        likeAddedMessage,
+        likeRemovedMessage,
+        snackbarHostState,
+    ) {
         events.collect { event ->
             val undo = when (event) {
                 is PinnedListWriteEvent.LikeSaved ->
                     ({ onUndoLike(event.mediaId, event.mediaType, event.previousLiked) })
                 is PinnedListWriteEvent.PersonalSaved -> ({ onUndoPersonal(event) })
                 is PinnedListWriteEvent.EpisodePersonalSaved -> ({ onUndoEpisodePersonal(event) })
+                is PinnedListWriteEvent.Removed -> ({ onUndoRemove(event) })
+                is PinnedListWriteEvent.EpisodeRemoved -> ({ onUndoEpisodeRemove(event) })
             }
             val message = when (event) {
                 is PinnedListWriteEvent.LikeSaved ->
                     if (event.previousLiked) likeRemovedMessage else likeAddedMessage
+                is PinnedListWriteEvent.Removed ->
+                    resources.getString(R.string.library_pinned_removed, event.entry.title)
+                is PinnedListWriteEvent.EpisodeRemoved ->
+                    resources.getString(R.string.library_rated_episode_removed)
                 else -> savedMessage
             }
+            val defaultDuration = SnackbarDuration.Short
             val result = snackbarHostState.showSnackbar(
                 message = message,
                 actionLabel = undoLabel,
-                duration = SnackbarDuration.Short,
+                // A removal's only way back is the undo action, so its window must be long
+                // enough to read the row and reach the button (likes/saves stay short).
+                duration = if (event is PinnedListWriteEvent.Removed ||
+                    event is PinnedListWriteEvent.EpisodeRemoved
+                ) {
+                    SnackbarDuration.Long
+                } else {
+                    defaultDuration
+                },
             )
             if (result == SnackbarResult.ActionPerformed) undo()
         }

@@ -425,6 +425,9 @@ private fun ListScreenBody(
             // The list is known but its rows are not: painting «فارغة» here flashed an empty state
             // over a full list for a frame.
             !state.itemsLoaded -> DelayedLoading()
+            // A smart list still fetching its first batch (catalog or imported snapshots) is not
+            // an empty result yet: show loading rather than «لا شيء يطابق الشروط» over zero rows.
+            state.isWaitingForFirstSmartBatch() -> DelayedLoading()
             else -> ListContent(
                 state = state,
                 modes = modes,
@@ -442,6 +445,12 @@ private fun ListScreenBody(
         }
     }
 }
+
+/** True while a smart list is still fetching/enriching its first batch of rows. */
+private fun CustomListDetailUiState.isWaitingForFirstSmartBatch(): Boolean =
+    smartDefinition != null &&
+        items.isEmpty() &&
+        (pendingEnrichment > 0 || catalogState == CatalogState.LOADING)
 
 /**
  * Why a list holds no rows: nothing yet, every match hidden, or a definition that cannot be read.

@@ -58,10 +58,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,9 +89,6 @@ import com.alfifi.tvtracker.feature.details.SpoilerInsights
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 
-/** The three season views; mirrors Trakt's Episodes / Info / Ratings split. */
-private enum class SeasonTab { Episodes, Ratings, Info }
-
 /** Selected season's episodes, its ratings matrix, or its overview — all three remain reachable. */
 @Suppress("LongMethod")
 @Composable
@@ -107,6 +107,8 @@ fun SeasonSection(
     onMarkNext: () -> Unit,
     onUnmarkSeason: (Int) -> Unit,
     onEditRating: (EpisodeItem) -> Unit,
+    tab: SeasonTab,
+    onTabChange: (SeasonTab) -> Unit,
     modifier: Modifier = Modifier,
     seasonError: Boolean = false,
     onRetrySeason: () -> Unit = {},
@@ -119,9 +121,11 @@ fun SeasonSection(
     revealedEpisodes: Set<Pair<Int, Int>> = emptySet(),
     onRevealEpisode: (Int, Int) -> Unit = { _, _ -> },
     onRevealSeason: (Int) -> Unit = {},
+    tabsPinned: Boolean = false,
+    onTabsTop: (Float) -> Unit = {},
+    onSectionBottom: (Float) -> Unit = {},
 ) {
     val selectedIndex = seasons.indexOfFirst { it.seasonNumber == selectedSeason }.coerceAtLeast(0)
-    var tab by rememberSaveable { mutableStateOf(SeasonTab.Episodes) }
 
     /** Ratings opens on the whole-series overview; picking a season zooms that season's curve. */
     var ratingsAll by rememberSaveable { mutableStateOf(true) }
@@ -204,7 +208,13 @@ fun SeasonSection(
         onSelectSeason(seasonNumber)
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coordinates ->
+                onSectionBottom(coordinates.positionInWindow().y + coordinates.size.height)
+            },
+    ) {
         // The everyday question ("what's next?") answered before the season tabs, not after them.
         nextUp?.let { next ->
             NextUpCard(
@@ -213,7 +223,7 @@ fun SeasonSection(
                 // Ride the same dive the ratings matrix performs: land on the episodes tab with
                 // the row focused; onOpenNext still switches the season via onSelectSeason.
                 onOpenSeason = {
-                    tab = SeasonTab.Episodes
+                    onTabChange(SeasonTab.Episodes)
                     focusEpisode = next.episodeNumber
                     onOpenNext()
                 },
@@ -224,7 +234,14 @@ fun SeasonSection(
             text = stringResource(R.string.details_seasons),
             modifier = Modifier.padding(horizontal = TvSpacing.md, vertical = TvSpacing.xs),
         )
-        SeasonViewTabs(tab = tab, onTab = { tab = it })
+        SeasonViewTabs(
+            tab = tab,
+            onTab = onTabChange,
+            hidden = tabsPinned,
+            modifier = Modifier.onGloballyPositioned { coordinates ->
+                onTabsTop(coordinates.positionInWindow().y)
+            },
+        )
         SeasonTabs(
             seasons = seasons,
             selectedIndex = selectedIndex,
@@ -260,13 +277,13 @@ fun SeasonSection(
                     }
                 },
                 onOpenEpisode = { episodeNumber ->
-                    tab = SeasonTab.Episodes
+                    onTabChange(SeasonTab.Episodes)
                     focusEpisode = episodeNumber
                 },
                 onSeasonClick = selectSeason,
                 onEpisodeClick = { seasonNumber, episodeNumber ->
                     selectSeason(seasonNumber)
-                    tab = SeasonTab.Episodes
+                    onTabChange(SeasonTab.Episodes)
                     focusEpisode = episodeNumber
                 },
             )
@@ -277,7 +294,7 @@ fun SeasonSection(
                 loading = loading,
                 onSelectSeason = selectSeason,
                 onJumpToEpisode = { episode ->
-                    tab = SeasonTab.Episodes
+                    onTabChange(SeasonTab.Episodes)
                     focusEpisode = episode
                 },
                 episodes = episodes,
@@ -445,7 +462,12 @@ private fun SeasonEpisodesTab(
 }
 
 @Composable
-private fun SeasonViewTabs(tab: SeasonTab, onTab: (SeasonTab) -> Unit, modifier: Modifier = Modifier) {
+internal fun SeasonViewTabs(
+    tab: SeasonTab,
+    onTab: (SeasonTab) -> Unit,
+    modifier: Modifier = Modifier,
+    hidden: Boolean = false,
+) {
     val tabs = listOf(
         SeasonTab.Episodes to R.string.details_season_tab_episodes,
         SeasonTab.Ratings to R.string.details_season_tab_ratings,
@@ -456,6 +478,9 @@ private fun SeasonViewTabs(tab: SeasonTab, onTab: (SeasonTab) -> Unit, modifier:
         selectedIndex = tabs.indexOfFirst { (value, _) -> value == tab },
         onSelect = { index -> onTab(tabs[index].first) },
         modifier = modifier
+            // While the pinned copy is on screen, the scrolled row is visually covered by the top
+            // bar/overlay; removing its semantics stops TalkBack and UI dumps seeing two tab rows.
+            .then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier)
             .fillMaxWidth()
             .padding(horizontal = TvSpacing.md, vertical = TvSpacing.xxs),
     )
