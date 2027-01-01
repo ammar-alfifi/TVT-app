@@ -77,7 +77,7 @@ testExtJunit = "1.2.1"
 robolectric = "4.16.1"
 
 # Code Quality
-detekt = "2.0.0-alpha.1"
+detekt = "2.0.0-alpha.6"
 composeRules = "0.5.0"
 dependencyAnalysis = "1.32.0"
 
