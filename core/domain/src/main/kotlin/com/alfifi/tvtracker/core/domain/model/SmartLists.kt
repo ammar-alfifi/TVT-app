@@ -598,6 +598,19 @@ sealed interface SmartListTarget {
     }
 }
 
+/**
+ * One hidden work with the title/image captured when it was hidden, for the «المخفي» dialog.
+ *
+ * The identity is always [target]; [title] and [imagePath] are a best-effort display snapshot so
+ * the user can recognise the row even when the work is not currently in the library/catalog.
+ * Older rows and backup-restored exceptions have no snapshot and show the localized fallback.
+ */
+data class SmartListHiddenTarget(
+    val target: SmartListTarget,
+    val title: String? = null,
+    val imagePath: String? = null,
+)
+
 /** An ordering of results. It is a display setting; matching never depends on it. */
 enum class SmartListSort(val raw: String) {
     RELEVANCE("relevance"),

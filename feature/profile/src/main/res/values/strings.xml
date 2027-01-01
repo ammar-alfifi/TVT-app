@@ -36,8 +36,8 @@
     <string name="profile_screen_time_title">وقت المشاهدة</string>
     <string name="profile_screen_time_subtitle">من سجل مشاهدتك</string>
     <string name="profile_screen_time_hours_unit">ساعة مشاهدة</string>
-    <string name="profile_screen_time_streak">أيام متتالية</string>
-    <string name="profile_screen_time_longest">أطول أيام متتالية</string>
+    <string name="profile_screen_time_streak">عدد الأيام المتتالية</string>
+    <string name="profile_screen_time_longest">أطول سلسلة أيام متتالية</string>
     <string name="profile_screen_time_month">مشاهدة هذا الشهر</string>
 
     <!-- History -->

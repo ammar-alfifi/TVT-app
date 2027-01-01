@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
@@ -32,6 +33,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -202,33 +205,60 @@ internal fun ProfileAvatar(
     modifier: Modifier = Modifier,
 ) {
     val image = profile.imageUrl
+    val editLabel = stringResource(R.string.profile_edit)
     Box(
         modifier = modifier
-            .size(54.dp)
-            .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
-            .padding(2.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .clickable(
-                onClickLabel = stringResource(R.string.profile_edit),
-                onClick = onEdit,
-            ),
+            .size(AVATAR_SIZE)
+            .clickable(onClickLabel = editLabel, onClick = onEdit)
+            .semantics { contentDescription = editLabel },
         contentAlignment = Alignment.Center,
     ) {
-        if (!image.isNullOrBlank()) {
-            TvRemoteImage(
-                url = image,
-                contentDescription = stringResource(R.string.profile_avatar),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Text(
-                text = profileName(displayName).firstCodePointOrPlaceholder(),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                .padding(2.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!image.isNullOrBlank()) {
+                TvRemoteImage(
+                    url = image,
+                    contentDescription = stringResource(R.string.profile_avatar),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    text = profileName(displayName).firstCodePointOrPlaceholder(),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        }
+        // Visible affordance: the avatar is the edit target, and this pencil says so without
+        // relying on the click label TalkBack alone receives.
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(TvSpacing.xxs)
+                .size(EDIT_BADGE_SIZE)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Edit,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(EDIT_ICON_SIZE),
             )
         }
     }
 }
+
+private val AVATAR_SIZE = 54.dp
+private val EDIT_BADGE_SIZE = 18.dp
+private val EDIT_ICON_SIZE = 11.dp

@@ -67,6 +67,7 @@
     <string name="rating_sheet_clear">إزالة التقييم</string>
     <string name="rating_sheet_clear_title">إزالة التقييم؟</string>
     <string name="rating_sheet_clear_text">سيُزال التقييم والمراجعة، ويبقى في أعجبني.</string>
+    <string name="rating_sheet_clear_text_not_liked">سيُزال التقييم والمراجعة فقط، ولا يتغيّر شيء آخر.</string>
     <string name="rating_sheet_save">حفظ</string>
     <string name="rating_sheet_cancel">إلغاء</string>
     <string name="rating_sheet_close">إغلاق</string>

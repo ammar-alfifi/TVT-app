@@ -39,6 +39,7 @@ import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.ListViewMode
 import com.alfifi.tvtracker.core.domain.model.MediaSummary
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListHiddenTarget
 import com.alfifi.tvtracker.core.domain.model.SmartListPage
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
@@ -1480,6 +1481,8 @@ internal class StubSmartListDao : SmartListDao() {
     override fun observeAllDefinitions() =
         MutableStateFlow<List<SmartListDefinitionEntity>>(emptyList())
     override fun observeTargets(listId: Long) = MutableStateFlow<List<String>>(emptyList())
+    override fun observeExclusionRows(listId: Long) =
+        MutableStateFlow<List<SmartListExclusionEntity>>(emptyList())
     override suspend fun upsertDefinition(definition: SmartListDefinitionEntity) = Unit
     override suspend fun deleteDefinition(listId: Long) = Unit
     override suspend fun insertException(exclusion: SmartListExclusionEntity) = Unit
@@ -1566,8 +1569,13 @@ internal class StubSmartListRepository : SmartListRepository {
         payload: String,
         hidden: List<SmartListTarget>,
     ) = Unit
-    override fun observeHiddenTargets(listId: Long): Flow<List<SmartListTarget>> = flowOf(emptyList())
-    override suspend fun hide(listId: Long, target: SmartListTarget) = Unit
+    override fun observeHiddenTargets(listId: Long): Flow<List<SmartListHiddenTarget>> = flowOf(emptyList())
+    override suspend fun hide(
+        listId: Long,
+        target: SmartListTarget,
+        title: String?,
+        imagePath: String?,
+    ) = Unit
     override suspend fun unhide(listId: Long, target: SmartListTarget) = Unit
     override suspend fun restore(listId: Long) = Unit
     override fun supportsCatalog(definition: SmartListDefinition): Boolean = false

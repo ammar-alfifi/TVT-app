@@ -454,6 +454,7 @@
     <string name="library_smart_catalog_more">Fetch more from the catalog</string>
     <string name="library_smart_catalog_loading">Fetching catalog works</string>
     <string name="library_smart_catalog_retry">Try again</string>
+    <string name="library_smart_count_calculating">Calculating item count</string>
     <string name="library_smart_library_conflict">Not in my library does not go with a rule that needs a library row: clear one of the two rules.</string>
     <string name="library_smart_rated_within_unrated_conflict">Unrated does not go with Rated within: clear one of the two rules.</string>
     <string name="library_smart_delete_text">The smart list “%1$s” will be removed. No works are deleted.</string>
@@ -463,6 +464,7 @@
     <string name="library_smart_restore_hidden">Restore hidden (%1$s)</string>
     <string name="library_smart_hide_selected">Hide selected (%1$d)</string>
     <string name="library_smart_hidden_title">Hidden (%1$d)</string>
+    <string name="library_smart_hidden_unknown">Unavailable work</string>
     <string name="library_smart_load_more">Load more</string>
     <string name="library_smart_restore_one">Restore</string>
     <string name="library_smart_all_hidden_title">All results are hidden</string>

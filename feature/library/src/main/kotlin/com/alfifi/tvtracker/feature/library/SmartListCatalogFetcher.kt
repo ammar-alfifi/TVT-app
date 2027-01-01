@@ -23,6 +23,8 @@ internal class SmartListCatalogFetcher(
     private val scope: CoroutineScope,
     private val readState: () -> CatalogState,
     private val writeState: (CatalogState) -> Unit,
+    /** Called after every fetch with its raw result; the screen uses `added` to stay provisional. */
+    private val onFetched: (SmartListCatalogResult) -> Unit = {},
 ) {
 
     private var attemptedFor: Pair<SmartListDefinition, SmartListSort>? = null
@@ -87,6 +89,7 @@ internal class SmartListCatalogFetcher(
             // fetch must not write FAILED over its successor's state.
             val result = runCatchingCancellable { smartLists.fetchCatalogPage(definition, sort) }
                 .getOrElse { SmartListCatalogResult.Failed }
+            onFetched(result)
             writeState(
                 when (result) {
                     is SmartListCatalogResult.Stored ->

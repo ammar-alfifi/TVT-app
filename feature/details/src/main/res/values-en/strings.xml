@@ -48,6 +48,11 @@
     <string name="details_series_bulk_uncomplete_progress">Clearing completion… %1$d/%2$d episodes</string>
     <string name="details_season_mark_all">Mark whole season</string>
     <string name="details_season_unmark_all">Clear whole season</string>
+    <string name="details_season_mark_confirm_title">Mark the whole season?</string>
+    <string name="details_season_mark_confirm_desc">Every episode in this season will be marked watched with today’s date.</string>
+    <string name="details_season_mark_confirm_action">Mark season</string>
+    <string name="details_season_unmark_confirm_title">Clear the whole season?</string>
+    <string name="details_season_unmark_confirm_desc">Every episode in this season will be marked unwatched; your ratings stay.</string>
     <string name="details_season_date_title">Season watch date</string>
     <string name="details_season_date_desc">Pick the date you watched this season, also useful for seasons you watched before.</string>
     <string name="details_season_date_confirm">Mark season</string>
@@ -340,8 +345,9 @@
         <item quantity="one">Cleared %1$d episode in season %2$d</item>
         <item quantity="other">Cleared %1$d episodes in season %2$d</item>
     </plurals>
-        <string name="details_episode_date_title">Episode watch date</string>
+    <string name="details_episode_date_title">Episode watch date</string>
     <string name="details_episode_date_desc">Pick the day you watched this episode.</string>
+    <string name="details_episode_date_confirm">Save</string>
     <string name="details_episode_date_action">Change watch date</string>
     <string name="details_watchlist_added_message">Added to your watchlist</string>
     <string name="details_watchlist_removed_message">Removed from your watchlist</string>

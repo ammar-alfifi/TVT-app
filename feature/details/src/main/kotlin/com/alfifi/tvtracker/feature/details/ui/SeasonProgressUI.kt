@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,14 +43,42 @@ internal fun SeasonProgressCard(
     modifier: Modifier = Modifier,
 ) {
     var dateOpen by remember { mutableStateOf(false) }
+    var markConfirmOpen by remember { mutableStateOf(false) }
+    var unmarkConfirmOpen by remember { mutableStateOf(false) }
     Box(modifier = modifier.fillMaxWidth()) {
         SeasonProgressBody(
             seasonNumber = seasonNumber,
             progress = progress,
-            onMarkToday = onMarkToday,
+            onMarkToday = { markConfirmOpen = true },
             onPickDate = { dateOpen = true },
-            onUnmarkSeason = onUnmarkSeason,
+            onUnmarkSeason = { unmarkConfirmOpen = true },
         )
+        if (markConfirmOpen) {
+            SeasonConfirmDialog(
+                title = stringResource(R.string.details_season_mark_confirm_title),
+                description = stringResource(R.string.details_season_mark_confirm_desc),
+                confirmLabel = stringResource(R.string.details_season_mark_confirm_action),
+                destructive = false,
+                onDismiss = { markConfirmOpen = false },
+                onConfirm = {
+                    markConfirmOpen = false
+                    onMarkToday()
+                },
+            )
+        }
+        if (unmarkConfirmOpen) {
+            SeasonConfirmDialog(
+                title = stringResource(R.string.details_season_unmark_confirm_title),
+                description = stringResource(R.string.details_season_unmark_confirm_desc),
+                confirmLabel = stringResource(R.string.details_season_unmark_all),
+                destructive = true,
+                onDismiss = { unmarkConfirmOpen = false },
+                onConfirm = {
+                    unmarkConfirmOpen = false
+                    onUnmarkSeason()
+                },
+            )
+        }
         if (dateOpen) {
             WatchDateDialog(
                 title = stringResource(R.string.details_season_date_title),
@@ -62,6 +92,39 @@ internal fun SeasonProgressCard(
             )
         }
     }
+}
+
+@Composable
+private fun SeasonConfirmDialog(
+    title: String,
+    description: String,
+    confirmLabel: String,
+    destructive: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = title) },
+        text = { Text(text = description) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    text = confirmLabel,
+                    color = if (destructive) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        LocalContentColor.current
+                    },
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.details_series_cancel))
+            }
+        },
+    )
 }
 
 @Composable

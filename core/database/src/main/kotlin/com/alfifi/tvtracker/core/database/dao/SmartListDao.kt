@@ -101,6 +101,10 @@ abstract class SmartListDao {
     @Query("SELECT targetKey FROM smart_list_exclusions WHERE listId = :listId ORDER BY targetKey")
     abstract fun observeTargets(listId: Long): Flow<List<String>>
 
+    /** The full exception rows, including the display snapshot captured when hiding. */
+    @Query("SELECT * FROM smart_list_exclusions WHERE listId = :listId ORDER BY targetKey")
+    abstract fun observeExclusionRows(listId: Long): Flow<List<SmartListExclusionEntity>>
+
     @Upsert
     abstract suspend fun upsertDefinition(definition: SmartListDefinitionEntity)
 

@@ -25,16 +25,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alfifi.tvtracker.core.domain.format.formatIsoDate
 import com.alfifi.tvtracker.core.ui.component.ListItemImage
 import com.alfifi.tvtracker.core.ui.theme.TvSpacing
 import com.alfifi.tvtracker.feature.library.AddEpisodesUiState
@@ -44,6 +47,7 @@ import com.alfifi.tvtracker.feature.library.EpisodeSeasonOption
 import com.alfifi.tvtracker.feature.library.EpisodeShowOption
 import com.alfifi.tvtracker.feature.library.R
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 /**
  * The «حلقات ومواسم» section of the add sheet.
@@ -399,7 +403,7 @@ private fun EpisodeRow(
             )
             episode.airDate?.takeIf { it.isNotBlank() }?.let { airDate ->
                 Text(
-                    text = airDate,
+                    text = rememberPickerAirDate(airDate) ?: airDate,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -415,6 +419,15 @@ private fun EpisodeRow(
             Checkbox(checked = selected, onCheckedChange = { onToggle() })
         }
     }
+}
+
+/** Same localized date shape as the details screen (`17 أبريل 2011`), Western digits included. */
+@Composable
+private fun rememberPickerAirDate(raw: String): String? {
+    val locale = LocalConfiguration.current.locales.let {
+        if (it.size() > 0) it[0] else Locale.getDefault()
+    }
+    return remember(raw, locale) { formatIsoDate(raw, locale) }
 }
 
 private val LIST_MAX_HEIGHT = 360.dp

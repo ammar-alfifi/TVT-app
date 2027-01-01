@@ -101,6 +101,27 @@ class AddEpisodesViewModelTest {
         return viewModel
     }
 
+    @Test
+    fun `an unsealed season shows its dense episode count`() = runTest(testDispatcher) {
+        details.seasonsOverride = listOf(
+            SeasonSummary(
+                seasonNumber = 0,
+                name = "Specials",
+                overview = null,
+                posterPath = null,
+                airDate = null,
+                episodeCount = 300,
+                numbers = emptyList(),
+            ),
+        )
+        val viewModel = viewModel()
+
+        viewModel.onPickShow(EpisodeShowOption(mediaId = SHOW_ID, title = "Breaking Bad"))
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.seasons.single().episodeCount).isEqualTo(300)
+    }
+
     // Regression: confirming adds the chosen episodes, marks them added and clears the selection.
     @Test
     fun `confirm adds the chosen episodes and marks them added`() = runTest(testDispatcher) {
@@ -352,6 +373,9 @@ class AddEpisodesViewModelTest {
     /** One named season of three numbered episodes, mirroring the spine-plus-listing shape. */
     private class FakeEpisodesDetailsRepository : DetailsRepository {
 
+        /** Wired by a test that needs an unsealed or special season shape. */
+        var seasonsOverride: List<SeasonSummary>? = null
+
         override fun observeDetails(mediaType: String, mediaId: Long): Flow<MediaDetails?> = flowOf(null)
 
         override suspend fun refreshDetails(
@@ -376,7 +400,7 @@ class AddEpisodesViewModelTest {
             imdbRating = null,
             numberOfSeasons = 1,
             numberOfEpisodes = 3,
-            seasons = listOf(
+            seasons = seasonsOverride ?: listOf(
                 SeasonSummary(
                     seasonNumber = 1,
                     name = "Season 1",

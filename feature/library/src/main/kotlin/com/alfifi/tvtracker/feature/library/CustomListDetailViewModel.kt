@@ -14,6 +14,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListMeta
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
+import com.alfifi.tvtracker.core.domain.model.SMART_LIST_NAME_SEPARATOR
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
@@ -24,6 +25,7 @@ import com.alfifi.tvtracker.core.domain.repository.CloudBackupRepository
 import com.alfifi.tvtracker.core.domain.repository.DetailsRepository
 import com.alfifi.tvtracker.core.domain.repository.LibraryRepository
 import com.alfifi.tvtracker.core.domain.repository.ListEnrichmentRepository
+import com.alfifi.tvtracker.core.domain.repository.SmartListCatalogResult
 import com.alfifi.tvtracker.core.domain.repository.SmartListRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -120,6 +122,13 @@ class CustomListDetailViewModel @Inject constructor(
         scope = viewModelScope,
         readState = { _uiState.value.catalogState },
         writeState = { state -> _uiState.update { it.copy(catalogState = state) } },
+        onFetched = { result ->
+            // A stored page wrote browse rows; keep the header provisional until the refreshed
+            // rows/stats emission lands instead of flashing the pre-fetch total.
+            if (result is SmartListCatalogResult.Stored && result.added > 0) {
+                _uiState.update { it.copy(catalogCountPending = true) }
+            }
+        },
     )
 
     /** The series backdrop behind every season row, resolved once per show from the details cache. */
@@ -230,6 +239,7 @@ class CustomListDetailViewModel @Inject constructor(
                             totalCount = page.totalCount,
                             pageLimit = window,
                             canLoadMore = page.items.size < page.totalCount,
+                            catalogCountPending = false,
                         )
                     }
                     // Decided after the first read, because the page's own size is the answer:
@@ -434,8 +444,40 @@ class CustomListDetailViewModel @Inject constructor(
      */
     fun onHideItem(item: ListItem) {
         if (!hasSmartDefinition) return
-        val target = hideTarget(item.itemKey) ?: return
-        hide(listOf(target))
+        val request = hideRequest(item) ?: return
+        hide(listOf(request))
+    }
+
+    /** The exception identity plus the display snapshot captured at tap time. */
+    private data class HideRequest(
+        val target: SmartListTarget,
+        val title: String?,
+        val imagePath: String?,
+    )
+
+    private fun hideRequest(item: ListItem): HideRequest? {
+        val target = hideTarget(item.itemKey) ?: return null
+        val ref = parseListItemKey(item.itemKey)
+        val primary = item.title.takeIf { it.isNotBlank() } ?: when (ref) {
+            is ListItemRef.Episode -> context.getString(R.string.library_episode_fallback, ref.episodeNumber)
+            is ListItemRef.Season -> context.getString(R.string.library_season_fallback, ref.seasonNumber)
+            else -> null
+        }
+        val title = when (ref) {
+            is ListItemRef.Episode,
+            is ListItemRef.Season,
+            -> listOfNotNull(item.workTitle?.takeIf { it.isNotBlank() }, primary)
+                .distinct()
+                .joinToString(SMART_LIST_NAME_SEPARATOR)
+                .takeIf { it.isNotBlank() }
+
+            else -> primary ?: item.workTitle?.takeIf { it.isNotBlank() }
+        }
+        return HideRequest(
+            target = target,
+            title = title,
+            imagePath = item.effectiveImagePath?.takeIf { it.isNotBlank() },
+        )
     }
 
     /**
@@ -460,21 +502,24 @@ class CustomListDetailViewModel @Inject constructor(
 
     /** «إخفاء المحدد»: the selection mode's action on a list whose rows the rules own. */
     private fun hideSelected(keys: List<String>) {
-        val targets = keys.mapNotNull(::hideTarget)
-        if (targets.isEmpty()) return
-        hide(targets, clearSelection = true)
+        val items = _uiState.value.items
+        val requests = keys.mapNotNull { key ->
+            items.firstOrNull { it.itemKey == key }?.let(::hideRequest)
+        }
+        if (requests.isEmpty()) return
+        hide(requests, clearSelection = true)
     }
 
-    /** Pushes [targets] out and offers «تراجع»: the removal of a row is one tap and one way back. */
-    private fun hide(targets: List<SmartListTarget>, clearSelection: Boolean = false) {
+    /** Pushes [requests] out and offers «تراجع»: the removal of a row is one tap and one way back. */
+    private fun hide(requests: List<HideRequest>, clearSelection: Boolean = false) {
         viewModelScope.launch {
             val listId = currentListId()
             val hidden = mutableListOf<SmartListTarget>()
             var failed = false
-            for (target in targets) {
+            for (request in requests) {
                 try {
-                    smartLists.hide(listId, target)
-                    hidden += target
+                    smartLists.hide(listId, request.target, request.title, request.imagePath)
+                    hidden += request.target
                 } catch (error: CancellationException) {
                     throw error
                 } catch (_: Exception) {

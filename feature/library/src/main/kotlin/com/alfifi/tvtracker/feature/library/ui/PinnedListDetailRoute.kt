@@ -121,7 +121,7 @@ private fun feedbackMessage(feedback: PinnedListFeedback, resources: Resources):
 private fun PersonalWriteSnackbar(
     events: SharedFlow<PinnedListWriteEvent>,
     snackbarHostState: SnackbarHostState,
-    onUndoLike: (Long, String, Boolean) -> Unit,
+    onUndoLike: (MediaSummary, Boolean) -> Unit,
     onUndoPersonal: (PinnedListWriteEvent.PersonalSaved) -> Unit,
     onUndoEpisodePersonal: (PinnedListWriteEvent.EpisodePersonalSaved) -> Unit,
     onUndoRemove: (PinnedListWriteEvent.Removed) -> Unit,
@@ -143,7 +143,7 @@ private fun PersonalWriteSnackbar(
         events.collect { event ->
             val undo = when (event) {
                 is PinnedListWriteEvent.LikeSaved ->
-                    ({ onUndoLike(event.mediaId, event.mediaType, event.previousLiked) })
+                    ({ onUndoLike(event.media, event.previousLiked) })
                 is PinnedListWriteEvent.PersonalSaved -> ({ onUndoPersonal(event) })
                 is PinnedListWriteEvent.EpisodePersonalSaved -> ({ onUndoEpisodePersonal(event) })
                 is PinnedListWriteEvent.Removed -> ({ onUndoRemove(event) })

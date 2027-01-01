@@ -527,6 +527,7 @@
     <string name="library_smart_catalog_more">جلب المزيد من الكتالوج</string>
     <string name="library_smart_catalog_loading">جارٍ جلب أعمال الكتالوج</string>
     <string name="library_smart_catalog_retry">إعادة المحاولة</string>
+    <string name="library_smart_count_calculating">جارٍ حساب عدد العناصر</string>
     <string name="library_smart_library_conflict">«ليست في مكتبتي» لا تجتمع مع قاعدة تحتاج صف المكتبة: امسح أحد الشرطين.</string>
     <string name="library_smart_rated_within_unrated_conflict">«غير مقيّم» لا يجتمع مع «قيّمتها خلال»: امسح أحد الشرطين.</string>
     <string name="library_smart_delete_text">ستُحذف القائمة الذكية «%1$s» نهائياً. لا تُحذف أي أعمال.</string>
@@ -536,6 +537,7 @@
     <string name="library_smart_restore_hidden">استعادة المخفي (%1$s)</string>
     <string name="library_smart_hide_selected">إخفاء المحدد (%1$d)</string>
     <string name="library_smart_hidden_title">المخفي (%1$d)</string>
+    <string name="library_smart_hidden_unknown">عمل غير متاح</string>
     <string name="library_smart_load_more">تحميل المزيد</string>
     <string name="library_smart_restore_one">استعادة</string>
     <string name="library_smart_all_hidden_title">كل النتائج مخفية</string>

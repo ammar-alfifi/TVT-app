@@ -16,6 +16,7 @@ import com.alfifi.tvtracker.core.domain.format.foldForSearch
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListHiddenTarget
 import com.alfifi.tvtracker.core.domain.model.SmartListPage
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListRepair
@@ -402,24 +403,39 @@ class SmartListRepositoryImpl @Inject constructor(
                         listId = listId,
                         targetKey = target.key,
                         createdAt = stamp,
+                        // A payload only carries keys; the display snapshot is device-local and
+                        // a restored row falls back to the localized «عمل غير متاح» label.
+                        title = null,
+                        imagePath = null,
                     ),
                 )
             }
         }
     }
 
-    override fun observeHiddenTargets(listId: Long): Flow<List<SmartListTarget>> =
-        smartListDao.observeTargets(listId).map { keys ->
-            keys.mapNotNull(SmartListTarget::fromKey)
+    override fun observeHiddenTargets(listId: Long): Flow<List<SmartListHiddenTarget>> =
+        smartListDao.observeExclusionRows(listId).map { rows ->
+            rows.mapNotNull { row ->
+                SmartListTarget.fromKey(row.targetKey)?.let { target ->
+                    SmartListHiddenTarget(target = target, title = row.title, imagePath = row.imagePath)
+                }
+            }
         }
 
-    override suspend fun hide(listId: Long, target: SmartListTarget) {
+    override suspend fun hide(
+        listId: Long,
+        target: SmartListTarget,
+        title: String?,
+        imagePath: String?,
+    ) {
         require(SmartListTarget.fromKey(target.key) == target) { "Illegal smart-list target" }
         smartListDao.insertException(
             SmartListExclusionEntity(
                 listId = listId,
                 targetKey = target.key,
                 createdAt = System.currentTimeMillis(),
+                title = title?.trim()?.takeIf(String::isNotEmpty),
+                imagePath = imagePath?.trim()?.takeIf(String::isNotEmpty),
             ),
         )
     }

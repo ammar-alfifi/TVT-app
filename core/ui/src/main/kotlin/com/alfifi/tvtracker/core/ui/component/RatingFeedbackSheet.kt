@@ -135,6 +135,7 @@ fun RatingFeedbackSheet(
 
     if (confirmClear) {
         ClearRatingDialog(
+            isLiked = liked,
             onCancel = { confirmClear = false },
             onConfirm = {
                 confirmClear = false
@@ -420,11 +421,21 @@ private fun SheetActions(
 }
 
 @Composable
-private fun ClearRatingDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
+private fun ClearRatingDialog(
+    isLiked: Boolean,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(text = stringResource(R.string.rating_sheet_clear_title)) },
-        text = { Text(text = stringResource(R.string.rating_sheet_clear_text)) },
+        text = {
+            Text(
+                text = stringResource(
+                    if (isLiked) R.string.rating_sheet_clear_text else R.string.rating_sheet_clear_text_not_liked,
+                ),
+            )
+        },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(text = stringResource(R.string.rating_sheet_clear))

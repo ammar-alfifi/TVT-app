@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alfifi.tvtracker.core.common.base.runCatchingCancellable
+import com.alfifi.tvtracker.core.domain.format.withWesternDigits
 import com.alfifi.tvtracker.core.domain.model.ListImageKind
 import com.alfifi.tvtracker.core.domain.model.ListItem
 import com.alfifi.tvtracker.core.domain.model.ListItemRef
@@ -328,9 +329,14 @@ class AddEpisodesViewModel @Inject constructor(
             .map { season ->
                 EpisodeSeasonOption(
                     number = season.seasonNumber,
-                    title = season.name?.takeIf { it.isNotBlank() }
-                        ?: context.getString(R.string.library_season_default, season.seasonNumber),
-                    episodeCount = season.numbers.size,
+                    title = (
+                        season.name?.takeIf { it.isNotBlank() }
+                            ?: context.getString(R.string.library_season_default, season.seasonNumber)
+                        ).withWesternDigits(),
+                    // The same display count the details screen uses: a sealed season answers
+                    // from its spine, while an unsealed season (special season 0 included)
+                    // falls back to TMDB's dense count instead of claiming zero episodes.
+                    episodeCount = season.effectiveNumbers.size,
                     posterPath = season.posterPath ?: show.posterPath,
                     added = seasonKey(show.mediaId, season.seasonNumber) in existingKeys,
                 )
@@ -352,8 +358,10 @@ class AddEpisodesViewModel @Inject constructor(
             val episode = byNumber[number]
             EpisodeOption(
                 number = number,
-                title = episode?.name?.takeIf { it.isNotBlank() }
-                    ?: context.getString(R.string.library_episode_default, number),
+                title = (
+                    episode?.name?.takeIf { it.isNotBlank() }
+                        ?: context.getString(R.string.library_episode_default, number)
+                    ).withWesternDigits(),
                 airDate = episode?.airDate,
                 stillPath = episode?.stillPath,
                 added = episodeKey(show.mediaId, season.number, number) in existingKeys,

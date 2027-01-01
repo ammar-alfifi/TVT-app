@@ -38,6 +38,7 @@ import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SeasonSummary
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListHiddenTarget
 import com.alfifi.tvtracker.core.domain.model.SmartListPage
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
@@ -1983,9 +1984,14 @@ private class ImportSmartLists : SmartListRepository {
         restored += Restored(listId, payload, hidden)
     }
 
-    override fun observeHiddenTargets(listId: Long): Flow<List<SmartListTarget>> = flowOf(emptyList())
+    override fun observeHiddenTargets(listId: Long): Flow<List<SmartListHiddenTarget>> = flowOf(emptyList())
 
-    override suspend fun hide(listId: Long, target: SmartListTarget) = Unit
+    override suspend fun hide(
+        listId: Long,
+        target: SmartListTarget,
+        title: String?,
+        imagePath: String?,
+    ) = Unit
 
     override suspend fun unhide(listId: Long, target: SmartListTarget) = Unit
 

@@ -1013,6 +1013,9 @@ internal class ExportSmartListDao(
 
     override fun observeTargets(listId: Long): Flow<List<String>> = flowOf(targets[listId].orEmpty())
 
+    override fun observeExclusionRows(listId: Long): Flow<List<SmartListExclusionEntity>> =
+        flowOf(emptyList())
+
     override suspend fun upsertDefinition(definition: SmartListDefinitionEntity) = Unit
 
     override suspend fun deleteDefinition(listId: Long) = Unit

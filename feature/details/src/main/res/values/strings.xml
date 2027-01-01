@@ -48,6 +48,11 @@
     <string name="details_series_bulk_uncomplete_progress">جارٍ إلغاء المشاهدة: الحلقات %1$d من %2$d</string>
     <string name="details_season_mark_all">تعليم الموسم كاملاً</string>
     <string name="details_season_unmark_all">إلغاء مشاهدة الموسم</string>
+    <string name="details_season_mark_confirm_title">تعليم الموسم كاملاً؟</string>
+    <string name="details_season_mark_confirm_desc">ستُعلَّم جميع حلقات الموسم الحالي كمشاهدة بتاريخ اليوم.</string>
+    <string name="details_season_mark_confirm_action">تعليم الموسم</string>
+    <string name="details_season_unmark_confirm_title">إلغاء مشاهدة الموسم؟</string>
+    <string name="details_season_unmark_confirm_desc">سيُلغى تعليم جميع حلقات الموسم الحالي، وتبقى تقييماتك.</string>
     <string name="details_season_date_title">تاريخ مشاهدة الموسم</string>
     <string name="details_season_date_desc">اختر تاريخ مشاهدة هذا الموسم. مفيد أيضاً لتسجيل مواسم شاهدتها من قبل.</string>
     <string name="details_season_date_confirm">تعليم الموسم</string>
@@ -357,8 +362,9 @@
     <string name="details_parental_profanity">ألفاظ</string>
     <string name="details_parental_alcohol_drugs">مواد مخدرة وتدخين</string>
     <string name="details_parental_frightening">مشاهد مخيفة ومكثفة</string>
-        <string name="details_episode_date_title">تاريخ مشاهدة الحلقة</string>
+    <string name="details_episode_date_title">تاريخ مشاهدة الحلقة</string>
     <string name="details_episode_date_desc">اختر اليوم الذي شاهدت فيه هذه الحلقة.</string>
+    <string name="details_episode_date_confirm">حفظ</string>
     <string name="details_episode_date_action">تعديل تاريخ المشاهدة</string>
     <string name="details_watchlist_added_message">أُضيفت إلى قائمة الانتظار</string>
     <string name="details_watchlist_removed_message">أُزيلت من قائمة الانتظار</string>

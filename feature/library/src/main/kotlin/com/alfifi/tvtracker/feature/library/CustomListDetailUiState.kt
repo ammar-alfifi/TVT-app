@@ -7,7 +7,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
-import com.alfifi.tvtracker.core.domain.model.SmartListTarget
+import com.alfifi.tvtracker.core.domain.model.SmartListHiddenTarget
 import com.alfifi.tvtracker.feature.library.ui.filterByQuery
 
 /** State of one custom list screen: its metadata, its ordered items and the pending export. */
@@ -83,10 +83,15 @@ data class CustomListDetailUiState(
     /** The catalog fetch behind the rules; [CatalogState.UNSUPPORTED] for a plain list. */
     val catalogState: CatalogState = CatalogState.UNSUPPORTED,
     /**
+     * True while a catalog fetch that added rows waits for the refreshed page/stats emission.
+     * Keeps the header on «جارٍ حساب عدد العناصر» instead of flashing the old exact count.
+     */
+    val catalogCountPending: Boolean = false,
+    /**
      * The works and episodes the user hid from this smart list, in key order; empty for a plain
      * list. The screen lists them, so one can come back without restoring all of them.
      */
-    val hidden: List<SmartListTarget> = emptyList(),
+    val hidden: List<SmartListHiddenTarget> = emptyList(),
 ) {
     /** The list row is missing after loading finished — it was deleted elsewhere. */
     val missing: Boolean get() = !loading && list == null && !loadError
@@ -106,6 +111,11 @@ data class CustomListDetailUiState(
 
     /** True while a search is narrowing the rows. */
     val searching: Boolean get() = query.isNotBlank()
+
+    /** True while the header should show the provisional calculating count, not a stale total. */
+    val catalogCountCalculating: Boolean
+        get() = smartDefinition != null && !searching &&
+            (catalogState == CatalogState.LOADING || catalogCountPending)
 
     /** The rows the screen draws: a smart list's search already happened in its query. */
     val shownItems: List<ListItem> by lazy(LazyThreadSafetyMode.NONE) {

@@ -28,10 +28,15 @@ import javax.inject.Inject
 
 /** A personal write on a pinned list, reported to the screen so it can offer «تراجع». */
 sealed interface PinnedListWriteEvent {
-    /** A row's like was flipped; the undo restores [previousLiked] on that title. */
+    /**
+     * A row's like was flipped; the undo restores [previousLiked] on [media].
+     *
+     * The media identity travels with the event because the row can leave the open list before
+     * the snackbar is tapped (removing from «أعجبني» drops the row), so an undo must not depend
+     * on finding it in the current entries.
+     */
     data class LikeSaved(
-        val mediaId: Long,
-        val mediaType: String,
+        val media: MediaSummary,
         val previousLiked: Boolean,
     ) : PinnedListWriteEvent
 
@@ -226,11 +231,11 @@ class PinnedListDetailViewModel @Inject constructor(
             val current = _uiState.value.entries
                 .firstOrNull { it.mediaId == entry.mediaId && it.mediaType == entry.mediaType }
                 ?: entry
-            if (!writeOrFail { details.setLiked(current.toSummary(), !current.isLiked) }) return@launch
+            val media = current.toSummary()
+            if (!writeOrFail { details.setLiked(media, !current.isLiked) }) return@launch
             _writeEvents.emit(
                 PinnedListWriteEvent.LikeSaved(
-                    mediaId = current.mediaId,
-                    mediaType = current.mediaType,
+                    media = media,
                     previousLiked = current.isLiked,
                 ),
             )
@@ -244,11 +249,9 @@ class PinnedListDetailViewModel @Inject constructor(
      * snackbars, and a field-held «previous» would restore the last flip's value when the
      * user undoes the first one on screen.
      */
-    fun onUndoLike(mediaId: Long, mediaType: String, previousLiked: Boolean) {
-        val current = _uiState.value.entries
-            .firstOrNull { it.mediaId == mediaId && it.mediaType == mediaType } ?: return
+    fun onUndoLike(media: MediaSummary, previousLiked: Boolean) {
         viewModelScope.launch {
-            writeOrFail { details.setLiked(current.toSummary(), previousLiked) }
+            writeOrFail { details.setLiked(media, previousLiked) }
         }
     }
 

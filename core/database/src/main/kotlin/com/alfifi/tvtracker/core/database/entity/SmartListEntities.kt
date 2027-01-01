@@ -58,6 +58,10 @@ data class SmartListExclusionEntity(
     val listId: Long,
     val targetKey: String,
     val createdAt: Long,
+    /** Title snapshot shown in «المخفي»; null for older rows and backup-restored keys. */
+    val title: String? = null,
+    /** Poster/still path snapshot shown in «المخفي»; null when unavailable. */
+    val imagePath: String? = null,
 )
 
 /**

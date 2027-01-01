@@ -236,11 +236,8 @@ fun AppNavigation(
         }
     }
 
-    // Back on a tab root returns to Explore; back on the Explore root leaves the app.
-    BackHandler(enabled = activeStack.size <= 1 && activeTab != TAB_HOME) {
-        activeTab = TAB_HOME
-    }
-
+    // A tab root is the top of the app: system Back leaves it (docs/EMULATOR.md). Pushed screens
+    // pop inside their own tab stack through Navigation 3.
     Box(modifier = modifier.fillMaxSize()) {
         // The tour wraps the whole shell scaffold, bar included: only then can it dim the bottom
         // bar and highlight its tabs. The two Explore targets are published into [tourTargets]

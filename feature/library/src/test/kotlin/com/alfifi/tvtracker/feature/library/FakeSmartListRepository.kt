@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.feature.library
 
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListHiddenTarget
 import com.alfifi.tvtracker.core.domain.model.SmartListPage
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
@@ -31,8 +32,9 @@ internal class FakeSmartListRepository : SmartListRepository {
     val updated = mutableListOf<Pair<Long, SmartListDefinition>>()
     val updatedSorts = mutableListOf<SmartListSort>()
     val hidden = mutableListOf<Pair<Long, SmartListTarget>>()
+    val hiddenSnapshots = mutableListOf<Pair<Long, SmartListHiddenTarget>>()
     val unhidden = mutableListOf<Pair<Long, SmartListTarget>>()
-    val targets = MutableStateFlow<List<SmartListTarget>>(emptyList())
+    val targets = MutableStateFlow<List<SmartListHiddenTarget>>(emptyList())
     val restored = mutableListOf<Triple<Long, String, List<SmartListTarget>>>()
     var failPreview = false
     var failKind = false
@@ -116,11 +118,17 @@ internal class FakeSmartListRepository : SmartListRepository {
         restored += Triple(listId, payload, hidden)
     }
 
-    override fun observeHiddenTargets(listId: Long): Flow<List<SmartListTarget>> = targets
+    override fun observeHiddenTargets(listId: Long): Flow<List<SmartListHiddenTarget>> = targets
 
-    override suspend fun hide(listId: Long, target: SmartListTarget) {
+    override suspend fun hide(
+        listId: Long,
+        target: SmartListTarget,
+        title: String?,
+        imagePath: String?,
+    ) {
         if (failHide) error("wired smart hide failure")
         hidden += listId to target
+        hiddenSnapshots += listId to SmartListHiddenTarget(target, title, imagePath)
     }
 
     override suspend fun unhide(listId: Long, target: SmartListTarget) {

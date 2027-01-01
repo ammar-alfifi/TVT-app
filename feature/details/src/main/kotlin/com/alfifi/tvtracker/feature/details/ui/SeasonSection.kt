@@ -1228,7 +1228,7 @@ private fun EpisodeHeader(
         WatchDateDialog(
             title = stringResource(R.string.details_episode_date_title),
             description = stringResource(R.string.details_episode_date_desc),
-            confirmLabel = stringResource(R.string.details_season_date_confirm),
+            confirmLabel = stringResource(R.string.details_episode_date_confirm),
             onDismiss = { dateOpen = false },
             onConfirm = { date ->
                 dateOpen = false

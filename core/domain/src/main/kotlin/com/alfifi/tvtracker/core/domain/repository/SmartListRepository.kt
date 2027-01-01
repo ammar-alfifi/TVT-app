@@ -2,6 +2,7 @@ package com.alfifi.tvtracker.core.domain.repository
 
 import com.alfifi.tvtracker.core.domain.model.CustomListKind
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListHiddenTarget
 import com.alfifi.tvtracker.core.domain.model.SmartListPage
 import com.alfifi.tvtracker.core.domain.model.SmartListPreview
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
@@ -121,9 +122,18 @@ interface SmartListRepository {
     suspend fun restoreDefinition(listId: Long, payload: String, hidden: List<SmartListTarget>)
 
     /** The exceptions of one list, identified by the full work or episode identity. */
-    fun observeHiddenTargets(listId: Long): Flow<List<SmartListTarget>>
+    fun observeHiddenTargets(listId: Long): Flow<List<SmartListHiddenTarget>>
 
-    suspend fun hide(listId: Long, target: SmartListTarget)
+    /**
+     * Pushes [target] out of the list, keeping a local display snapshot ([title]/[imagePath])
+     * captured at tap time so «المخفي» can name the row without a network or catalog lookup.
+     */
+    suspend fun hide(
+        listId: Long,
+        target: SmartListTarget,
+        title: String? = null,
+        imagePath: String? = null,
+    )
 
     /** Brings one hidden work or episode back, leaving every other exception in place. */
     suspend fun unhide(listId: Long, target: SmartListTarget)

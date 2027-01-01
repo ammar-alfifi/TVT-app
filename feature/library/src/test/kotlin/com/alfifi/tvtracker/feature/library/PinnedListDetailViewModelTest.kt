@@ -90,20 +90,50 @@ class PinnedListDetailViewModelTest {
 
         assertThat(events).containsExactly(
             PinnedListWriteEvent.LikeSaved(
-                mediaId = entry.mediaId,
-                mediaType = entry.mediaType,
+                media = entry.toSummary(),
                 previousLiked = true,
             ),
         )
         // The fake re-emits like Room: the screen already shows the flipped row.
         assertThat(viewModel.uiState.value.entries.single().isLiked).isFalse()
 
-        viewModel.onUndoLike(entry.mediaId, entry.mediaType, previousLiked = true)
+        viewModel.onUndoLike(entry.toSummary(), previousLiked = true)
 
         assertThat(details.likes.map { it.second }).containsExactly(false, true).inOrder()
         assertThat(viewModel.uiState.value.entries.single().isLiked).isTrue()
         collector.cancel()
     }
+
+    @Test
+    fun `undoing a like removed from the liked list restores it from the event`() =
+        runTest(testDispatcher) {
+            val entry = libraryEntry(mediaId = 21, isLiked = true)
+            library.liked.value = listOf(entry)
+            details.seedPersonal(entry.mediaId, entry.userRating, entry.isLiked, entry.review)
+            details.onPersonalWrite = { id, rating, liked, review ->
+                library.liked.value = if (liked) {
+                    listOf(entry.copy(userRating = rating, isLiked = true, review = review))
+                } else {
+                    emptyList()
+                }
+            }
+            val viewModel = viewModel()
+            viewModel.bind(PinnedListKind.LIKED)
+            val events = mutableListOf<PinnedListWriteEvent>()
+            val collector = launch(testDispatcher) { viewModel.writeEvents.toList(events) }
+
+            viewModel.onToggleLike(entry)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.entries).isEmpty()
+            val event = events.single() as PinnedListWriteEvent.LikeSaved
+
+            viewModel.onUndoLike(event.media, event.previousLiked)
+            advanceUntilIdle()
+
+            assertThat(details.likes.map { it.second }).containsExactly(false, true).inOrder()
+            assertThat(viewModel.uiState.value.entries.single().isLiked).isTrue()
+            collector.cancel()
+        }
 
     @Test
     fun `undoing a sheet save restores the rating like and review it replaced`() =

@@ -67,6 +67,7 @@
     <string name="rating_sheet_clear">Remove rating</string>
     <string name="rating_sheet_clear_title">Remove the rating?</string>
     <string name="rating_sheet_clear_text">The rating and review are removed; it stays in Liked.</string>
+    <string name="rating_sheet_clear_text_not_liked">The rating and review are removed; nothing else changes.</string>
     <string name="rating_sheet_save">Save</string>
     <string name="rating_sheet_cancel">Cancel</string>
     <string name="rating_sheet_close">Close</string>

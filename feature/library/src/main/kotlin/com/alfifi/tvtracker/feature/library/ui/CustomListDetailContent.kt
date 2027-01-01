@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -80,6 +82,7 @@ import com.alfifi.tvtracker.core.domain.model.ListItemType
 import com.alfifi.tvtracker.core.domain.model.ListSortMode
 import com.alfifi.tvtracker.core.domain.model.ListTypeFilter
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListHiddenTarget
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
 import com.alfifi.tvtracker.core.domain.model.toSmartSort
@@ -710,6 +713,8 @@ private fun listMeta(state: CustomListDetailUiState): String {
             state.selectedCount,
             state.selectedCount,
         )
+    } else if (state.catalogCountCalculating) {
+        stringResource(R.string.library_smart_count_calculating)
     } else {
         // While searching, the header counts the matches on screen; a smart list's totalCount is
         // already the SQL match total, a manual list's shownItems is the filtered set.
@@ -1279,12 +1284,13 @@ private fun ListHeader(
 /**
  * The works this list is hiding, each with its own way back.
  *
- * The keys are the identity the app hides by (`movie:550`, `tv:1396:s1:e1`), and they are listed
- * rather than counted: restoring everything to bring back one work was the only option before.
+ * The identity stays the full target key, but the row shows the title/image snapshot captured
+ * when it was hidden; older/restored keys without one fall back to a localized label instead of
+ * exposing the raw storage key.
  */
 @Composable
 private fun HiddenTargetsDialog(
-    targets: List<SmartListTarget>,
+    targets: List<SmartListHiddenTarget>,
     onRestoreTarget: (SmartListTarget) -> Unit,
     onRestoreEveryTarget: () -> Unit,
     onDismiss: () -> Unit,
@@ -1299,25 +1305,11 @@ private fun HiddenTargetsDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(TvSpacing.xxs),
             ) {
-                targets.forEach { target ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
-                    ) {
-                        Text(
-                            text = target.key,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(
-                            onClick = { onRestoreTarget(target) },
-                            modifier = Modifier.heightIn(min = MinTouchTarget),
-                        ) {
-                            Text(text = stringResource(R.string.library_smart_restore_one))
-                        }
-                    }
+                targets.forEach { hidden ->
+                    HiddenTargetRow(
+                        hidden = hidden,
+                        onRestoreTarget = onRestoreTarget,
+                    )
                 }
             }
         },
@@ -1340,7 +1332,44 @@ private fun HiddenTargetsDialog(
     )
 }
 
+@Composable
+private fun HiddenTargetRow(
+    hidden: SmartListHiddenTarget,
+    onRestoreTarget: (SmartListTarget) -> Unit,
+) {
+    val title = hidden.title?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.library_smart_hidden_unknown)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TvSpacing.xs),
+    ) {
+        ListItemImage(
+            path = hidden.imagePath,
+            contentDescription = title,
+            modifier = Modifier
+                .width(HIDDEN_TARGET_IMAGE_WIDTH)
+                .height(HIDDEN_TARGET_IMAGE_HEIGHT)
+                .clip(MaterialTheme.shapes.small),
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(
+            onClick = { onRestoreTarget(hidden.target) },
+            modifier = Modifier.heightIn(min = MinTouchTarget),
+        ) {
+            Text(text = stringResource(R.string.library_smart_restore_one))
+        }
+    }
+}
+
 private val HIDDEN_LIST_MAX_HEIGHT = 320.dp
+private val HIDDEN_TARGET_IMAGE_WIDTH = 36.dp
+private val HIDDEN_TARGET_IMAGE_HEIGHT = 54.dp
 
 /**
  * The «تحتاج إصلاح» line of a definition that was not read, with the one action that fixes it.

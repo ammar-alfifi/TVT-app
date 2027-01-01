@@ -18,6 +18,7 @@ import com.alfifi.tvtracker.core.domain.model.ParentsGuide
 import com.alfifi.tvtracker.core.domain.model.PersonSummary
 import com.alfifi.tvtracker.core.domain.model.SeasonDetails
 import com.alfifi.tvtracker.core.domain.model.SmartListDefinition
+import com.alfifi.tvtracker.core.domain.model.SmartListHiddenTarget
 import com.alfifi.tvtracker.core.domain.model.SmartListPage
 import com.alfifi.tvtracker.core.domain.model.SmartListSort
 import com.alfifi.tvtracker.core.domain.model.SmartListTarget
@@ -113,8 +114,8 @@ class CustomListDetailViewModelTest {
             )
             smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 1, null)
             smartLists.targets.value = listOf(
-                SmartListTarget.Work("movie", 1),
-                SmartListTarget.Work("tv", 2),
+                SmartListHiddenTarget(SmartListTarget.Work("movie", 1)),
+                SmartListHiddenTarget(SmartListTarget.Work("tv", 2)),
             )
             val model = viewModel()
 
@@ -126,6 +127,13 @@ class CustomListDetailViewModelTest {
             model.onRestoreEveryTarget()
 
             assertThat(smartLists.hidden).containsExactly(LIST_ID to SmartListTarget.Work("movie", 941))
+            assertThat(smartLists.hiddenSnapshots).containsExactly(
+                LIST_ID to SmartListHiddenTarget(
+                    target = SmartListTarget.Work("movie", 941),
+                    title = "Title 941",
+                    imagePath = "/p941.jpg",
+                ),
+            )
             assertThat(smartLists.restoreCalls).isEqualTo(1)
         }
 
@@ -242,7 +250,10 @@ class CustomListDetailViewModelTest {
                 customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
             )
             val episode = SmartListTarget.Episode("tv", 1396, 1, 2)
-            smartLists.targets.value = listOf(SmartListTarget.Work("tv", 1396), episode)
+            smartLists.targets.value = listOf(
+                SmartListHiddenTarget(SmartListTarget.Work("tv", 1396)),
+                SmartListHiddenTarget(episode),
+            )
             val model = viewModel()
 
             model.onRestoreTarget(episode)
@@ -334,6 +345,33 @@ class CustomListDetailViewModelTest {
         advanceUntilIdle()
         assertThat(smartLists.catalogFetches).hasSize(2)
     }
+
+    @Test
+    fun `a catalog page that added rows keeps the count provisional until the refreshed rows land`() =
+        runTest(testDispatcher) {
+            repository.lists.value = listOf(
+                customList(id = LIST_ID, name = "ذكية").copy(kind = CustomListKind.Smart(SmartListDefinition.ALL)),
+            )
+            smartLists.page.value = SmartListPage(listOf(libraryItem(941, position = 0)), 1, null)
+            smartLists.catalogResult = SmartListCatalogResult.Stored(added = 5, endReached = false)
+            val model = viewModel()
+            advanceUntilIdle()
+
+            val pending = model.uiState.value
+            assertThat(pending.catalogState).isEqualTo(CatalogState.IDLE)
+            assertThat(pending.catalogCountCalculating).isTrue()
+
+            smartLists.page.value = SmartListPage(
+                listOf(libraryItem(941, position = 0), libraryItem(942, position = 1)),
+                totalCount = 2,
+                coverPath = null,
+            )
+            advanceUntilIdle()
+
+            val settled = model.uiState.value
+            assertThat(settled.catalogCountCalculating).isFalse()
+            assertThat(settled.totalCount).isEqualTo(2)
+        }
 
     @Test
     fun `a list of 450 results is read whole, with no load-more button`() = runTest(testDispatcher) {
